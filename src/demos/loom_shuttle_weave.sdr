@@ -720,7 +720,7 @@ def eurekaSparkBadge(id: String, cx: Float, cy: Float, frame: Int): SceneNode = 
     )
 }
 
-/// Structured right-lane parallel Task card (supports smooth vintage-archive -> awakened transition!).
+/// Structured right-lane parallel Task card (supports smooth vintage-archive -> awakened transition + crisp model tag!).
 def parallelTaskCard(
     id: String,
     x: Float,
@@ -728,14 +728,16 @@ def parallelTaskCard(
     w: Float,
     h: Float,
     slug: String,
+    modelTag: String,
     runSub: String,
     doneSub: String,
+    runBadge: String,
     accent: Rgba,
     progress: Float,
     isDone: Bool,
     doneFlipP: Float,
-    awakeP: Float,      // 0.0 = dusty vintage sleeping card (`Dec 19 · paused`); 1.0 = fully awake crisp card
-    archiveBadge: String, // e.g. "Dec 19" tag shown when resumed from last week
+    awakeP: Float,        // 0.0 = dusty vintage sleeping card (`Dec 19 · paused`); 1.0 = fully awake crisp card
+    archiveBadge: String, // e.g. "↻ Dec 19 · live" tag shown when resumed from last week
     frame: Int,
     phase: Float
 ): SceneNode = {
@@ -767,12 +769,23 @@ def parallelTaskCard(
         vecPush(ch, circleNode(id + ".dot_c", dotCx, dotCy, 5.5, lerpColor(colArchiveInk(), accent, aw), None))
     };
 
-    // Task slug
+    // Task slug + ultra-restrained model badge (`Claude` / `GPT` / `Gemini`)
     let slugCol = lerpColor(colArchiveInk(), colInkPrimary(), aw);
     vecPush(ch, textNode(
         id + ".slug", x + 58.0, y + 24.0,
         slug, FontMono, 23.0, 700, slugCol, AlignLeft
     ));
+    if (strLen(modelTag) > 0) {
+        let slugM = measureTextLine(slug, FontMono, 23.0, 700, 0.0);
+        let modM = measureTextLine(modelTag, FontMono, 12.5, 600, 0.0);
+        let modX = x + 58.0 + slugM.width + 12.0;
+        let modW = modM.width + 16.0;
+        let modBg = lerpColor(colArchivePillBg(), rgb(241, 245, 249), aw);
+        let modBorder = lerpColor(colArchiveBorder(), rgba(15, 23, 42, 24), aw);
+        let modTxtCol = lerpColor(colArchiveInk(), rgb(51, 65, 85), aw);
+        vecPush(ch, rectNode(id + ".mod_bg", modX, y + 26.0, modW, 24.0, 7.0, modBg, Some(hairline(modBorder)), None));
+        vecPush(ch, textNode(id + ".mod_txt", modX + modW * 0.5, y + 30.5, modelTag, FontMono, 12.5, 600, modTxtCol, AlignCenter))
+    };
 
     // Top-right status pill
     if (isDone) {
@@ -791,10 +804,12 @@ def parallelTaskCard(
         vecPush(ch, rectNode(id + ".st_bg", pX, y + 22.0, pW, 32.0, 16.0, colAmberSoftBg(), None, None));
         vecPush(ch, textNode(id + ".st_txt", pX + pW * 0.5, y + 29.0, archiveBadge, FontMono, 13.5, 600, colAmberDeep(), AlignCenter))
     } else {
-        let pW = 90.0;
+        let badgeTxt = if (strLen(runBadge) > 0) runBadge else "weaving";
+        let bm = measureTextLine(badgeTxt, FontMono, 13.5, 600, 0.0);
+        let pW = clampFloat(bm.width + 26.0, 88.0, 148.0);
         let pX = x + w - 24.0 - pW;
         vecPush(ch, rectNode(id + ".st_bg", pX, y + 22.0, pW, 32.0, 16.0, withAlpha(accent, 0.11), None, None));
-        vecPush(ch, textNode(id + ".st_txt", pX + pW * 0.5, y + 29.0, "weaving", FontMono, 13.5, 600, accent, AlignCenter))
+        vecPush(ch, textNode(id + ".st_txt", pX + pW * 0.5, y + 29.0, badgeTxt, FontMono, 13.5, 600, accent, AlignCenter))
     };
 
     // Subtitle
@@ -1043,7 +1058,7 @@ pub def loomShuttleWeaveScene(frame: Int, fps: Int): Scene = {
                 transformTranslate(0.0 - sideSlide, camY + (1.0 - m2S) * 24.0),
                 m2A,
                 None,
-                [userChatBubble("msg.2", chatRight, 286.0, "Oh btw, can you also check why the EU CDN is slow?", boop2)]
+                [userChatBubble("msg.2", chatRight, 286.0, "Oh btw, can you have GPT do a code review on PR #421?", boop2)]
             ))
         };
 
@@ -1101,8 +1116,8 @@ pub def loomShuttleWeaveScene(frame: Int, fps: Int): Scene = {
                 [
                     parallelTaskCard(
                         "tsk.1", 1320.0, 154.0, 504.0, 148.0,
-                        "ios-oauth", "Patching OAuth callback", "Build 44 live",
-                        colThreadCobalt(), prog1, done1, flip1,
+                        "ios-oauth", "Claude", "Patching OAuth callback", "Build 44 live",
+                        "weaving", colThreadCobalt(), prog1, done1, flip1,
                         1.0, "", frame, 0.0
                     ),
                 ]
@@ -1123,8 +1138,8 @@ pub def loomShuttleWeaveScene(frame: Int, fps: Int): Scene = {
                 [
                     parallelTaskCard(
                         "tsk.2", 1320.0, 340.0, 504.0, 148.0,
-                        "cdn-audit", "Tracing Frankfurt edge", "Edge cache fixed",
-                        colThreadMint(), prog2, done2, flip2,
+                        "pr-review", "GPT", "Code review on PR #421", "PR #421 reviewed",
+                        "reviewing", colThreadMint(), prog2, done2, flip2,
                         1.0, "", frame, 1.5
                     ),
                 ]
@@ -1145,8 +1160,8 @@ pub def loomShuttleWeaveScene(frame: Int, fps: Int): Scene = {
                 [
                     parallelTaskCard(
                         "tsk.3", 1320.0, 526.0, 504.0, 148.0,
-                        "orrery-2.5d", "Scaffolding 2.5D render", "60fps demo up",
-                        colThreadIndigo(), prog3, done3, flip3,
+                        "orrery-2.5d", "Gemini", "Scaffolding 2.5D render", "60fps demo up",
+                        "weaving", colThreadIndigo(), prog3, done3, flip3,
                         1.0, "", frame, 2.9
                     ),
                 ]
@@ -1186,10 +1201,10 @@ pub def loomShuttleWeaveScene(frame: Int, fps: Int): Scene = {
                 [
                     parallelTaskCard(
                         "tsk.4", c4WorldX, c4WorldY, 504.0, 148.0,
-                        "voice-notes",
+                        "voice-notes", "Claude",
                         if (frame < 588) "Voice memo digest · Last week" else "Resuming voice digest",
                         "Voice sync shipped",
-                        colThreadAmber(), prog4, done4, flip4,
+                        "weaving", colThreadAmber(), prog4, done4, flip4,
                         awakeP, "↻ Dec 19 · live", frame, 4.1
                     ),
                 ]
