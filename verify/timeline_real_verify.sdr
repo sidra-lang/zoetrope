@@ -68,3 +68,29 @@ pub verified def verifyAabbOverlapSymmetricReal(
         && bx1 < ax2 && ax1 < bx2 && by1 < ay2 && ay1 < by2;
     ab == ba
 }
+
+/// Exact real verification of parabolic jump arc `h(u) = 4 * u * (1 - u) * peak`:
+/// non-negative, bounded by `peak`, zero at endpoints, and achieves exact apex at `u = 0.5`.
+pub verified def verifyParabolicArcReal(u: Float, peak: Float): Bool
+    requires u >= 0.0 && u <= 1.0
+    requires peak >= 0.0 && peak <= 2000.0
+    ensures ok -> ok
+= {
+    let h = 4.0 * u * (1.0 - u) * peak;
+    let hApex = 4.0 * 0.5 * (1.0 - 0.5) * peak;
+    h >= 0.0 && h <= peak && hApex == peak
+        && ((u == 0.0) ==> (h == 0.0))
+        && ((u == 1.0) ==> (h == 0.0))
+}
+
+/// Exact real monotonicity of height-attenuated ground shadow scale:
+/// higher jumps (`h2 >= h1`) strictly shrink or keep equal shadow scale within `[0.42, 1.0]`.
+pub verified def verifyShadowShrinkMonotoneReal(h1: Float, h2: Float, maxRefH: Float): Bool
+    requires maxRefH >= 1.0 && maxRefH <= 2000.0
+    requires h1 >= 0.0 && h1 <= h2 && h2 <= maxRefH
+    ensures ok -> ok
+= {
+    let s1 = 1.0 - 0.58 * (h1 / maxRefH);
+    let s2 = 1.0 - 0.58 * (h2 / maxRefH);
+    s1 >= s2 && s2 >= 0.42 && s1 <= 1.0
+}

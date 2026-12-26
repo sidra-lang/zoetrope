@@ -4,7 +4,8 @@
 pub use zoetrope.time.kernel.{
     clampInt, clampFloat, clampUnit, interpolateProgress, lerpClamped,
     sequenceIsActive, sequenceLocalFrame, seriesNextCursor, staggerStartFrame,
-    springElapsedSec, springClampPositive, springFinalize
+    springElapsedSec, springClampPositive, springFinalize,
+    parabolicArcLift, clampSquashScale, shadowScaleFromHeight
 }
 pub use zoetrope.time.easing.{
     Easing, EaseLinear, EaseInQuad, EaseOutQuad, EaseInOutQuad,
@@ -58,7 +59,9 @@ pub use zoetrope.scene.components.{
     SparkLineSpec, sparkLineComponent, BarItem, HorizontalBarsSpec, horizontalBarsComponent,
     BezierConnectorSpec, evalCubicBezier, bezierConnectorComponent,
     StepLineSpec, stepLineComponent, VerticalBarsSpec, verticalBarsComponent,
-    LoomMarkSpec, loomMarkComponent
+    LoomMarkSpec, loomMarkComponent,
+    ShuttleActorSpec, shuttleActorComponent,
+    WeaveThreadSpec, weaveThreadComponent
 }
 pub use zoetrope.render.font.{
     TextMetrics, GlyphMask, measureTextLine, rasterizeTextLine,
@@ -72,6 +75,6 @@ pub use zoetrope.inspect.inspect.{
     inspectScene, inspectComposition, reportToJson
 }
 pub use zoetrope.audio.synth.{
-    AudioCue, CueKeyClick, CueSpringPop, CueWhoosh, CueChime,
+    AudioCue, CueKeyClick, CueSpringPop, CueWhoosh, CueChime, CueBoing, CueNote,
     clampPcm16, synthesizeWav, writeWavFile
 }

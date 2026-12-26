@@ -3,11 +3,11 @@
 
 use std.option.{Option, Some, None}
 use std.show.{show}
-use std.math.{isFinite}
+use std.math.{isFinite, abs}
 use std.vec.{Vec, vecNew, vecPush, vecLen, vecAt, vecToList}
-use zoetrope.time.kernel.{clampInt, clampFloat, clampUnit}
+use zoetrope.time.kernel.{clampInt, clampFloat, clampUnit, clampSquashScale, shadowScaleFromHeight}
 use zoetrope.scene.color.{
-    Rgba, rgb, rgba, withAlpha,
+    Rgba, rgb, rgba, transparent, withAlpha,
     colObsidianSurface, colObsidianElevated, colObsidianHairline, colObsidianText,
     colObsidianSubtle, colObsidianDim, colGlacierCobalt, colGlacierIce,
     colDarkEmerald, colDarkAmber, colDarkRose, colDarkViolet
@@ -1224,5 +1224,227 @@ pub def loomMarkComponent(spec: LoomMarkSpec): SceneNode = {
         spec.eyeColor, None, None
     ));
 
+    groupNode(spec.id, transformIdentity(), 1.0, None, vecToList(children))
+}
+
+// ============================================================================
+// 9. Expressive Character Actor (`shuttleActorComponent`)
+// ============================================================================
+
+pub data ShuttleActorSpec {
+    id: String,
+    cx: Float,
+    cy: Float,
+    groundY: Float,
+    jumpHeight: Float,
+    scale: Float,
+    squashX: Float,
+    squashY: Float,
+    tiltDeg: Float,
+    lookX: Float,
+    lookY: Float,
+    blinkLid: Float,
+    eyeScaleY: Float,
+    bodyColor: Rgba,
+    eyeColor: Rgba,
+    showShadow: Bool,
+    anchorBottom: Bool,
+}
+
+/// Expressive Pixar-style Loom Shuttle character primitive with:
+/// - Verified safe squash & stretch (`clampSquashScale`) + airborne pitch tilt (`rotDeg`),
+/// - Verified height-attenuated diffused elliptical ground shadow (`shadowScaleFromHeight`),
+/// - Full 2D target-tracking white pill eyes with 3D head-turn foreshortening & natural blink.
+pub def shuttleActorComponent(spec: ShuttleActorSpec): SceneNode = {
+    let sc = clampFloat(spec.scale, 1.0, 24.0);
+    let sx = clampSquashScale(spec.squashX);
+    let sy = clampSquashScale(spec.squashY);
+    let bodyW = 14.8 * sc;
+    let bodyH = 8.8 * sc;
+
+    let root: Vec SceneNode = vecNew();
+
+    // 1. Soft diffused contact shadow projected onto the stage floor (never rotates with body).
+    if (spec.showShadow) {
+        let shScale = shadowScaleFromHeight(spec.jumpHeight, 240.0);
+        let shW = bodyW * 0.84 * shScale * clampFloat(sx, 0.84, 1.20);
+        let shH = clampFloat(8.0 * shScale, 3.5, 14.0);
+        let shAlpha = clampInt(floatToInt(54.0 * shScale * shScale + 0.5), 8, 64);
+        let shBlur = 12.0 + (1.0 - shScale) * 20.0;
+        vecPush(root, rectNode(
+            spec.id + ".shadow",
+            spec.cx - shW * 0.5, spec.groundY - shH * 0.5,
+            shW, shH, shH * 0.5,
+            transparent(),
+            None,
+            Some(Shadow {
+                offsetX: 0.0,
+                offsetY: 0.0,
+                blur: shBlur,
+                spread: 0.0,
+                color: rgba(15, 23, 42, shAlpha),
+            })
+        ))
+    };
+
+    // 2. Capsule body + expressive 2D gaze-tracking pill eyes inside transformed character rig.
+    let rig: Vec SceneNode = vecNew();
+
+    // Main rounded pill body
+    vecPush(rig, rectNode(
+        spec.id + ".body",
+        spec.cx - bodyW * 0.5, spec.cy - bodyH * 0.5,
+        bodyW, bodyH, bodyH * 0.5,
+        spec.bodyColor,
+        None,
+        None
+    ));
+
+    // Tactile top hardware rim specular (flat subtle pill, zero gradient)
+    let rimW = bodyW * 0.36;
+    let rimH = clampFloat(0.32 * sc, 1.5, 3.0);
+    vecPush(rig, rectNode(
+        spec.id + ".rim",
+        spec.cx - rimW * 0.5, spec.cy - bodyH * 0.5 + 0.72 * sc,
+        rimW, rimH, rimH * 0.5,
+        rgba(255, 255, 255, 24),
+        None,
+        None
+    ));
+
+    // Expressive tracking eyes with blink + 3D turn foreshortening
+    let lid = clampUnit(spec.blinkLid);
+    let lx = clampFloat(spec.lookX, -1.0, 1.0);
+    let ly = clampFloat(spec.lookY, -1.0, 1.0);
+    let eyeScale = clampFloat(spec.eyeScaleY, 0.72, 1.24);
+    let eyeGap = (4.25 - 0.48 * abs(lx)) * sc;
+    let baseEyeW = (2.25 + 0.55 * lid) * sc;
+    let eyeWLeft = baseEyeW * (1.0 - (if (lx < 0.0) (0.0 - lx) * 0.10 else 0.0));
+    let eyeWRight = baseEyeW * (1.0 - (if (lx > 0.0) lx * 0.10 else 0.0));
+    let eyeHOpen = 3.05 * sc * eyeScale;
+    let minEyeH = clampFloat(0.52 * sc, 1.4, eyeHOpen);
+    let eyeH = clampFloat(eyeHOpen * (1.0 - lid), minEyeH, eyeHOpen);
+    let eyeRL = (if (eyeWLeft < eyeH) eyeWLeft else eyeH) * 0.5;
+    let eyeRR = (if (eyeWRight < eyeH) eyeWRight else eyeH) * 0.5;
+
+    let ecx = spec.cx + lx * 2.10 * sc;
+    let ecy = spec.cy - 0.15 * sc + ly * 1.15 * sc - eyeH * 0.5 + (eyeHOpen - eyeH) * 0.36;
+
+    vecPush(rig, rectNode(
+        spec.id + ".eye_l",
+        ecx - eyeGap * 0.5 - eyeWLeft * 0.5, ecy, eyeWLeft, eyeH, eyeRL,
+        spec.eyeColor, None, None
+    ));
+    vecPush(rig, rectNode(
+        spec.id + ".eye_r",
+        ecx + eyeGap * 0.5 - eyeWRight * 0.5, ecy, eyeWRight, eyeH, eyeRR,
+        spec.eyeColor, None, None
+    ));
+
+    let anchorY = if (spec.anchorBottom) spec.cy + bodyH * 0.5 else spec.cy;
+    let tr = Transform2D {
+        tx: 0.0,
+        ty: 0.0,
+        sx: sx,
+        sy: sy,
+        rotDeg: clampFloat(spec.tiltDeg, -45.0, 45.0),
+        skewXDeg: 0.0,
+        skewYDeg: 0.0,
+        anchorX: spec.cx,
+        anchorY: anchorY,
+    };
+    vecPush(root, groupNode(spec.id + ".rig", tr, 1.0, None, vecToList(rig)));
+
+    groupNode(spec.id, transformIdentity(), 1.0, None, vecToList(root))
+}
+
+// ============================================================================
+// 10. Elastic Dynamic Weave Silk Thread (`weaveThreadComponent`)
+// ============================================================================
+
+pub data WeaveThreadSpec {
+    id: String,
+    x0: Float,
+    y0: Float,
+    x1: Float,
+    y1: Float,
+    progress: Float,    // 0.0 .. 1.0 visible curve length
+    sagY: Float,        // elastic catenary sag / guitar-string twang displacement
+    pulseT1: Float,     // < 0 disables; 0.0 .. 1.0 traveling glow pulse #1
+    pulseT2: Float,     // < 0 disables; 0.0 .. 1.0 traveling glow pulse #2
+    color: Rgba,
+    lineWidth: Float,
+    glowAlpha: Float,
+    showStartDot: Bool,
+    showEndDot: Bool,
+}
+
+/// Build an elastic cubic Bezier silk thread connecting a source anchor to a live moving
+/// Shuttle or spawned Task card, complete with pluck/sag dynamics and traveling weave pulses.
+pub def weaveThreadComponent(spec: WeaveThreadSpec): SceneNode = {
+    let p = clampUnit(spec.progress);
+    let children: Vec SceneNode = vecNew();
+    if (p > 0.005) {
+        let p0 = pt(spec.x0, spec.y0);
+        let p3 = pt(spec.x1, spec.y1);
+        let spanX = abs(spec.x1 - spec.x0);
+        let ctrl = clampFloat(spanX * 0.42, 42.0, 340.0);
+        let dir = if (spec.x1 >= spec.x0) 1.0 else -1.0;
+        let p1 = pt(spec.x0 + dir * ctrl, spec.y0 + spec.sagY * 0.78);
+        let p2 = pt(spec.x1 - dir * ctrl, spec.y1 + spec.sagY * 0.78);
+
+        let steps = 34;
+        let pts: Vec Point2 = vecNew();
+        let i = cell 0;
+        while (@i <= steps) {
+            let t = (intToFloat(@i) / intToFloat(steps)) * p;
+            vecPush(pts, evalCubicBezier(p0, p1, p2, p3, t));
+            i <- @i + 1
+        };
+        let ptList = vecToList(pts);
+
+        // Soft flat silk glow aura
+        if (spec.glowAlpha > 0.005) {
+            vecPush(children, NodePath {
+                id: spec.id + ".glow",
+                points: ptList,
+                closed: false,
+                fill: None,
+                stroke: Some(stroke(withAlpha(spec.color, spec.glowAlpha), spec.lineWidth * 2.8)),
+            })
+        };
+
+        // Crisp main colored silk thread
+        vecPush(children, NodePath {
+            id: spec.id + ".silk",
+            points: ptList,
+            closed: false,
+            fill: None,
+            stroke: Some(stroke(spec.color, spec.lineWidth)),
+        });
+
+        // Clean modular port knots
+        if (spec.showStartDot) {
+            vecPush(children, circleNode(spec.id + ".s_out", spec.x0, spec.y0, 5.5, rgb(255, 255, 255), Some(stroke(spec.color, 2.4))))
+        };
+        if (spec.showEndDot && p >= 0.94) {
+            let ep = evalCubicBezier(p0, p1, p2, p3, p);
+            vecPush(children, circleNode(spec.id + ".e_out", ep.x, ep.y, 5.5, rgb(255, 255, 255), Some(stroke(spec.color, 2.4))))
+        };
+
+        // Traveling luminous weave pulses
+        if (spec.pulseT1 >= 0.0 && spec.pulseT1 <= p && p > 0.15) {
+            let pos1 = evalCubicBezier(p0, p1, p2, p3, spec.pulseT1);
+            vecPush(children, circleNode(spec.id + ".p1_h", pos1.x, pos1.y, 11.0, withAlpha(spec.color, 0.22), None));
+            vecPush(children, circleNode(spec.id + ".p1_c", pos1.x, pos1.y, 5.2, spec.color, None));
+            vecPush(children, circleNode(spec.id + ".p1_i", pos1.x, pos1.y, 2.2, rgb(255, 255, 255), None))
+        };
+        if (spec.pulseT2 >= 0.0 && spec.pulseT2 <= p && p > 0.15) {
+            let pos2 = evalCubicBezier(p0, p1, p2, p3, spec.pulseT2);
+            vecPush(children, circleNode(spec.id + ".p2_h", pos2.x, pos2.y, 9.5, withAlpha(spec.color, 0.18), None));
+            vecPush(children, circleNode(spec.id + ".p2_c", pos2.x, pos2.y, 4.4, spec.color, None));
+            vecPush(children, circleNode(spec.id + ".p2_i", pos2.x, pos2.y, 1.8, rgb(255, 255, 255), None))
+        }
+    };
     groupNode(spec.id, transformIdentity(), 1.0, None, vecToList(children))
 }

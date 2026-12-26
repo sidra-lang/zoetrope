@@ -14,6 +14,8 @@ pub data AudioCue {
     CueSpringPop { frame: Int, volume: Float, freqHz: Float },
     CueWhoosh { frame: Int, durationFrames: Int, volume: Float },
     CueChime { frame: Int, volume: Float },
+    CueBoing { frame: Int, volume: Float, startHz: Float, endHz: Float, durationMs: Int },
+    CueNote { frame: Int, volume: Float, freqHz: Float, durationMs: Int },
 } : Eq
 
 /// Verified 16-bit signed PCM sample clamping (`-32767..32767`).
@@ -142,6 +144,57 @@ pub def synthesizeWav(totalFrames: Int, fps: Int, cues: List AudioCue): Bytes = 
                             let n1 = sin(2.0 * pi() * 523.25 * t) * 0.65;
                             let n2 = sin(2.0 * pi() * 783.99 * t) * 0.35 * clampUnit((t - 0.04) / 0.02);
                             let s = (n1 + n2) * env * vol * 0.34;
+                            let idx = startS + @i;
+                            vecSet(mixL, idx, vecAt(mixL, idx) + s);
+                            vecSet(mixR, idx, vecAt(mixR, idx) + s);
+                            i <- @i + 1
+                        }
+                    },
+                    CueBoing { frame, volume, startHz, endHz, durationMs } -> {
+                        let startS = (clampInt(frame, 0, safeFrames) * sr) / safeFps;
+                        let ms = clampInt(durationMs, 30, 500);
+                        let durS = (sr * ms) / 1000;
+                        let vol = clampFloat(volume, 0.0, 1.0);
+                        let f0 = clampFloat(startHz, 90.0, 2000.0);
+                        let f1 = clampFloat(endHz, 90.0, 3200.0);
+                        let durSec = intToFloat(durS) / intToFloat(sr);
+                        let phase = cell 0.0;
+                        let i = cell 0;
+                        while (@i < durS && (startS + @i) < totalSamples) {
+                            let t = intToFloat(@i) / intToFloat(sr);
+                            let u = clampUnit(t / durSec);
+                            // Snappy exponential pitch glide with playful tiny elastic dip at start.
+                            let glide = 1.0 - exp(-u * 5.2);
+                            let wobble = sin(u * pi() * 3.0) * 0.035 * (1.0 - u);
+                            let freq = f0 + (f1 - f0) * glide * (1.0 + wobble);
+                            phase <- @phase + 2.0 * pi() * freq / intToFloat(sr);
+                            let attack = clampUnit(t / 0.005);
+                            let decay = exp(-u * 4.4) * (1.0 - u * u * u);
+                            let env = attack * decay;
+                            let body = sin(@phase) * 0.80 + sin(@phase * 2.0) * 0.16;
+                            let s = body * env * vol * 0.42;
+                            let idx = startS + @i;
+                            vecSet(mixL, idx, vecAt(mixL, idx) + s * 0.97);
+                            vecSet(mixR, idx, vecAt(mixR, idx) + s * 1.03);
+                            i <- @i + 1
+                        }
+                    },
+                    CueNote { frame, volume, freqHz, durationMs } -> {
+                        let startS = (clampInt(frame, 0, safeFrames) * sr) / safeFps;
+                        let ms = clampInt(durationMs, 40, 1400);
+                        let durS = (sr * ms) / 1000;
+                        let vol = clampFloat(volume, 0.0, 1.0);
+                        let f0 = clampFloat(freqHz, 120.0, 3600.0);
+                        let i = cell 0;
+                        while (@i < durS && (startS + @i) < totalSamples) {
+                            let t = intToFloat(@i) / intToFloat(sr);
+                            let attack = clampUnit(t / 0.006);
+                            let env = attack * exp(-t * 7.8);
+                            let mallet = exp(-t * 58.0);
+                            let tone = sin(2.0 * pi() * f0 * t) * 0.72
+                                + sin(2.0 * pi() * f0 * 2.0 * t) * 0.22 * exp(-t * 14.0)
+                                + sin(2.0 * pi() * f0 * 3.0 * t) * 0.14 * mallet;
+                            let s = tone * env * vol * 0.36;
                             let idx = startS + @i;
                             vecSet(mixL, idx, vecAt(mixL, idx) + s);
                             vecSet(mixR, idx, vecAt(mixR, idx) + s);

@@ -166,3 +166,41 @@ pub verified def springFinalize(value: Float, target: Float, env: Float, eps: Fl
     let hi = target + 4.0;
     clampFloat(value, lo, hi)
   }
+
+// ============================================================================
+// Verified Character Motion Kernels (Parabolic Arc, Squash/Stretch, Shadow)
+// ============================================================================
+
+/// Verified parabolic jump arc lift `4 * u * (1 - u) * peak` for `u in [0, 1]`.
+/// Guarantees non-negative finite height with exact zero endpoints at takeoff and landing.
+pub verified def parabolicArcLift(t: Float, peak: Float): Float
+    requires isFinite(peak) && peak >= 0.0 && peak <= 10000.0
+    ensures h -> isFinite(h) && h >= 0.0
+        && ((isFinite(t) && t <= 0.0) ==> h == 0.0)
+        && ((isFinite(t) && t >= 1.0) ==> h == 0.0)
+= {
+    let u = clampUnit(t);
+    if (u <= 0.0 || u >= 1.0 || peak <= 0.0) {
+        0.0
+    } else {
+        let h = peak * 4.0 * u * (1.0 - u);
+        if (isFinite(h) && h >= 0.0) h else 0.0
+    }
+}
+
+/// Verified safe squash-and-stretch scale factor clamped into `[0.55, 1.65]`
+/// so analytical SDF shapes never degenerate or invert.
+pub verified def clampSquashScale(s: Float): Float
+    ensures r -> isFinite(r) && r >= 0.55 && r <= 1.65
+= clampFloat(s, 0.55, 1.65)
+
+/// Verified height-attenuated ground shadow scale in `[0.35, 1.0]`.
+/// Higher jumps smoothly shrink and lighten the contact shadow.
+pub verified def shadowScaleFromHeight(jumpH: Float, maxRefH: Float): Float
+    requires isFinite(maxRefH) && maxRefH >= 1.0 && maxRefH <= 10000.0
+    ensures sc -> isFinite(sc) && sc >= 0.35 && sc <= 1.0
+= {
+    let h = if (isFinite(jumpH) && jumpH > 0.0) jumpH else 0.0;
+    let ratio = clampUnit(h / maxRefH);
+    clampFloat(1.0 - 0.58 * ratio, 0.35, 1.0)
+}

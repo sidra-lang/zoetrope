@@ -8,7 +8,8 @@ use sys.proc.{exit}
 
 use zoetrope.time.kernel.{
     clampInt, clampFloat, clampUnit, interpolateProgress, lerpClamped,
-    sequenceIsActive, sequenceLocalFrame, seriesNextCursor, staggerStartFrame
+    sequenceIsActive, sequenceLocalFrame, seriesNextCursor, staggerStartFrame,
+    parabolicArcLift, clampSquashScale, shadowScaleFromHeight
 }
 use zoetrope.time.easing.{
     EaseLinear, EaseOutCubic, EaseInOutQuint, EaseOutBack, EaseOutExpo, evalEasing
@@ -39,11 +40,12 @@ use zoetrope.scene.components.{
 use zoetrope.render.font.{measureTextLine, utf8CharCount, utf8TakeChars, wrapTextLines}
 use zoetrope.render.raster.{renderScene}
 use zoetrope.render.png.{encodeRgbaPng}
-use zoetrope.audio.synth.{AudioCue, CueKeyClick, CueSpringPop, CueWhoosh, CueChime, synthesizeWav}
+use zoetrope.audio.synth.{AudioCue, CueKeyClick, CueSpringPop, CueWhoosh, CueChime, CueBoing, CueNote, synthesizeWav}
 use zoetrope.inspect.inspect.{inspectScene, inspectComposition, reportToJson}
 use zoetrope.demos.dev_launch.{devLaunchComposition, devLaunchKeyframes, devLaunchScene}
 use zoetrope.demos.social_card.{socialCardComposition, socialCardKeyframes, socialCardScene}
 use zoetrope.demos.loom_launch.{loomLaunchComposition, loomLaunchKeyframes, loomLaunchScene}
+use zoetrope.demos.loom_shuttle_weave.{loomShuttleWeaveComposition, loomShuttleWeaveKeyframes, loomShuttleWeaveScene}
 
 def assertTrue(failures: Cell Int, name: String, cond: Bool): Void =
     if (!cond) {
@@ -171,6 +173,8 @@ def testRasterPngAndAudio(f: Cell Int): Void = {
         CueSpringPop { frame: 15, volume: 0.5, freqHz: 440.0 },
         CueWhoosh { frame: 25, durationFrames: 12, volume: 0.4 },
         CueChime { frame: 40, volume: 0.5 },
+        CueBoing { frame: 10, volume: 0.45, startHz: 220.0, endHz: 560.0, durationMs: 110 },
+        CueNote { frame: 32, volume: 0.45, freqHz: 523.25, durationMs: 240 },
     ]);
     assertTrue(f, "wav_exact_len", bytesLen(wav) == 44 + 44100 * 4);
     assertTrue(f, "wav_riff_magic",
@@ -229,7 +233,18 @@ def testVisualIntrospection(f: Cell Int): Void = {
     let rep3 = inspectComposition(loomLaunchComposition(), loomLaunchScene, loomLaunchKeyframes(), None);
     let j3 = reportToJson(rep3);
     if (!rep3.ok) printLn(j3);
-    assertTrue(f, "loom_launch_inspect_clean", rep3.ok && rep3.totalIssues == 0)
+    assertTrue(f, "loom_launch_inspect_clean", rep3.ok && rep3.totalIssues == 0);
+
+    assertNear(f, "parabolic_arc_zero", parabolicArcLift(0.0, 180.0), 0.0, 0.0001);
+    assertNear(f, "parabolic_arc_apex", parabolicArcLift(0.5, 180.0), 180.0, 0.0001);
+    assertNear(f, "parabolic_arc_land", parabolicArcLift(1.0, 180.0), 0.0, 0.0001);
+    assertTrue(f, "squash_clamped", clampSquashScale(2.5) <= 1.65 && clampSquashScale(0.1) >= 0.55);
+    assertTrue(f, "shadow_shrink", shadowScaleFromHeight(200.0, 240.0) < shadowScaleFromHeight(0.0, 240.0));
+
+    let rep4 = inspectComposition(loomShuttleWeaveComposition(), loomShuttleWeaveScene, loomShuttleWeaveKeyframes(), None);
+    let j4 = reportToJson(rep4);
+    if (!rep4.ok) printLn(j4);
+    assertTrue(f, "loom_shuttle_weave_inspect_clean", rep4.ok && rep4.totalIssues == 0)
 }
 
 def testParallelDeterminism(f: Cell Int): Void = {

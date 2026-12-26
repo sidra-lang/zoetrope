@@ -6,7 +6,7 @@
 use std.option.{Option, Some, None}
 use std.bytes.{Bytes, bytesZeroed, bytesLen, bytesWithPtr}
 use std.vec.{Vec, vecNew, vecPush, vecLen, vecAt, vecSet}
-use std.math.{sqrt, abs, floor, ceil, isFinite}
+use std.math.{sqrt, abs, floor, ceil, sin, cos, pi, isFinite}
 use sys.ffi.{byteAt, setByte, writeU32Le}
 use zoetrope.time.kernel.{clampInt, clampFloat, clampUnit}
 use zoetrope.scene.color.{Rgba, clampChannel, blendChannel8, combineAlpha8, mulOpacity}
@@ -243,6 +243,101 @@ def drawSoftShadow(
     }
 }
 
+def drawRotatedRoundedRect(
+    fb: FrameBuffer,
+    st: RenderState,
+    rawX: Float, rawY: Float, rawW: Float, rawH: Float, rawR: Float,
+    rawFill: Rgba,
+    strokeOpt: Option Stroke
+): Void = {
+    let bx = rawW * 0.5 * abs(st.sx);
+    let by = rawH * 0.5 * abs(st.sy);
+    if (bx <= 0.1 || by <= 0.1) {
+        ()
+    } else {
+        let sc = avgScale(st);
+        let maxR = if (bx < by) bx else by;
+        let r = clampFloat(rawR * sc, 0.0, maxR);
+        let fill = mulOpacity(rawFill, st.opacity);
+        let (hasStroke, stCol, stW) = match strokeOpt {
+            Some(s) -> {
+                let c = mulOpacity(s.color, st.opacity);
+                let sw = clampFloat(s.width * sc, 0.5, 64.0);
+                (c.a > 0 && sw > 0.0, c, sw)
+            },
+            None -> (false, Rgba { r: 0, g: 0, b: 0, a: 0 }, 0.0),
+        };
+        if (fill.a <= 0 && !hasStroke) {
+            ()
+        } else {
+            let c0 = mapPoint(st, rawX, rawY);
+            let c1 = mapPoint(st, rawX + rawW, rawY);
+            let c2 = mapPoint(st, rawX, rawY + rawH);
+            let c3 = mapPoint(st, rawX + rawW, rawY + rawH);
+            let minX01 = if (c0.x < c1.x) c0.x else c1.x;
+            let minX23 = if (c2.x < c3.x) c2.x else c3.x;
+            let minX = if (minX01 < minX23) minX01 else minX23;
+            let maxX01 = if (c0.x > c1.x) c0.x else c1.x;
+            let maxX23 = if (c2.x > c3.x) c2.x else c3.x;
+            let maxX = if (maxX01 > maxX23) maxX01 else maxX23;
+            let minY01 = if (c0.y < c1.y) c0.y else c1.y;
+            let minY23 = if (c2.y < c3.y) c2.y else c3.y;
+            let minY = if (minY01 < minY23) minY01 else minY23;
+            let maxY01 = if (c0.y > c1.y) c0.y else c1.y;
+            let maxY23 = if (c2.y > c3.y) c2.y else c3.y;
+            let maxY = if (maxY01 > maxY23) maxY01 else maxY23;
+
+            let pad = if (hasStroke) ceil(stW) + 2.0 else 2.0;
+            let ix0 = clipCoord(floatToInt(floor(minX - pad)), st.clipX0, st.clipX1);
+            let iy0 = clipCoord(floatToInt(floor(minY - pad)), st.clipY0, st.clipY1);
+            let ix1 = clipCoord(floatToInt(ceil(maxX + pad)), st.clipX0, st.clipX1);
+            let iy1 = clipCoord(floatToInt(ceil(maxY + pad)), st.clipY0, st.clipY1);
+
+            let ctr = mapPoint(st, rawX + rawW * 0.5, rawY + rawH * 0.5);
+            let rad = st.rotDeg * pi() / 180.0;
+            let cosR = cos(rad);
+            let sinR = sin(rad);
+            let fbW = fb.width;
+
+            if (ix0 < ix1 && iy0 < iy1) {
+                bytesWithPtr(fb.pixels, (p, _) -> {
+                    let py = cell iy0;
+                    while (@py < iy1) {
+                        let rowBase = @py * fbW * 4;
+                        let dy = (intToFloat(@py) + 0.5) - ctr.y;
+                        let px = cell ix0;
+                        while (@px < ix1) {
+                            let dx = (intToFloat(@px) + 0.5) - ctr.x;
+                            let lx = dx * cosR + dy * sinR;
+                            let ly = (0.0 - dx) * sinR + dy * cosR;
+                            let sd = sdfRoundedBox(lx, ly, bx, by, r);
+                            let off = rowBase + @px * 4;
+                            if (fill.a > 0 && sd < 0.75) {
+                                let fCov = clampUnit(0.5 - sd);
+                                let fa = floatToInt(intToFloat(fill.a) * fCov + 0.5);
+                                if (fa > 0) {
+                                    blendPixelAt(p, off, fill.r, fill.g, fill.b, clampChannel(fa))
+                                }
+                            };
+                            if (hasStroke && sd < 0.75 && sd > (0.0 - stW - 0.75)) {
+                                let outerCov = clampUnit(0.5 - sd);
+                                let innerCov = clampUnit(0.5 + sd + stW);
+                                let sCov = if (outerCov < innerCov) outerCov else innerCov;
+                                let sa = floatToInt(intToFloat(stCol.a) * sCov + 0.5);
+                                if (sa > 0) {
+                                    blendPixelAt(p, off, stCol.r, stCol.g, stCol.b, clampChannel(sa))
+                                }
+                            };
+                            px <- @px + 1
+                        };
+                        py <- @py + 1
+                    }
+                })
+            }
+        }
+    }
+}
+
 def drawRoundedRect(
     fb: FrameBuffer,
     st: RenderState,
@@ -251,6 +346,9 @@ def drawRoundedRect(
     strokeOpt: Option Stroke,
     shadowOpt: Option Shadow
 ): Void = {
+    if (abs(st.rotDeg) > 0.001) {
+        drawRotatedRoundedRect(fb, st, rawX, rawY, rawW, rawH, rawR, rawFill, strokeOpt)
+    } else {
     let p0 = mapPoint(st, rawX, rawY);
     let p1 = mapPoint(st, rawX + rawW, rawY + rawH);
     let x = if (p0.x < p1.x) p0.x else p1.x;
@@ -359,6 +457,7 @@ def drawRoundedRect(
                 })
             }
         }
+    }
     }
 }
 

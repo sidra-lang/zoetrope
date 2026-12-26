@@ -22,6 +22,7 @@ use zoetrope.inspect.inspect.{inspectComposition, reportToJson}
 use zoetrope.demos.dev_launch.{devLaunchComposition, devLaunchKeyframes, devLaunchAudioCues, devLaunchScene}
 use zoetrope.demos.social_card.{socialCardComposition, socialCardKeyframes, socialCardAudioCues, socialCardScene}
 use zoetrope.demos.loom_launch.{loomLaunchComposition, loomLaunchKeyframes, loomLaunchAudioCues, loomLaunchScene}
+use zoetrope.demos.loom_shuttle_weave.{loomShuttleWeaveComposition, loomShuttleWeaveKeyframes, loomShuttleWeaveAudioCues, loomShuttleWeaveScene}
 
 def parseIntSimple(s: String, fallback: Int): Int = {
     let n = strLen(s);
@@ -84,9 +85,9 @@ def printUsage(): Void = {
     printLn("");
     printLn("Usage:");
     printLn("  zoetrope list");
-    printLn("  zoetrope render <dev-launch|social-card|loom-launch> [--mp4 <path>] [--gif <path>] [--frame <n> --png <path>]");
-    printLn("  zoetrope inspect <dev-launch|social-card|loom-launch> [--frames f0,f1,...] [--contact-sheet <path>] [--json-out <path>]");
-    printLn("  zoetrope contact-sheet <dev-launch|social-card|loom-launch> [--frames f0,f1,...] [--cols 4] [--thumb-w 420] -o <path>");
+    printLn("  zoetrope render <dev-launch|social-card|loom-launch|loom-shuttle-weave> [--mp4 <path>] [--gif <path>] [--frame <n> --png <path>]");
+    printLn("  zoetrope inspect <dev-launch|social-card|loom-launch|loom-shuttle-weave> [--frames f0,f1,...] [--contact-sheet <path>] [--json-out <path>]");
+    printLn("  zoetrope contact-sheet <dev-launch|social-card|loom-launch|loom-shuttle-weave> [--frames f0,f1,...] [--cols 4] [--thumb-w 420] -o <path>");
     printLn("  zoetrope demos [--out-dir <dir>]")
 }
 
@@ -164,8 +165,10 @@ def runNamedRender(name: String, argv: Vec String): Void = {
         (socialCardComposition(), socialCardScene, socialCardAudioCues())
     } else if (name == "loom-launch") {
         (loomLaunchComposition(), loomLaunchScene, loomLaunchAudioCues())
+    } else if (name == "loom-shuttle-weave") {
+        (loomShuttleWeaveComposition(), loomShuttleWeaveScene, loomShuttleWeaveAudioCues())
     } else {
-        eprintLn("unknown composition: " + name + " (expected dev-launch | social-card | loom-launch)");
+        eprintLn("unknown composition: " + name + " (expected dev-launch | social-card | loom-launch | loom-shuttle-weave)");
         exit(1);
         (devLaunchComposition(), devLaunchScene, devLaunchAudioCues())
     };
@@ -217,6 +220,8 @@ def runNamedInspect(name: String, argv: Vec String): Void = {
         (socialCardComposition(), socialCardScene, socialCardKeyframes())
     } else if (name == "loom-launch") {
         (loomLaunchComposition(), loomLaunchScene, loomLaunchKeyframes())
+    } else if (name == "loom-shuttle-weave") {
+        (loomShuttleWeaveComposition(), loomShuttleWeaveScene, loomShuttleWeaveKeyframes())
     } else {
         eprintLn("unknown composition: " + name);
         exit(1);
@@ -244,6 +249,8 @@ def runNamedContactSheet(name: String, argv: Vec String): Void = {
         (socialCardComposition(), socialCardScene, socialCardKeyframes())
     } else if (name == "loom-launch") {
         (loomLaunchComposition(), loomLaunchScene, loomLaunchKeyframes())
+    } else if (name == "loom-shuttle-weave") {
+        (loomShuttleWeaveComposition(), loomShuttleWeaveScene, loomShuttleWeaveKeyframes())
     } else {
         eprintLn("unknown composition: " + name);
         exit(1);
@@ -286,9 +293,10 @@ pub def main(): Void = {
     } else {
         let cmd = vecAt(argv, 1);
         if (cmd == "list") {
-            printLn("dev-launch   1920x1080  60fps  480f (8.0s)   Obsidian x Glacier Cobalt developer promo");
-            printLn("social-card  1080x1080  60fps  360f (6.0s)   Paper White bilingual metric & quote card");
-            printLn("loom-launch  1920x1080  60fps  720f (12.0s)  Single-shot Loom live chat product film")
+            printLn("dev-launch          1920x1080  60fps  480f (8.0s)   Obsidian x Glacier Cobalt developer promo");
+            printLn("social-card         1080x1080  60fps  360f (6.0s)   Paper White bilingual metric & quote card");
+            printLn("loom-launch         1920x1080  60fps  720f (12.0s)  Single-shot Loom live chat product film");
+            printLn("loom-shuttle-weave  1920x1080  60fps  780f (13.0s)  Playful Loom Shuttle character weaving film")
         } else if (cmd == "render" && vecLen(argv) >= 3) {
             runNamedRender(vecAt(argv, 2), argv)
         } else if (cmd == "inspect" && vecLen(argv) >= 3) {
