@@ -296,7 +296,7 @@ pub def main(): Void = {
             printLn("dev-launch          1920x1080  60fps  480f (8.0s)   Obsidian x Glacier Cobalt developer promo");
             printLn("social-card         1080x1080  60fps  360f (6.0s)   Paper White bilingual metric & quote card");
             printLn("loom-launch         1920x1080  60fps  720f (12.0s)  Single-shot Loom live chat product film");
-            printLn("loom-shuttle-weave  1920x1080  60fps  780f (13.0s)  Playful Loom Shuttle character weaving film")
+            printLn("loom-shuttle-weave  1920x1080  60fps  930f (15.5s)  Playful Loom Shuttle character weaving film")
         } else if (cmd == "render" && vecLen(argv) >= 3) {
             runNamedRender(vecAt(argv, 2), argv)
         } else if (cmd == "inspect" && vecLen(argv) >= 3) {
