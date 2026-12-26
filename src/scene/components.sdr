@@ -1,0 +1,714 @@
+// High-Level Developer & Social Components (`zoetrope.scene.components`).
+// Built 100% declaratively out of core `SceneNode` primitives + verified timeline math.
+
+use std.option.{Option, Some, None}
+use std.show.{show}
+use std.math.{isFinite}
+use std.vec.{Vec, vecNew, vecPush, vecLen, vecAt, vecToList}
+use zoetrope.time.kernel.{clampInt, clampFloat, clampUnit}
+use zoetrope.scene.color.{
+    Rgba, rgb, rgba, withAlpha,
+    colObsidianSurface, colObsidianElevated, colObsidianHairline, colObsidianText,
+    colObsidianSubtle, colObsidianDim, colGlacierCobalt, colGlacierIce,
+    colDarkEmerald, colDarkAmber, colDarkRose, colDarkViolet
+}
+use zoetrope.scene.geom.{Point2, Rect2, Transform2D, pt, rect2, transformIdentity}
+use zoetrope.scene.node.{
+    SceneNode, NodeRect, NodeCircle, NodeLine, NodePath, NodeText, NodeRichText, NodeGroup,
+    FontFamily, FontSans, FontMono, FontDisplay,
+    TextAlign, AlignLeft, AlignCenter, AlignRight,
+    Stroke, Shadow, TextSpan, stroke, hairline, softShadow, span,
+    rectNode, rectCard, circleNode, lineNode, dashedLineNode, textNode, groupNode
+}
+use zoetrope.render.font.{measureTextLine, utf8TakeChars, utf8CharCount}
+
+// ============================================================================
+// 1. macOS Terminal Window Component
+// ============================================================================
+
+pub data TerminalLine {
+    TerminalCommand {
+        prompt: String,
+        command: String,
+        startFrame: Int,
+        charsPerSec: Float,
+    },
+    TerminalOutput {
+        text: String,
+        color: Rgba,
+        appearFrame: Int,
+        weight: Int,
+    },
+    TerminalRichOutput {
+        spans: List TextSpan,
+        appearFrame: Int,
+    },
+}
+
+pub data TerminalSpec {
+    id: String,
+    x: Float,
+    y: Float,
+    w: Float,
+    h: Float,
+    title: String,
+    lines: List TerminalLine,
+    fontSize: Float,
+    lineHeight: Float,
+    showCursor: Bool,
+}
+
+/// Build a sleek macOS-style terminal window with progressive command typing,
+/// blinking block cursor, and staggered colored output lines.
+pub def terminalComponent(spec: TerminalSpec, frame: Int, fps: Int): SceneNode = {
+    let safeFps = if (fps < 1) 60 else fps;
+    let children: Vec SceneNode = vecNew();
+    let titleBarH = 44.0;
+    let padX = 28.0;
+    let padTop = titleBarH + 24.0;
+
+    // Window shell with soft elevation shadow + 1px hairline border.
+    vecPush(children, rectCard(
+        spec.id + ".shell",
+        0.0, 0.0, spec.w, spec.h, 16.0,
+        colObsidianSurface(),
+        Some(hairline(rgba(255, 255, 255, 34))),
+        Some(softShadow(26.0, 44.0, 128))
+    ));
+
+    // Subtle titlebar surface & hairline divider.
+    vecPush(children, rectNode(
+        spec.id + ".titlebar",
+        1.0, 1.0, spec.w - 2.0, titleBarH - 1.0, 15.0,
+        colObsidianElevated(),
+        None,
+        None
+    ));
+    // Square off bottom of titlebar cleanly.
+    vecPush(children, rectNode(
+        spec.id + ".titlebar_flat",
+        1.0, titleBarH - 15.0, spec.w - 2.0, 15.0, 0.0,
+        colObsidianElevated(),
+        None,
+        None
+    ));
+    vecPush(children, lineNode(
+        spec.id + ".divider",
+        1.0, titleBarH, spec.w - 1.0, titleBarH,
+        rgba(255, 255, 255, 20), 1.0
+    ));
+
+    // macOS traffic lights (restrained flat circles).
+    let dotY = titleBarH * 0.5;
+    vecPush(children, circleNode(spec.id + ".dot_r", 24.0, dotY, 6.0, rgb(235, 97, 89), None));
+    vecPush(children, circleNode(spec.id + ".dot_y", 44.0, dotY, 6.0, rgb(238, 186, 65), None));
+    vecPush(children, circleNode(spec.id + ".dot_g", 64.0, dotY, 6.0, rgb(86, 194, 96), None));
+
+    // Centered window title.
+    vecPush(children, textNode(
+        spec.id + ".title",
+        spec.w * 0.5, 13.0,
+        spec.title, FontMono, 14.0, 500, colObsidianDim(), AlignCenter
+    ));
+
+    // Terminal body lines.
+    let lineStep = spec.fontSize * spec.lineHeight;
+    let curY = cell padTop;
+    let curLine = cell spec.lines;
+    let idx = cell 0;
+    let cursorX = cell padX;
+    let cursorY = cell padTop;
+    let cursorActive = cell false;
+
+    while (true) {
+        match @curLine {
+            Nil -> break,
+            Cons(ln, rest) -> {
+                let y = @curY;
+                match ln {
+                    TerminalCommand { prompt, command, startFrame, charsPerSec } -> {
+                        if (frame >= startFrame) {
+                            let elapsedSec = intToFloat(frame - startFrame) / intToFloat(safeFps);
+                            let totalChars = utf8CharCount(command);
+                            let shown = clampInt(floatToInt(elapsedSec * charsPerSec), 0, totalChars);
+                            let visibleCmd = utf8TakeChars(command, shown);
+                            let spans = Cons(
+                                span(prompt, colGlacierCobalt(), 600),
+                                Cons(span(visibleCmd, colObsidianText(), 500), Nil)
+                            );
+                            vecPush(children, NodeRichText {
+                                id: spec.id + ".cmd_" + show(@idx),
+                                x: padX,
+                                y: y,
+                                spans: spans,
+                                family: FontMono,
+                                size: spec.fontSize,
+                                tracking: 0.0,
+                                maxWidth: spec.w - padX * 2.0,
+                            });
+                            let pm = measureTextLine(prompt, FontMono, spec.fontSize, 600, 0.0);
+                            let cm = measureTextLine(visibleCmd, FontMono, spec.fontSize, 500, 0.0);
+                            cursorX <- padX + pm.width + cm.width + 3.0;
+                            cursorY <- y + 2.0;
+                            cursorActive <- true;
+                            curY <- y + lineStep
+                        }
+                    },
+                    TerminalOutput { text, color, appearFrame, weight } -> {
+                        if (frame >= appearFrame) {
+                            vecPush(children, NodeText {
+                                id: spec.id + ".out_" + show(@idx),
+                                x: padX,
+                                y: y,
+                                maxWidth: spec.w - padX * 2.0,
+                                maxHeight: lineStep * 1.4,
+                                text: text,
+                                family: FontMono,
+                                size: spec.fontSize,
+                                weight: weight,
+                                tracking: 0.0,
+                                lineHeight: spec.lineHeight,
+                                color: color,
+                                align: AlignLeft,
+                                revealChars: -1,
+                                highlightWord: "",
+                                highlightColor: color,
+                                highlightBg: None,
+                            });
+                            curY <- y + lineStep
+                        }
+                    },
+                    TerminalRichOutput { spans, appearFrame } -> {
+                        if (frame >= appearFrame) {
+                            vecPush(children, NodeRichText {
+                                id: spec.id + ".rich_" + show(@idx),
+                                x: padX,
+                                y: y,
+                                spans: spans,
+                                family: FontMono,
+                                size: spec.fontSize,
+                                tracking: 0.0,
+                                maxWidth: spec.w - padX * 2.0,
+                            });
+                            curY <- y + lineStep
+                        }
+                    },
+                };
+                idx <- @idx + 1;
+                curLine <- rest
+            },
+        }
+    };
+
+    // Blinking crisp vertical block cursor.
+    if (spec.showCursor && @cursorActive && ((frame % 36) < 22)) {
+        vecPush(children, rectNode(
+            spec.id + ".cursor",
+            @cursorX, @cursorY, 10.0, spec.fontSize * 1.05, 2.0,
+            colGlacierCobalt(), None, None
+        ))
+    };
+
+    groupNode(
+        spec.id,
+        Transform2D { ..transformIdentity(), tx: spec.x, ty: spec.y },
+        1.0,
+        Some(rect2(-60.0, -60.0, spec.w + 120.0, spec.h + 140.0)),
+        vecToList(children)
+    )
+}
+
+// ============================================================================
+// 2. CodeBlock Component (Lightweight Syntax Coloring + Diff / Line Highlight)
+// ============================================================================
+
+pub data DiffMark {
+    DiffNone,
+    DiffAdd,
+    DiffRemove,
+    DiffHighlight,
+} : Eq
+
+pub data CodeLine {
+    text: String,
+    diff: DiffMark,
+} : Eq
+
+pub data CodeBlockSpec {
+    id: String,
+    x: Float,
+    y: Float,
+    w: Float,
+    h: Float,
+    filename: String,
+    lines: List CodeLine,
+    fontSize: Float,
+    visibleLines: Int, // < 0 means all lines
+}
+
+def isIdentChar(b: Int): Bool =
+    (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || (b >= 48 && b <= 57) || b == 95
+
+def isKeyword(tok: String): Bool =
+    tok == "def" || tok == "pub" || tok == "verified" || tok == "let" || tok == "if"
+    || tok == "else" || tok == "match" || tok == "data" || tok == "use" || tok == "while"
+    || tok == "requires" || tok == "ensures" || tok == "fn" || tok == "return" || tok == "const"
+
+def isTypeWord(tok: String): Bool =
+    strLen(tok) > 0 && (strByteAt(tok, 0) >= 65 && strByteAt(tok, 0) <= 90)
+
+/// Lightweight pure-Sidra code syntax highlighter producing `List TextSpan`.
+pub def tokenizeCodeLine(line: String): List TextSpan = {
+    let out: Vec TextSpan = vecNew();
+    let n = strLen(line);
+    let i = cell 0;
+    while (@i < n) {
+        let b = strByteAt(line, @i) & 255;
+        if (b == 47 && (@i + 1) < n && strByteAt(line, @i + 1) == 47) {
+            // Line comment `// ...`
+            vecPush(out, span(strSlice(line, @i, n), colObsidianDim(), 400));
+            i <- n
+        } else if (b == 34) {
+            // String literal `"..."`
+            let start = @i;
+            i <- @i + 1;
+            while (@i < n && strByteAt(line, @i) != 34) {
+                i <- @i + 1
+            };
+            if (@i < n) i <- @i + 1;
+            vecPush(out, span(strSlice(line, start, @i), colDarkEmerald(), 500))
+        } else if (b >= 48 && b <= 57) {
+            let start = @i;
+            while (@i < n) {
+                let c = strByteAt(line, @i) & 255;
+                if ((c >= 48 && c <= 57) || c == 46) i <- @i + 1 else break
+            };
+            vecPush(out, span(strSlice(line, start, @i), colDarkAmber(), 500))
+        } else if (isIdentChar(b)) {
+            let start = @i;
+            while (@i < n && isIdentChar(strByteAt(line, @i) & 255)) {
+                i <- @i + 1
+            };
+            let tok = strSlice(line, start, @i);
+            let (col, wt) = if (isKeyword(tok)) {
+                (colGlacierCobalt(), 600)
+            } else if (isTypeWord(tok)) {
+                (colDarkViolet(), 500)
+            } else {
+                (colObsidianText(), 400)
+            };
+            vecPush(out, span(tok, col, wt))
+        } else {
+            let start = @i;
+            i <- @i + 1;
+            vecPush(out, span(strSlice(line, start, @i), colObsidianSubtle(), 400))
+        }
+    };
+    vecToList(out)
+}
+
+pub def codeBlockComponent(spec: CodeBlockSpec): SceneNode = {
+    let children: Vec SceneNode = vecNew();
+    let headerH = 38.0;
+    let lineH = spec.fontSize * 1.55;
+
+    vecPush(children, rectCard(
+        spec.id + ".card",
+        0.0, 0.0, spec.w, spec.h, 14.0,
+        colObsidianSurface(),
+        Some(hairline(colObsidianHairline())),
+        Some(softShadow(20.0, 36.0, 110))
+    ));
+    vecPush(children, textNode(
+        spec.id + ".file",
+        20.0, 11.0, spec.filename, FontMono, 13.0, 500, colObsidianDim(), AlignLeft
+    ));
+    vecPush(children, lineNode(
+        spec.id + ".sep", 1.0, headerH, spec.w - 1.0, headerH, rgba(255, 255, 255, 18), 1.0
+    ));
+
+    let cur = cell spec.lines;
+    let idx = cell 0;
+    while (true) {
+        if (spec.visibleLines >= 0 && @idx >= spec.visibleLines) break;
+        match @cur {
+            Nil -> break,
+            Cons(cl, rest) -> {
+                let y = headerH + 14.0 + intToFloat(@idx) * lineH;
+                let (bgOpt, marker, markerCol) = match cl.diff {
+                    DiffNone -> (None, " ", colObsidianDim()),
+                    DiffAdd -> (Some(rgba(52, 211, 153, 24)), "+", colDarkEmerald()),
+                    DiffRemove -> (Some(rgba(248, 113, 113, 24)), "-", colDarkRose()),
+                    DiffHighlight -> (Some(rgba(76, 141, 255, 26)), "›", colGlacierCobalt()),
+                };
+                match bgOpt {
+                    Some(bg) -> vecPush(children, rectNode(
+                        spec.id + ".bg_" + show(@idx),
+                        1.0, y - 3.0, spec.w - 2.0, lineH, 0.0, bg, None, None
+                    )),
+                    None -> (),
+                };
+                vecPush(children, textNode(
+                    spec.id + ".ln_" + show(@idx),
+                    28.0, y, show(@idx + 1), FontMono, spec.fontSize * 0.85, 400, colObsidianDim(), AlignRight
+                ));
+                vecPush(children, textNode(
+                    spec.id + ".mk_" + show(@idx),
+                    42.0, y, marker, FontMono, spec.fontSize, 600, markerCol, AlignLeft
+                ));
+                vecPush(children, NodeRichText {
+                    id: spec.id + ".code_" + show(@idx),
+                    x: 60.0,
+                    y: y,
+                    spans: tokenizeCodeLine(cl.text),
+                    family: FontMono,
+                    size: spec.fontSize,
+                    tracking: 0.0,
+                    maxWidth: spec.w - 76.0,
+                });
+                idx <- @idx + 1;
+                cur <- rest
+            },
+        }
+    };
+
+    groupNode(
+        spec.id,
+        Transform2D { ..transformIdentity(), tx: spec.x, ty: spec.y },
+        1.0,
+        None,
+        vecToList(children)
+    )
+}
+
+// ============================================================================
+// 3. MetricCounter Component (Animated Value + Unit + Delta Pill)
+// ============================================================================
+
+/// Format an integer with ASCII thousands commas (`12840 -> "12,840"`).
+pub def formatIntCommas(v: Int): String = {
+    let neg = v < 0;
+    let absV = if (neg) (0 - v) else v;
+    let raw = show(absV);
+    let n = strLen(raw);
+    if (n <= 3) {
+        if (neg) "-" + raw else raw
+    } else {
+        let out = cell "";
+        let i = cell 0;
+        while (@i < n) {
+            let rem = n - @i;
+            if (@i > 0 && (rem % 3) == 0) {
+                out <- @out + ","
+            };
+            out <- @out + strSlice(raw, @i, @i + 1);
+            i <- @i + 1
+        };
+        if (neg) "-" + @out else @out
+    }
+}
+
+/// Format a non-negative float with `decimals` digits (`0`, `1`, or `2`).
+pub def formatMetricValue(v: Float, decimals: Int): String = {
+    let safe = if (isFinite(v)) v else 0.0;
+    if (decimals <= 0) {
+        formatIntCommas(floatToInt(safe + 0.5))
+    } else if (decimals == 1) {
+        let scaled = floatToInt(safe * 10.0 + 0.5);
+        let whole = scaled / 10;
+        let frac = scaled % 10;
+        formatIntCommas(whole) + "." + show(if (frac < 0) 0 - frac else frac)
+    } else {
+        let scaled = floatToInt(safe * 100.0 + 0.5);
+        let whole = scaled / 100;
+        let frac = scaled % 100;
+        let af = if (frac < 0) 0 - frac else frac;
+        let fStr = if (af < 10) "0" + show(af) else show(af);
+        formatIntCommas(whole) + "." + fStr
+    }
+}
+
+pub data MetricCardSpec {
+    id: String,
+    x: Float,
+    y: Float,
+    w: Float,
+    h: Float,
+    label: String,
+    prefix: String,
+    startValue: Float,
+    endValue: Float,
+    suffix: String,
+    decimals: Int,
+    deltaText: String,
+    sublabel: String,
+    progress: Float,
+    bg: Rgba,
+    border: Rgba,
+    labelColor: Rgba,
+    valueColor: Rgba,
+    accentColor: Rgba,
+    deltaBg: Rgba,
+    shadow: Option Shadow,
+}
+
+pub def metricCardComponent(spec: MetricCardSpec): SceneNode = {
+    let p = clampUnit(spec.progress);
+    let currentVal = spec.startValue + (spec.endValue - spec.startValue) * p;
+    let formatted = spec.prefix + formatMetricValue(currentVal, spec.decimals) + spec.suffix;
+
+    let children: Vec SceneNode = vecNew();
+    vecPush(children, rectCard(
+        spec.id + ".card",
+        0.0, 0.0, spec.w, spec.h, 16.0,
+        spec.bg,
+        Some(hairline(spec.border)),
+        spec.shadow
+    ));
+
+    // Top label
+    vecPush(children, textNode(
+        spec.id + ".label",
+        24.0, 22.0, spec.label, FontSans, 16.0, 500, spec.labelColor, AlignLeft
+    ));
+
+    // Optional delta pill on top-right
+    if (strLen(spec.deltaText) > 0) {
+        let dm = measureTextLine(spec.deltaText, FontMono, 14.0, 600, 0.0);
+        let pillW = dm.width + 20.0;
+        let pillX = spec.w - 24.0 - pillW;
+        vecPush(children, rectNode(
+            spec.id + ".delta_bg",
+            pillX, 18.0, pillW, 26.0, 13.0,
+            spec.deltaBg, None, None
+        ));
+        vecPush(children, textNode(
+            spec.id + ".delta",
+            pillX + pillW * 0.5, 22.0,
+            spec.deltaText, FontMono, 14.0, 600, spec.accentColor, AlignCenter
+        ))
+    };
+
+    // Hero number
+    vecPush(children, textNode(
+        spec.id + ".value",
+        24.0, 62.0, formatted, FontDisplay, 48.0, 700, spec.valueColor, AlignLeft
+    ));
+
+    // Sublabel
+    if (strLen(spec.sublabel) > 0) {
+        vecPush(children, textNode(
+            spec.id + ".sub",
+            24.0, spec.h - 36.0, spec.sublabel, FontSans, 15.0, 400, spec.labelColor, AlignLeft
+        ))
+    };
+
+    groupNode(
+        spec.id,
+        Transform2D { ..transformIdentity(), tx: spec.x, ty: spec.y },
+        1.0,
+        None,
+        vecToList(children)
+    )
+}
+
+// ============================================================================
+// 4. SparkChart Component (Animated Progressive Line Chart & Staggered Bar Chart)
+// ============================================================================
+
+pub data SparkLineSpec {
+    id: String,
+    x: Float,
+    y: Float,
+    w: Float,
+    h: Float,
+    values: List Float,
+    minVal: Float,
+    maxVal: Float,
+    progress: Float, // 0.0 .. 1.0 smooth progressive trace
+    lineColor: Rgba,
+    fillTint: Option Rgba,
+    gridColor: Rgba,
+    lineWidth: Float,
+    showDot: Bool,
+}
+
+/// Build an animated smooth progressive sparkline chart with optional flat area tint,
+/// subtle hairline horizontal guides, and live tip indicator dot.
+pub def sparkLineComponent(spec: SparkLineSpec): SceneNode = {
+    let children: Vec SceneNode = vecNew();
+    let vals: Vec Float = vecNew();
+    let cur = cell spec.values;
+    while (true) {
+        match @cur {
+            Nil -> break,
+            Cons(v, rest) -> { vecPush(vals, v); cur <- rest },
+        }
+    };
+    let n = vecLen(vals);
+
+    // Subtle 3-line horizontal reference grid (0%, 50%, 100%).
+    vecPush(children, dashedLineNode(spec.id + ".g0", 0.0, 0.0, spec.w, 0.0, spec.gridColor, 1.0));
+    vecPush(children, dashedLineNode(spec.id + ".g1", 0.0, spec.h * 0.5, spec.w, spec.h * 0.5, spec.gridColor, 1.0));
+    vecPush(children, lineNode(spec.id + ".g2", 0.0, spec.h, spec.w, spec.h, spec.gridColor, 1.0));
+
+    let p = clampUnit(spec.progress);
+    let spanVal = if (spec.maxVal > spec.minVal) spec.maxVal - spec.minVal else 1.0;
+
+    if (n >= 2 && p > 0.001) {
+        let segTotal = intToFloat(n - 1);
+        let targetF = p * segTotal;
+        let fullIdx = clampInt(floatToInt(targetF), 0, n - 1);
+        let frac = clampUnit(targetF - intToFloat(fullIdx));
+
+        let linePts: Vec Point2 = vecNew();
+        let i = cell 0;
+        while (@i <= fullIdx) {
+            let vx = (intToFloat(@i) / segTotal) * spec.w;
+            let norm = clampUnit((vecAt(vals, @i) - spec.minVal) / spanVal);
+            let vy = spec.h * (1.0 - norm);
+            vecPush(linePts, pt(vx, vy));
+            i <- @i + 1
+        };
+
+        // Smooth fractional tip point along the active segment (silky 60fps trace).
+        if (fullIdx < n - 1 && frac > 0.001) {
+            let x0 = (intToFloat(fullIdx) / segTotal) * spec.w;
+            let x1 = (intToFloat(fullIdx + 1) / segTotal) * spec.w;
+            let y0 = spec.h * (1.0 - clampUnit((vecAt(vals, fullIdx) - spec.minVal) / spanVal));
+            let y1 = spec.h * (1.0 - clampUnit((vecAt(vals, fullIdx + 1) - spec.minVal) / spanVal));
+            vecPush(linePts, pt(x0 + (x1 - x0) * frac, y0 + (y1 - y0) * frac))
+        };
+
+        let ptList = vecToList(linePts);
+        let tip = vecAt(linePts, vecLen(linePts) - 1);
+
+        // Optional flat translucent area under curve.
+        match spec.fillTint {
+            Some(tint) -> {
+                let areaPts: Vec Point2 = vecNew();
+                let k = cell 0;
+                while (@k < vecLen(linePts)) {
+                    vecPush(areaPts, vecAt(linePts, @k));
+                    k <- @k + 1
+                };
+                vecPush(areaPts, pt(tip.x, spec.h));
+                vecPush(areaPts, pt(0.0, spec.h));
+                vecPush(children, NodePath {
+                    id: spec.id + ".area",
+                    points: vecToList(areaPts),
+                    closed: true,
+                    fill: Some(tint),
+                    stroke: None,
+                })
+            },
+            None -> (),
+        };
+
+        // Main anti-aliased polyline.
+        vecPush(children, NodePath {
+            id: spec.id + ".line",
+            points: ptList,
+            closed: false,
+            fill: None,
+            stroke: Some(stroke(spec.lineColor, spec.lineWidth)),
+        });
+
+        // Clean active tip indicator (outer halo ring + crisp dot).
+        if (spec.showDot) {
+            vecPush(children, circleNode(
+                spec.id + ".tip_ring", tip.x, tip.y, 9.0, withAlpha(spec.lineColor, 0.20), None
+            ));
+            vecPush(children, circleNode(
+                spec.id + ".tip_dot", tip.x, tip.y, 4.5, spec.lineColor, None
+            ))
+        }
+    };
+
+    groupNode(
+        spec.id,
+        Transform2D { ..transformIdentity(), tx: spec.x, ty: spec.y },
+        1.0,
+        None,
+        vecToList(children)
+    )
+}
+
+pub data BarItem {
+    label: String,
+    value: Float,
+    valueLabel: String,
+    color: Rgba,
+    progress: Float, // 0..1 individual bar spring progress
+} : Eq
+
+pub data HorizontalBarsSpec {
+    id: String,
+    x: Float,
+    y: Float,
+    w: Float,
+    barHeight: Float,
+    rowGap: Float,
+    maxValue: Float,
+    bars: List BarItem,
+    labelColor: Rgba,
+    valueColor: Rgba,
+    trackColor: Rgba,
+}
+
+/// Horizontal comparison bar chart (ideal for performance benchmarks).
+pub def horizontalBarsComponent(spec: HorizontalBarsSpec): SceneNode = {
+    let children: Vec SceneNode = vecNew();
+    let maxV = if (spec.maxValue > 0.0001) spec.maxValue else 1.0;
+    let labelW = 190.0;
+    let valW = 110.0;
+    let trackX = labelW + 16.0;
+    let trackW = if (spec.w - trackX - valW - 12.0 > 40.0) spec.w - trackX - valW - 12.0 else 40.0;
+
+    let cur = cell spec.bars;
+    let idx = cell 0;
+    while (true) {
+        match @cur {
+            Nil -> break,
+            Cons(b, rest) -> {
+                let rowY = intToFloat(@idx) * (spec.barHeight + spec.rowGap);
+                let fillFrac = clampUnit(b.value / maxV) * clampFloat(b.progress, 0.0, 1.05);
+                let fillW = clampFloat(trackW * fillFrac, 0.0, trackW);
+
+                vecPush(children, textNode(
+                    spec.id + ".lbl_" + show(@idx),
+                    0.0, rowY + (spec.barHeight - 20.0) * 0.5,
+                    b.label, FontSans, 18.0, 500, spec.labelColor, AlignLeft
+                ));
+                vecPush(children, rectNode(
+                    spec.id + ".trk_" + show(@idx),
+                    trackX, rowY, trackW, spec.barHeight, 7.0,
+                    spec.trackColor, None, None
+                ));
+                if (fillW > 2.0) {
+                    vecPush(children, rectNode(
+                        spec.id + ".bar_" + show(@idx),
+                        trackX, rowY, fillW, spec.barHeight, 7.0,
+                        b.color, None, None
+                    ))
+                };
+                vecPush(children, textNode(
+                    spec.id + ".val_" + show(@idx),
+                    spec.w, rowY + (spec.barHeight - 20.0) * 0.5,
+                    b.valueLabel, FontMono, 17.0, 600, spec.valueColor, AlignRight
+                ));
+
+                idx <- @idx + 1;
+                cur <- rest
+            },
+        }
+    };
+
+    groupNode(
+        spec.id,
+        Transform2D { ..transformIdentity(), tx: spec.x, ty: spec.y },
+        1.0,
+        None,
+        vecToList(children)
+    )
+}

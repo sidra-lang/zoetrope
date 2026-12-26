@@ -1,0 +1,567 @@
+// Demo 1: Developer Tool Launch Promo (`1920x1080 @ 60fps`, 8.0s = 480 frames).
+// Palette: Obsidian Ink x Glacier Cobalt. Zero gradients, hairline strokes, soft elevation shadows.
+
+use std.option.{Option, Some, None}
+use std.vec.{Vec, vecNew, vecPush, vecToList}
+use zoetrope.time.kernel.{clampUnit}
+use zoetrope.time.easing.{EaseOutCubic, EaseInOutCubic, EaseOutQuint}
+use zoetrope.time.spring.{springSnappy, springSmooth, springBouncy, springDelayed}
+use zoetrope.time.timeline.{
+    Composition, composition, Sequence, sequence, seqActive, seqLocalFrame,
+    Stagger, stagger, staggerFrame, interpolateEased
+}
+use zoetrope.scene.color.{
+    Rgba, rgb, rgba, withAlpha,
+    colObsidianBg, colObsidianSurface, colObsidianElevated, colObsidianHairline,
+    colObsidianDivider, colObsidianText, colObsidianSubtle, colObsidianDim,
+    colGlacierCobalt, colGlacierIce, colGlacierSoft, colDarkEmerald
+}
+use zoetrope.scene.geom.{Transform2D, rect2, transformIdentity, transformTranslate, transformTranslateScaleAt}
+use zoetrope.scene.node.{
+    Scene, SceneNode, NodeText, NodeRichText, FontSans, FontMono, FontDisplay,
+    AlignLeft, AlignCenter, AlignRight,
+    stroke, hairline, softShadow, span,
+    rectNode, rectCard, circleNode, lineNode, textNode, groupNode, canvasScene
+}
+use zoetrope.scene.components.{
+    TerminalLine, TerminalCommand, TerminalOutput, TerminalRichOutput, TerminalSpec, terminalComponent,
+    MetricCardSpec, metricCardComponent,
+    BarItem, HorizontalBarsSpec, horizontalBarsComponent
+}
+use zoetrope.audio.synth.{AudioCue, CueKeyClick, CueSpringPop, CueWhoosh, CueChime}
+
+pub def devLaunchComposition(): Composition =
+    composition("dev-launch", 1920, 1080, 60, 480)
+
+pub def devLaunchKeyframes(): List Int =
+    [18, 65, 145, 205, 290, 345, 420, 465]
+
+/// Synchronized subtle sound design cues matching the 4-act motion choreography.
+pub def devLaunchAudioCues(): List AudioCue = {
+    let cues: Vec AudioCue = vecNew();
+    // Act 1 hero pops
+    vecPush(cues, CueSpringPop { frame: 8, volume: 0.40, freqHz: 440.0 });
+    vecPush(cues, CueSpringPop { frame: 22, volume: 0.45, freqHz: 554.37 });
+    // Transition to Act 2 terminal
+    vecPush(cues, CueWhoosh { frame: 96, durationFrames: 20, volume: 0.42 });
+    vecPush(cues, CueSpringPop { frame: 118, volume: 0.38, freqHz: 392.0 });
+    // Typing command `$ zoetrope render dev-launch --fps 60` (frames 130..176, ~20 ticks)
+    let k = cell 0;
+    while (@k < 18) {
+        let f = 132 + @k * 2 + (@k % 3);
+        let pitch = 0.94 + intToFloat(@k % 5) * 0.03;
+        vecPush(cues, CueKeyClick { frame: f, volume: 0.34, pitch: pitch });
+        k <- @k + 1
+    };
+    // Terminal verification output lines
+    vecPush(cues, CueSpringPop { frame: 192, volume: 0.30, freqHz: 523.25 });
+    vecPush(cues, CueSpringPop { frame: 208, volume: 0.30, freqHz: 587.33 });
+    vecPush(cues, CueSpringPop { frame: 224, volume: 0.35, freqHz: 659.25 });
+    // Transition to Act 3 metrics
+    vecPush(cues, CueWhoosh { frame: 248, durationFrames: 18, volume: 0.40 });
+    vecPush(cues, CueSpringPop { frame: 274, volume: 0.36, freqHz: 440.0 });
+    vecPush(cues, CueSpringPop { frame: 284, volume: 0.36, freqHz: 523.25 });
+    vecPush(cues, CueSpringPop { frame: 294, volume: 0.38, freqHz: 659.25 });
+    // Transition to Act 4 closing lockup
+    vecPush(cues, CueWhoosh { frame: 380, durationFrames: 18, volume: 0.38 });
+    vecPush(cues, CueChime { frame: 400, volume: 0.55 });
+    vecToList(cues)
+}
+
+def actFade(localFrame: Int, totalFrames: Int, fadeIn: Int, fadeOut: Int): Float = {
+    let aIn = if (fadeIn <= 0) 1.0 else interpolateEased(localFrame, 0, fadeIn, 0.0, 1.0, EaseOutCubic);
+    let aOut = if (fadeOut <= 0) 1.0
+               else interpolateEased(localFrame, totalFrames - fadeOut, totalFrames - 1, 1.0, 0.0, EaseInOutCubic);
+    clampUnit(aIn * aOut)
+}
+
+/// Pure frame function for Demo 1: `devLaunchScene(frame, fps) -> Scene`.
+pub def devLaunchScene(frame: Int, fps: Int): Scene = {
+    let nodes: Vec SceneNode = vecNew();
+
+    // Subtle persistent top-edge architectural hairline progress rule (2px).
+    let timelineFrac = interpolateEased(frame, 0, 479, 0.0, 1920.0, EaseOutCubic);
+    vecPush(nodes, rectNode(
+        "chrome.rail_bg", 0.0, 0.0, 1920.0, 3.0, 0.0, rgba(255, 255, 255, 14), None, None
+    ));
+    if (timelineFrac > 2.0) {
+        vecPush(nodes, rectNode(
+            "chrome.rail_fg", 0.0, 0.0, timelineFrac, 3.0, 0.0, colGlacierCobalt(), None, None
+        ))
+    };
+
+    // Subtle corner frame telemetry (restrained editorial watermark).
+    vecPush(nodes, textNode(
+        "chrome.brand_tl", 88.0, 46.0, "ZOETROPE", FontMono, 14.0, 600, colObsidianDim(), AlignLeft
+    ));
+    vecPush(nodes, textNode(
+        "chrome.spec_tr", 1832.0, 46.0, "1920 × 1080  ·  60 FPS", FontMono, 14.0, 500, colObsidianDim(), AlignRight
+    ));
+
+    // ========================================================================
+    // ACT 1 (0..115): Kinetic Typography Hero
+    // ========================================================================
+    let seq1 = sequence("act1_hero", 0, 115);
+    if (seqActive(seq1, frame)) {
+        let lf = seqLocalFrame(seq1, frame);
+        let alpha = actFade(lf, seq1.durationInFrames, 8, 18);
+        let exitY = interpolateEased(lf, 92, 114, 0.0, -34.0, EaseInOutCubic);
+
+        let badgeS = springDelayed(lf, 3, fps, springSnappy());
+        let line1S = springDelayed(lf, 10, fps, springSmooth());
+        let line2S = springDelayed(lf, 22, fps, springSmooth());
+        let subS = springDelayed(lf, 38, fps, springSmooth());
+
+        let act1: Vec SceneNode = vecNew();
+        // Pill eyebrow
+        let pillW = 368.0;
+        let pillX = (1920.0 - pillW) * 0.5;
+        vecPush(act1, groupNode(
+            "act1.badge_g",
+            transformTranslate(0.0, (1.0 - badgeS) * 18.0),
+            clampUnit(badgeS),
+            None,
+            [
+                rectNode("act1.badge_bg", pillX, 278.0, pillW, 40.0, 20.0, colObsidianSurface(), Some(hairline(colObsidianHairline())), None),
+                circleNode("act1.badge_dot", pillX + 24.0, 298.0, 4.5, colGlacierCobalt(), None),
+                textNode("act1.badge_txt", pillX + pillW * 0.5 + 8.0, 289.0, "PURE SIDRA  ·  AI-NATIVE ENGINE", FontMono, 14.0, 600, colObsidianSubtle(), AlignCenter),
+            ]
+        ));
+
+        // Hero Line 1
+        vecPush(act1, groupNode(
+            "act1.h1_g",
+            transformTranslate(0.0, (1.0 - line1S) * 42.0),
+            clampUnit(line1S),
+            None,
+            [
+                NodeText {
+                    id: "act1.h1",
+                    x: 960.0,
+                    y: 356.0,
+                    maxWidth: 1600.0,
+                    maxHeight: 140.0,
+                    text: "Code motion.",
+                    family: FontDisplay,
+                    size: 108.0,
+                    weight: 700,
+                    tracking: -2.4,
+                    lineHeight: 1.1,
+                    color: colObsidianText(),
+                    align: AlignCenter,
+                    revealChars: -1,
+                    highlightWord: "",
+                    highlightColor: colObsidianText(),
+                    highlightBg: None,
+                },
+            ]
+        ));
+
+        // Hero Line 2 with Cobalt accent on "Zero"
+        vecPush(act1, groupNode(
+            "act1.h2_g",
+            transformTranslate(0.0, (1.0 - line2S) * 42.0),
+            clampUnit(line2S),
+            None,
+            [
+                NodeText {
+                    id: "act1.h2",
+                    x: 960.0,
+                    y: 484.0,
+                    maxWidth: 1600.0,
+                    maxHeight: 140.0,
+                    text: "Zero browser.",
+                    family: FontDisplay,
+                    size: 108.0,
+                    weight: 700,
+                    tracking: -2.4,
+                    lineHeight: 1.1,
+                    color: colObsidianText(),
+                    align: AlignCenter,
+                    revealChars: -1,
+                    highlightWord: "Zero",
+                    highlightColor: colGlacierCobalt(),
+                    highlightBg: None,
+                },
+            ]
+        ));
+
+        // Concise editorial subtitle
+        vecPush(act1, groupNode(
+            "act1.sub_g",
+            transformTranslate(0.0, (1.0 - subS) * 20.0),
+            clampUnit(subS),
+            None,
+            [
+                textNode(
+                    "act1.sub",
+                    960.0, 646.0,
+                    "Deterministic 60fps frames. Verified math. Native arm64 binary.",
+                    FontSans, 28.0, 400, colObsidianSubtle(), AlignCenter
+                ),
+            ]
+        ));
+
+        vecPush(nodes, groupNode(
+            "act1.root",
+            transformTranslate(0.0, exitY),
+            alpha,
+            None,
+            vecToList(act1)
+        ))
+    };
+
+    // ========================================================================
+    // ACT 2 (108..264): macOS Terminal Live Typing Showcase
+    // ========================================================================
+    let seq2 = sequence("act2_terminal", 108, 156);
+    if (seqActive(seq2, frame)) {
+        let lf = seqLocalFrame(seq2, frame);
+        let alpha = actFade(lf, seq2.durationInFrames, 12, 16);
+        let copyS = springDelayed(lf, 4, fps, springSmooth());
+        let termS = springDelayed(lf, 10, fps, springSmooth());
+        let termScale = 0.96 + 0.04 * termS;
+
+        let act2: Vec SceneNode = vecNew();
+
+        // Left editorial column
+        let leftNodes: Vec SceneNode = vecNew();
+        vecPush(leftNodes, textNode("act2.eyebrow", 110.0, 290.0, "01 / NATIVE PIPELINE", FontMono, 15.0, 600, colGlacierCobalt(), AlignLeft));
+        vecPush(leftNodes, NodeText {
+            id: "act2.heading",
+            x: 110.0,
+            y: 332.0,
+            maxWidth: 460.0,
+            maxHeight: 170.0,
+            text: "One binary.\nDirect frames.",
+            family: FontDisplay,
+            size: 58.0,
+            weight: 700,
+            tracking: -1.4,
+            lineHeight: 1.18,
+            color: colObsidianText(),
+            align: AlignLeft,
+            revealChars: -1,
+            highlightWord: "",
+            highlightColor: colObsidianText(),
+            highlightBg: None,
+        });
+        vecPush(leftNodes, lineNode("act2.rule", 110.0, 502.0, 178.0, 502.0, colGlacierCobalt(), 2.5));
+        vecPush(leftNodes, NodeText {
+            id: "act2.body",
+            x: 110.0,
+            y: 530.0,
+            maxWidth: 450.0,
+            maxHeight: 160.0,
+            text: "Pure-Sidra SDF rasterizer streams RGBA directly to ffmpeg with built-in visual self-inspection.",
+            family: FontSans,
+            size: 22.0,
+            weight: 400,
+            tracking: 0.0,
+            lineHeight: 1.5,
+            color: colObsidianSubtle(),
+            align: AlignLeft,
+            revealChars: -1,
+            highlightWord: "",
+            highlightColor: colObsidianSubtle(),
+            highlightBg: None,
+        });
+
+        vecPush(act2, groupNode(
+            "act2.left",
+            transformTranslate((1.0 - copyS) * -28.0, 0.0),
+            clampUnit(copyS),
+            None,
+            vecToList(leftNodes)
+        ));
+
+        // Right floating macOS Terminal window
+        let termLines: List TerminalLine = [
+            TerminalCommand {
+                prompt: "$ ",
+                command: "zoetrope render dev-launch --fps 60 -o launch.mp4",
+                startFrame: 22,
+                charsPerSec: 62.0,
+            },
+            TerminalRichOutput {
+                spans: [
+                    span("✓ verify   ", colDarkEmerald(), 600),
+                    span("39 SMT obligations proved (0 orphan)", colObsidianSubtle(), 400),
+                ],
+                appearFrame: 78,
+            },
+            TerminalRichOutput {
+                spans: [
+                    span("✓ inspect  ", colDarkEmerald(), 600),
+                    span("8 keyframes audited · 0 overlap · 0 overflow", colObsidianSubtle(), 400),
+                ],
+                appearFrame: 94,
+            },
+            TerminalRichOutput {
+                spans: [
+                    span("✓ render   ", colGlacierCobalt(), 600),
+                    span("480 frames (1920×1080) · 8 parallel workers", colObsidianText(), 500),
+                ],
+                appearFrame: 110,
+            },
+            TerminalRichOutput {
+                spans: [
+                    span("✓ export   ", colGlacierIce(), 600),
+                    span("launch.mp4 (H.264 yuv420p · 60fps · AAC)", colObsidianText(), 500),
+                ],
+                appearFrame: 124,
+            },
+        ];
+
+        let termNode = terminalComponent(TerminalSpec {
+            id: "act2.term",
+            x: 640.0,
+            y: 248.0,
+            w: 1168.0,
+            h: 536.0,
+            title: "zoetrope — zsh — 116×32",
+            lines: termLines,
+            fontSize: 22.0,
+            lineHeight: 2.15,
+            showCursor: true,
+        }, lf, fps);
+
+        vecPush(act2, groupNode(
+            "act2.term_wrap",
+            transformTranslateScaleAt(0.0, (1.0 - termS) * 34.0, termScale, termScale, 1224.0, 516.0),
+            clampUnit(termS),
+            None,
+            [termNode]
+        ));
+
+        vecPush(nodes, groupNode(
+            "act2.root",
+            transformIdentity(),
+            alpha,
+            None,
+            vecToList(act2)
+        ))
+    };
+
+    // ========================================================================
+    // ACT 3 (258..396): Staggered Metric Cards & Benchmark Bars
+    // ========================================================================
+    let seq3 = sequence("act3_metrics", 258, 138);
+    if (seqActive(seq3, frame)) {
+        let lf = seqLocalFrame(seq3, frame);
+        let alpha = actFade(lf, seq3.durationInFrames, 12, 16);
+        let headS = springDelayed(lf, 2, fps, springSmooth());
+        let st = stagger(12, 10, 36);
+
+        let c0S = springDelayed(lf, staggerFrame(st, 0), fps, springSnappy());
+        let c1S = springDelayed(lf, staggerFrame(st, 1), fps, springSnappy());
+        let c2S = springDelayed(lf, staggerFrame(st, 2), fps, springSnappy());
+        let countP = interpolateEased(lf, 18, 86, 0.0, 1.0, EaseOutQuint);
+
+        let act3: Vec SceneNode = vecNew();
+        vecPush(act3, groupNode(
+            "act3.header",
+            transformTranslate(0.0, (1.0 - headS) * 20.0),
+            clampUnit(headS),
+            None,
+            [
+                textNode("act3.eyebrow", 960.0, 138.0, "02 / PERFORMANCE & GUARANTEES", FontMono, 15.0, 600, colGlacierCobalt(), AlignCenter),
+                NodeText {
+                    id: "act3.title",
+                    x: 960.0,
+                    y: 174.0,
+                    maxWidth: 1400.0,
+                    maxHeight: 90.0,
+                    text: "Engineered for speed and precision.",
+                    family: FontDisplay,
+                    size: 56.0,
+                    weight: 700,
+                    tracking: -1.4,
+                    lineHeight: 1.15,
+                    color: colObsidianText(),
+                    align: AlignCenter,
+                    revealChars: -1,
+                    highlightWord: "",
+                    highlightColor: colObsidianText(),
+                    highlightBg: None,
+                },
+            ]
+        ));
+
+        // Three staggered metric cards (x = 150, 702, 1254; w = 516, gap = 36)
+        let card0 = metricCardComponent(MetricCardSpec {
+            id: "act3.m0",
+            x: 150.0, y: 296.0, w: 516.0, h: 196.0,
+            label: "Frame Throughput",
+            prefix: "", startValue: 0.0, endValue: 114.0, suffix: " fps", decimals: 0,
+            deltaText: "+7.6×",
+            sublabel: "Multi-core pure Sidra rasterizer",
+            progress: countP,
+            bg: colObsidianSurface(), border: colObsidianHairline(),
+            labelColor: colObsidianSubtle(), valueColor: colObsidianText(),
+            accentColor: colDarkEmerald(), deltaBg: rgba(52, 211, 153, 28),
+            shadow: Some(softShadow(18.0, 32.0, 92)),
+        });
+        let card1 = metricCardComponent(MetricCardSpec {
+            id: "act3.m1",
+            x: 702.0, y: 296.0, w: 516.0, h: 196.0,
+            label: "Cold Start Latency",
+            prefix: "", startValue: 1200.0, endValue: 12.0, suffix: " ms", decimals: 0,
+            deltaText: "-99%",
+            sublabel: "Zero browser or JS runtime boot",
+            progress: countP,
+            bg: colObsidianSurface(), border: colObsidianHairline(),
+            labelColor: colObsidianSubtle(), valueColor: colObsidianText(),
+            accentColor: colGlacierIce(), deltaBg: colGlacierSoft(),
+            shadow: Some(softShadow(18.0, 32.0, 92)),
+        });
+        let card2 = metricCardComponent(MetricCardSpec {
+            id: "act3.m2",
+            x: 1254.0, y: 296.0, w: 516.0, h: 196.0,
+            label: "Static Math Proofs",
+            prefix: "", startValue: 0.0, endValue: 60.0, suffix: " QED", decimals: 0,
+            deltaText: "0 ORPHAN",
+            sublabel: "Z3 verified timeline & layout kernels",
+            progress: countP,
+            bg: colObsidianSurface(), border: colObsidianHairline(),
+            labelColor: colObsidianSubtle(), valueColor: colObsidianText(),
+            accentColor: colGlacierIce(), deltaBg: colGlacierSoft(),
+            shadow: Some(softShadow(18.0, 32.0, 92)),
+        });
+
+        vecPush(act3, groupNode("act3.c0_g", transformTranslate(0.0, (1.0 - c0S) * 36.0), clampUnit(c0S), None, [card0]));
+        vecPush(act3, groupNode("act3.c1_g", transformTranslate(0.0, (1.0 - c1S) * 36.0), clampUnit(c1S), None, [card1]));
+        vecPush(act3, groupNode("act3.c2_g", transformTranslate(0.0, (1.0 - c2S) * 36.0), clampUnit(c2S), None, [card2]));
+
+        // Benchmark comparison horizontal bar panel
+        let barPanelS = springDelayed(lf, 32, fps, springSmooth());
+        let b0 = springDelayed(lf, 40, fps, springSmooth());
+        let b1 = springDelayed(lf, 48, fps, springSmooth());
+        let b2 = springDelayed(lf, 56, fps, springSmooth());
+        let bars = horizontalBarsComponent(HorizontalBarsSpec {
+            id: "act3.bars",
+            x: 198.0,
+            y: 626.0,
+            w: 1524.0,
+            barHeight: 36.0,
+            rowGap: 28.0,
+            maxValue: 120.0,
+            bars: [
+                BarItem { label: "Zoetrope Native", value: 114.0, valueLabel: "114 fps", color: colGlacierCobalt(), progress: b0 },
+                BarItem { label: "FFmpeg Filter", value: 28.0, valueLabel: "28 fps", color: rgb(74, 86, 108), progress: b1 },
+                BarItem { label: "Headless Chrome", value: 15.0, valueLabel: "15 fps", color: rgb(56, 65, 82), progress: b2 },
+            ],
+            labelColor: colObsidianText(),
+            valueColor: colObsidianSubtle(),
+            trackColor: rgba(255, 255, 255, 14),
+        });
+
+        vecPush(act3, groupNode(
+            "act3.bench_wrap",
+            transformTranslate(0.0, (1.0 - barPanelS) * 26.0),
+            clampUnit(barPanelS),
+            None,
+            [
+                rectCard(
+                    "act3.bench_card", 150.0, 540.0, 1620.0, 314.0, 18.0,
+                    colObsidianSurface(), Some(hairline(colObsidianHairline())),
+                    Some(softShadow(20.0, 36.0, 95))
+                ),
+                textNode("act3.bench_hdr", 198.0, 574.0, "1080P60 FRAME GENERATION THROUGHPUT (HIGHER IS BETTER)", FontMono, 14.0, 600, colObsidianDim(), AlignLeft),
+                bars,
+            ]
+        ));
+
+        vecPush(nodes, groupNode(
+            "act3.root",
+            transformIdentity(),
+            alpha,
+            None,
+            vecToList(act3)
+        ))
+    };
+
+    // ========================================================================
+    // ACT 4 (390..480): Minimalist Closing Lockup
+    // ========================================================================
+    let seq4 = sequence("act4_outro", 390, 90);
+    if (seqActive(seq4, frame)) {
+        let lf = seqLocalFrame(seq4, frame);
+        let alpha = actFade(lf, seq4.durationInFrames, 12, 0);
+        let markS = springDelayed(lf, 4, fps, springBouncy());
+        let wordS = springDelayed(lf, 12, fps, springSmooth());
+        let tagS = springDelayed(lf, 24, fps, springSmooth());
+
+        let act4: Vec SceneNode = vecNew();
+        // Minimalist geometric aperture emblem (ring + core dot)
+        vecPush(act4, groupNode(
+            "act4.mark",
+            transformTranslateScaleAt(0.0, 0.0, 0.8 + 0.2 * markS, 0.8 + 0.2 * markS, 960.0, 376.0),
+            clampUnit(markS),
+            None,
+            [
+                circleNode("act4.ring_outer", 960.0, 376.0, 38.0, rgba(76, 141, 255, 22), Some(stroke(colGlacierCobalt(), 2.5))),
+                circleNode("act4.ring_inner", 960.0, 376.0, 11.0, colGlacierCobalt(), None),
+            ]
+        ));
+
+        // Wordmark
+        vecPush(act4, groupNode(
+            "act4.word_g",
+            transformTranslate(0.0, (1.0 - wordS) * 24.0),
+            clampUnit(wordS),
+            None,
+            [
+                NodeText {
+                    id: "act4.wordmark",
+                    x: 960.0,
+                    y: 454.0,
+                    maxWidth: 1200.0,
+                    maxHeight: 110.0,
+                    text: "zoetrope.sdr",
+                    family: FontDisplay,
+                    size: 82.0,
+                    weight: 700,
+                    tracking: -2.0,
+                    lineHeight: 1.1,
+                    color: colObsidianText(),
+                    align: AlignCenter,
+                    revealChars: -1,
+                    highlightWord: ".sdr",
+                    highlightColor: colGlacierCobalt(),
+                    highlightBg: None,
+                },
+                textNode(
+                    "act4.tagline",
+                    960.0, 566.0,
+                    "AI-Native Programmatic Motion Engine in Pure Sidra",
+                    FontSans, 26.0, 400, colObsidianSubtle(), AlignCenter
+                ),
+            ]
+        ));
+
+        // Hairline command pill
+        let ctaW = 460.0;
+        let ctaX = (1920.0 - ctaW) * 0.5;
+        vecPush(act4, groupNode(
+            "act4.cta_g",
+            transformTranslate(0.0, (1.0 - tagS) * 16.0),
+            clampUnit(tagS),
+            None,
+            [
+                rectNode("act4.cta_bg", ctaX, 650.0, ctaW, 52.0, 26.0, colObsidianSurface(), Some(hairline(colObsidianHairline())), None),
+                textNode("act4.cta_txt", 960.0, 666.0, "sidra add zoetrope  ·  zero browser", FontMono, 17.0, 500, colGlacierIce(), AlignCenter),
+            ]
+        ));
+
+        vecPush(nodes, groupNode(
+            "act4.root",
+            transformIdentity(),
+            alpha,
+            None,
+            vecToList(act4)
+        ))
+    };
+
+    canvasScene(1920, 1080, fps, frame, colObsidianBg(), vecToList(nodes))
+}

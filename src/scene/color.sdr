@@ -1,0 +1,166 @@
+// Color Types, Verified Blending Kernels & Curated Minimalist Palettes (`zoetrope.scene.color`).
+
+use std.math.{isFinite}
+use zoetrope.time.kernel.{clampInt, clampUnit}
+
+pub data Rgba {
+    r: Int,
+    g: Int,
+    b: Int,
+    a: Int,
+} : Eq
+
+// ============================================================================
+// Verified Color Channel & Alpha Compositing Kernels
+// ============================================================================
+
+/// Clamp an 8-bit color channel into `[0, 255]`.
+pub verified def clampChannel(v: Int): Int
+    ensures r -> r >= 0 && r <= 255
+        && (v < 0 ==> r == 0)
+        && (v > 255 ==> r == 255)
+        && ((v >= 0 && v <= 255) ==> r == v)
+= if (v < 0) 0 else if (v > 255) 255 else v
+
+/// Verified linear Porter-Duff source-over channel blend (`0..255`).
+pub verified def blendChannel8(dst: Int, src: Int, alpha: Int): Int
+    requires dst >= 0 && dst <= 255
+    requires src >= 0 && src <= 255
+    requires alpha >= 0 && alpha <= 255
+    ensures r -> r >= 0 && r <= 255
+        && (alpha == 0 ==> r == dst)
+        && (alpha == 255 ==> r == src)
+= (src * alpha + dst * (255 - alpha) + 127) / 255
+
+/// Verified linear interpolation between two 8-bit channels (`t255 in [0, 255]`).
+pub verified def lerpChannel8(c0: Int, c1: Int, t255: Int): Int
+    requires c0 >= 0 && c0 <= 255
+    requires c1 >= 0 && c1 <= 255
+    requires t255 >= 0 && t255 <= 255
+    ensures r -> r >= 0 && r <= 255
+        && (t255 == 0 ==> r == c0)
+        && (t255 == 255 ==> r == c1)
+= blendChannel8(c0, c1, t255)
+
+/// Verified opacity scaling on an 8-bit alpha channel (`opacityMilli in [0, 1000]`).
+pub verified def scaleAlpha8(alpha: Int, opacityMilli: Int): Int
+    requires alpha >= 0 && alpha <= 255
+    requires opacityMilli >= 0 && opacityMilli <= 1000
+    ensures r -> r >= 0 && r <= 255
+        && (opacityMilli == 0 ==> r == 0)
+        && (opacityMilli == 1000 ==> r == alpha)
+= (alpha * opacityMilli + 500) / 1000
+
+/// Verified source-over output alpha combination.
+pub verified def combineAlpha8(dstA: Int, srcA: Int): Int
+    requires dstA >= 0 && dstA <= 255
+    requires srcA >= 0 && srcA <= 255
+    ensures r -> r >= 0 && r <= 255
+        && (srcA == 255 ==> r == 255)
+        && (srcA == 0 ==> r == dstA)
+= srcA + (dstA * (255 - srcA) + 127) / 255
+
+// ============================================================================
+// Constructors & Helpers
+// ============================================================================
+
+pub def rgba(r: Int, g: Int, b: Int, a: Int): Rgba = Rgba {
+    r: clampChannel(r),
+    g: clampChannel(g),
+    b: clampChannel(b),
+    a: clampChannel(a),
+}
+
+pub def rgb(r: Int, g: Int, b: Int): Rgba = rgba(r, g, b, 255)
+
+pub def transparent(): Rgba = Rgba { r: 0, g: 0, b: 0, a: 0 }
+
+pub def withAlpha(c: Rgba, alphaFrac: Float): Rgba = {
+    let u = clampUnit(alphaFrac);
+    let a = clampChannel(floatToInt(u * 255.0 + 0.5));
+    Rgba { r: clampChannel(c.r), g: clampChannel(c.g), b: clampChannel(c.b), a: a }
+}
+
+pub def mulOpacity(c: Rgba, opacity: Float): Rgba = {
+    let u = clampUnit(opacity);
+    let opMilli = clampInt(floatToInt(u * 1000.0 + 0.5), 0, 1000);
+    Rgba {
+        r: clampChannel(c.r),
+        g: clampChannel(c.g),
+        b: clampChannel(c.b),
+        a: scaleAlpha8(clampChannel(c.a), opMilli),
+    }
+}
+
+pub def lerpColor(c0: Rgba, c1: Rgba, t: Float): Rgba = {
+    let u = clampUnit(t);
+    let t255 = clampInt(floatToInt(u * 255.0 + 0.5), 0, 255);
+    Rgba {
+        r: lerpChannel8(clampChannel(c0.r), clampChannel(c1.r), t255),
+        g: lerpChannel8(clampChannel(c0.g), clampChannel(c1.g), t255),
+        b: lerpChannel8(clampChannel(c0.b), clampChannel(c1.b), t255),
+        a: lerpChannel8(clampChannel(c0.a), clampChannel(c1.a), t255),
+    }
+}
+
+def hexDigitVal(b: Int): Int =
+    if (b >= 48 && b <= 57) b - 48
+    else if (b >= 65 && b <= 70) b - 55
+    else if (b >= 97 && b <= 102) b - 87
+    else 0
+
+def hexByte(s: String, off: Int): Int =
+    hexDigitVal(strByteAt(s, off)) * 16 + hexDigitVal(strByteAt(s, off + 1))
+
+/// Parse `#RRGGBB` or `#RRGGBBAA` hex string into `Rgba`.
+pub def hex(s: String): Rgba = {
+    let n = strLen(s);
+    let off = if (n > 0 && strByteAt(s, 0) == 35) 1 else 0;
+    let rem = n - off;
+    if (rem >= 8) {
+        rgba(hexByte(s, off), hexByte(s, off + 2), hexByte(s, off + 4), hexByte(s, off + 6))
+    } else if (rem >= 6) {
+        rgb(hexByte(s, off), hexByte(s, off + 2), hexByte(s, off + 4))
+    } else {
+        rgb(0, 0, 0)
+    }
+}
+
+/// Relative perceived luminance `0..255` (Rec.709 integer weights).
+pub def colorLuma(c: Rgba): Int =
+    (clampChannel(c.r) * 2126 + clampChannel(c.g) * 7152 + clampChannel(c.b) * 722 + 5000) / 10000
+
+// ============================================================================
+// Curated Minimalist Design Tokens (Zero Cheap Gradients)
+// ============================================================================
+
+// Dark Editorial Palette: Obsidian Ink × Glacier Cobalt
+pub def colObsidianBg(): Rgba = rgb(9, 11, 16)
+pub def colObsidianSurface(): Rgba = rgb(16, 20, 28)
+pub def colObsidianElevated(): Rgba = rgb(22, 27, 38)
+pub def colObsidianHairline(): Rgba = rgba(255, 255, 255, 28)
+pub def colObsidianDivider(): Rgba = rgba(255, 255, 255, 18)
+pub def colObsidianText(): Rgba = rgb(244, 246, 251)
+pub def colObsidianSubtle(): Rgba = rgb(156, 166, 186)
+pub def colObsidianDim(): Rgba = rgb(100, 112, 134)
+pub def colGlacierCobalt(): Rgba = rgb(76, 141, 255)
+pub def colGlacierIce(): Rgba = rgb(165, 204, 255)
+pub def colGlacierSoft(): Rgba = rgba(76, 141, 255, 36)
+pub def colDarkEmerald(): Rgba = rgb(52, 211, 153)
+pub def colDarkAmber(): Rgba = rgb(251, 191, 36)
+pub def colDarkRose(): Rgba = rgb(248, 113, 113)
+pub def colDarkViolet(): Rgba = rgb(167, 139, 250)
+
+// Light Editorial Palette: Paper White × Hairline Slate
+pub def colPaperBg(): Rgba = rgb(246, 247, 249)
+pub def colPaperCard(): Rgba = rgb(255, 255, 255)
+pub def colPaperSubtle(): Rgba = rgb(238, 241, 246)
+pub def colPaperHairline(): Rgba = rgba(15, 23, 42, 24)
+pub def colPaperDivider(): Rgba = rgba(15, 23, 42, 16)
+pub def colPaperInk(): Rgba = rgb(15, 23, 42)
+pub def colPaperMuted(): Rgba = rgb(100, 116, 139)
+pub def colPaperDim(): Rgba = rgb(148, 163, 184)
+pub def colPaperCobalt(): Rgba = rgb(37, 99, 235)
+pub def colPaperCobaltSoft(): Rgba = rgba(37, 99, 235, 22)
+pub def colPaperEmerald(): Rgba = rgb(5, 150, 105)
+pub def colPaperEmeraldSoft(): Rgba = rgba(16, 185, 129, 26)

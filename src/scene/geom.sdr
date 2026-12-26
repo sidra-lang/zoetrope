@@ -1,0 +1,180 @@
+// 2D / 2.5D Geometry & Verified Bounding-Box Kernels (`zoetrope.scene.geom`).
+
+use std.math.{sin, cos, pi, isFinite}
+use zoetrope.time.kernel.{clampInt, clampFloat}
+
+pub data Point2 {
+    x: Float,
+    y: Float,
+} : Eq
+
+pub data Rect2 {
+    x: Float,
+    y: Float,
+    w: Float,
+    h: Float,
+} : Eq
+
+/// 2D + 2.5D affine transform (translation, non-uniform scale, rotation, skew/tilt around anchor).
+pub data Transform2D {
+    tx: Float,
+    ty: Float,
+    sx: Float,
+    sy: Float,
+    rotDeg: Float,
+    skewXDeg: Float,
+    skewYDeg: Float,
+    anchorX: Float,
+    anchorY: Float,
+} : Eq
+
+pub def pt(x: Float, y: Float): Point2 = Point2 { x: x, y: y }
+
+pub def rect2(x: Float, y: Float, w: Float, h: Float): Rect2 = Rect2 { x: x, y: y, w: w, h: h }
+
+pub def transformIdentity(): Transform2D = Transform2D {
+    tx: 0.0,
+    ty: 0.0,
+    sx: 1.0,
+    sy: 1.0,
+    rotDeg: 0.0,
+    skewXDeg: 0.0,
+    skewYDeg: 0.0,
+    anchorX: 0.0,
+    anchorY: 0.0,
+}
+
+pub def transformTranslate(tx: Float, ty: Float): Transform2D =
+    Transform2D { ..transformIdentity(), tx: tx, ty: ty }
+
+pub def transformScaleAt(sx: Float, sy: Float, ax: Float, ay: Float): Transform2D =
+    Transform2D { ..transformIdentity(), sx: sx, sy: sy, anchorX: ax, anchorY: ay }
+
+pub def transformTranslateScaleAt(
+    tx: Float, ty: Float, sx: Float, sy: Float, ax: Float, ay: Float
+): Transform2D =
+    Transform2D { ..transformIdentity(), tx: tx, ty: ty, sx: sx, sy: sy, anchorX: ax, anchorY: ay }
+
+/// Apply `Transform2D` to a point `(px, py)` (supports translation, scale, rotation, 2.5D skew).
+pub def applyTransformPoint(tr: Transform2D, p: Point2): Point2 = {
+    let lx = (p.x - tr.anchorX) * tr.sx;
+    let ly = (p.y - tr.anchorY) * tr.sy;
+    let skX = if (tr.skewXDeg == 0.0) 0.0 else sin(tr.skewXDeg * pi() / 180.0);
+    let skY = if (tr.skewYDeg == 0.0) 0.0 else sin(tr.skewYDeg * pi() / 180.0);
+    let sx = lx + ly * skX;
+    let sy = ly + lx * skY;
+    let (rx, ry) = if (tr.rotDeg == 0.0) {
+        (sx, sy)
+    } else {
+        let rad = tr.rotDeg * pi() / 180.0;
+        let c = cos(rad);
+        let s = sin(rad);
+        (sx * c - sy * s, sx * s + sy * c)
+    };
+    let fx = rx + tr.anchorX + tr.tx;
+    let fy = ry + tr.anchorY + tr.ty;
+    Point2 {
+        x: if (isFinite(fx)) fx else p.x,
+        y: if (isFinite(fy)) fy else p.y,
+    }
+}
+
+/// Transform an axis-aligned rectangle into its world-space bounding box.
+pub def transformRectBounds(tr: Transform2D, r: Rect2): Rect2 = {
+    let p0 = applyTransformPoint(tr, pt(r.x, r.y));
+    let p1 = applyTransformPoint(tr, pt(r.x + r.w, r.y));
+    let p2 = applyTransformPoint(tr, pt(r.x, r.y + r.h));
+    let p3 = applyTransformPoint(tr, pt(r.x + r.w, r.y + r.h));
+    let minX = min4(p0.x, p1.x, p2.x, p3.x);
+    let maxX = max4(p0.x, p1.x, p2.x, p3.x);
+    let minY = min4(p0.y, p1.y, p2.y, p3.y);
+    let maxY = max4(p0.y, p1.y, p2.y, p3.y);
+    Rect2 { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
+}
+
+def min2(a: Float, b: Float): Float = if (a < b) a else b
+def max2(a: Float, b: Float): Float = if (a > b) a else b
+def min4(a: Float, b: Float, c: Float, d: Float): Float = min2(min2(a, b), min2(c, d))
+def max4(a: Float, b: Float, c: Float, d: Float): Float = max2(max2(a, b), max2(c, d))
+
+// ============================================================================
+// Verified Integer AABB Overlap, Canvas Bounds & Scanline Clip Kernels
+// ============================================================================
+
+/// Verified 1D interval overlap length (half-open `[a1, a2)` and `[b1, b2)`).
+pub verified def intervalOverlapLen(a1: Int, a2: Int, b1: Int, b2: Int): Int
+    requires a1 >= -32768 && a2 <= 32768 && a1 <= a2
+    requires b1 >= -32768 && b2 <= 32768 && b1 <= b2
+    ensures len -> len >= 0
+        && ((len > 0) <==> (a1 < a2 && b1 < b2 && a1 < b2 && b1 < a2))
+= {
+    let lo = if (a1 > b1) a1 else b1;
+    let hi = if (a2 < b2) a2 else b2;
+    if (lo < hi) hi - lo else 0
+}
+
+/// Verified strict AABB overlap predicate (half-open `[x1, x2) x [y1, y2)`).
+/// Degenerate zero-width or zero-height boxes never overlap.
+pub verified def aabbIntersects(
+    ax1: Int, ay1: Int, ax2: Int, ay2: Int,
+    bx1: Int, by1: Int, bx2: Int, by2: Int
+): Bool
+    requires ax1 >= -32768 && ax2 <= 32768 && ax1 <= ax2
+    requires ay1 >= -32768 && ay2 <= 32768 && ay1 <= ay2
+    requires bx1 >= -32768 && bx2 <= 32768 && bx1 <= bx2
+    requires by1 >= -32768 && by2 <= 32768 && by1 <= by2
+    ensures hit -> hit <==> (ax1 < ax2 && ay1 < ay2 && bx1 < bx2 && by1 < by2
+        && ax1 < bx2 && bx1 < ax2 && ay1 < by2 && by1 < ay2)
+= intervalOverlapLen(ax1, ax2, bx1, bx2) > 0 && intervalOverlapLen(ay1, ay2, by1, by2) > 0
+
+/// Compute exact AABB intersection area in integer pixels^2 using verified 1D overlap lengths.
+pub def aabbOverlapArea(
+    ax1: Int, ay1: Int, ax2: Int, ay2: Int,
+    bx1: Int, by1: Int, bx2: Int, by2: Int
+): Int = {
+    let cax1 = clampInt(ax1, -32768, 32768);
+    let cax2 = clampInt(ax2, cax1, 32768);
+    let cay1 = clampInt(ay1, -32768, 32768);
+    let cay2 = clampInt(ay2, cay1, 32768);
+    let cbx1 = clampInt(bx1, -32768, 32768);
+    let cbx2 = clampInt(bx2, cbx1, 32768);
+    let cby1 = clampInt(by1, -32768, 32768);
+    let cby2 = clampInt(by2, cby1, 32768);
+    intervalOverlapLen(cax1, cax2, cbx1, cbx2) * intervalOverlapLen(cay1, cay2, cby1, cby2)
+}
+
+/// Verified canvas out-of-bounds detector (with optional safe margin `margin >= 0`).
+pub verified def aabbOutOfCanvas(
+    x1: Int, y1: Int, x2: Int, y2: Int, canvasW: Int, canvasH: Int, margin: Int
+): Bool
+    requires canvasW >= 1 && canvasW <= 16384
+    requires canvasH >= 1 && canvasH <= 16384
+    requires margin >= 0 && margin <= 4096
+    requires x1 <= x2 && y1 <= y2
+    ensures oob -> oob <==> (x1 < (0 - margin) || y1 < (0 - margin) || x2 > (canvasW + margin) || y2 > (canvasH + margin))
+= x1 < (0 - margin) || y1 < (0 - margin) || x2 > (canvasW + margin) || y2 > (canvasH + margin)
+
+/// Verified text-box overflow detector.
+pub verified def textOverflowsContainer(
+    measuredW: Int, measuredH: Int, maxW: Int, maxH: Int, tolPx: Int
+): Bool
+    requires measuredW >= 0 && measuredH >= 0
+    requires maxW >= 0 && maxH >= 0
+    requires tolPx >= 0 && tolPx <= 100
+    ensures ov -> ov <==> ((maxW > 0 && measuredW > maxW + tolPx) || (maxH > 0 && measuredH > maxH + tolPx))
+= (maxW > 0 && measuredW > maxW + tolPx) || (maxH > 0 && measuredH > maxH + tolPx)
+
+/// Verified scanline coordinate clamp for safe rasterizer loop bounds.
+pub verified def clipCoord(v: Int, lo: Int, hi: Int): Int
+    requires lo <= hi
+    ensures r -> r >= lo && r <= hi
+= if (v < lo) lo else if (v > hi) hi else v
+
+/// Convert float `Rect2` to integer pixel bounds `(x1, y1, x2, y2)` clamped to `[-32768, 32768]`.
+pub def rectToIntBounds(r: Rect2): (Int, Int, Int, Int) = {
+    let x1 = clampInt(floatToInt(r.x), -32768, 32768);
+    let y1 = clampInt(floatToInt(r.y), -32768, 32768);
+    let x2 = clampInt(floatToInt(r.x + r.w + 0.999), x1, 32768);
+    let y2 = clampInt(floatToInt(r.y + r.h + 0.999), y1, 32768);
+    (x1, y1, x2, y2)
+}

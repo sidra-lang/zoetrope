@@ -1,0 +1,311 @@
+// Zoetrope CLI (`zoetrope`).
+// Commands:
+//   zoetrope render <demo> [--mp4 <path>] [--gif <path>] [--frame <n> --png <path>]
+//   zoetrope inspect <demo> [--frames 0,60,120] [--contact-sheet <path>] [--json-out <path>]
+//   zoetrope contact-sheet <demo> [--frames 0,60,120] [--cols 4] [--thumb-w 420] -o <path>
+//   zoetrope demos [--out-dir <dir>]     # Render both built-in demos (MP4 + Contact Sheet + Keyframes + Inspect JSON)
+//   zoetrope list                        # List registered compositions
+
+use std.option.{Option, Some, None}
+use std.result.{Result, Ok, Err}
+use std.vec.{Vec, vecNew, vecPush, vecLen, vecAt, vecToList}
+use std.show.{show}
+use sys.env.{args}
+use sys.io.{eprintLn}
+use sys.fs.{mkdirAll, writeFile}
+use sys.proc.{exit}
+use zoetrope.time.timeline.{Composition}
+use zoetrope.scene.node.{Scene}
+use zoetrope.audio.synth.{AudioCue}
+use zoetrope.render.export.{exportFramePng, exportMp4, exportGif, exportContactSheet}
+use zoetrope.inspect.inspect.{inspectComposition, reportToJson}
+use zoetrope.demos.dev_launch.{devLaunchComposition, devLaunchKeyframes, devLaunchAudioCues, devLaunchScene}
+use zoetrope.demos.social_card.{socialCardComposition, socialCardKeyframes, socialCardAudioCues, socialCardScene}
+
+def parseIntSimple(s: String, fallback: Int): Int = {
+    let n = strLen(s);
+    if (n == 0) {
+        fallback
+    } else {
+        let neg = strByteAt(s, 0) == 45;
+        let i = cell (if (neg) 1 else 0);
+        let acc = cell 0;
+        let ok = cell (@i < n);
+        while (@i < n) {
+            let b = strByteAt(s, @i) & 255;
+            if (b >= 48 && b <= 57) {
+                acc <- @acc * 10 + (b - 48)
+            } else {
+                ok <- false;
+                break
+            };
+            i <- @i + 1
+        };
+        if (!@ok) fallback else if (neg) (0 - @acc) else @acc
+    }
+}
+
+def parseFrameList(csv: String): List Int = {
+    let out: Vec Int = vecNew();
+    let n = strLen(csv);
+    let start = cell 0;
+    let i = cell 0;
+    while (@i <= n) {
+        let isSep = (@i == n) || (strByteAt(csv, @i) == 44);
+        if (isSep) {
+            if (@i > @start) {
+                let tok = strSlice(csv, @start, @i);
+                vecPush(out, parseIntSimple(tok, 0))
+            };
+            start <- @i + 1
+        };
+        i <- @i + 1
+    };
+    vecToList(out)
+}
+
+def argFlag(argv: Vec String, flag: String): Option String = {
+    let n = vecLen(argv);
+    let i = cell 0;
+    let found: Cell (Option String) = cell None;
+    while (@i + 1 < n) {
+        if (vecAt(argv, @i) == flag) {
+            found <- Some(vecAt(argv, @i + 1));
+            break
+        };
+        i <- @i + 1
+    };
+    @found
+}
+
+def printUsage(): Void = {
+    printLn("zoetrope — Pure-Sidra AI-Native Programmatic Animation Engine");
+    printLn("");
+    printLn("Usage:");
+    printLn("  zoetrope list");
+    printLn("  zoetrope render <dev-launch|social-card> [--mp4 <path>] [--gif <path>] [--frame <n> --png <path>]");
+    printLn("  zoetrope inspect <dev-launch|social-card> [--frames f0,f1,...] [--contact-sheet <path>] [--json-out <path>]");
+    printLn("  zoetrope contact-sheet <dev-launch|social-card> [--frames f0,f1,...] [--cols 4] [--thumb-w 420] -o <path>");
+    printLn("  zoetrope demos [--out-dir <dir>]")
+}
+
+def renderOneDemoBundle(
+    name: String,
+    comp: Composition,
+    sceneFn: (Int, Int) ->[Send] Scene,
+    cues: List AudioCue,
+    keyframes: List Int,
+    outDir: String
+): Result Void String = {
+    let _ = mkdirAll(outDir);
+    let mp4Path = outDir + "/" + name + ".mp4";
+    let gifPath = outDir + "/" + name + ".gif";
+    let csPath = outDir + "/" + name + "_contact_sheet.png";
+    let jsonPath = outDir + "/" + name + "_inspect.json";
+
+    printLn("[zoetrope] inspecting " + name + " (" + show(comp.width) + "x" + show(comp.height) + " @ " + show(comp.fps) + "fps)...");
+    let report = inspectComposition(comp, sceneFn, keyframes, Some(csPath));
+    let reportJson = reportToJson(report);
+    let _ = writeFile(jsonPath, reportJson);
+    printLn("[zoetrope] inspect ok=" + (if (report.ok) "true" else "false") + " issues=" + show(report.totalIssues) + " -> " + jsonPath);
+    printLn("[zoetrope] contact sheet -> " + csPath);
+
+    // Export 3 representative full-resolution keyframe PNGs for crispness audit.
+    let kfVec: Vec Int = vecNew();
+    let cur = cell keyframes;
+    while (true) {
+        match @cur {
+            Nil -> break,
+            Cons(f, rest) -> { vecPush(kfVec, f); cur <- rest },
+        }
+    };
+    let kn = vecLen(kfVec);
+    let picks: List Int = if (kn >= 5) {
+        [vecAt(kfVec, 1), vecAt(kfVec, kn / 2), vecAt(kfVec, kn - 1)]
+    } else {
+        keyframes
+    };
+    let pngErr: Cell (Option String) = cell None;
+    let pc = cell picks;
+    while (true) {
+        match @pc {
+            Nil -> break,
+            Cons(f, rest) -> {
+                let pngPath = outDir + "/" + name + "_f" + show(f) + ".png";
+                match exportFramePng(comp, sceneFn, f, pngPath) {
+                    Ok(()) -> printLn("[zoetrope] keyframe PNG -> " + pngPath),
+                    Err(e) -> { pngErr <- Some(e); break },
+                };
+                pc <- rest
+            },
+        }
+    };
+    match @pngErr {
+        Some(e) -> Err(e),
+        None -> {
+            printLn("[zoetrope] rendering MP4 (" + show(comp.durationInFrames) + " frames + audio) -> " + mp4Path);
+            match exportMp4(comp, sceneFn, cues, mp4Path) {
+                Err(e) -> Err(e),
+                Ok(()) -> {
+                    printLn("[zoetrope] rendering GIF -> " + gifPath);
+                    let gifW = if (comp.width > 1200) 720 else 540;
+                    exportGif(comp, sceneFn, gifPath, 3, gifW)
+                },
+            }
+        },
+    }
+}
+
+def runNamedRender(name: String, argv: Vec String): Void = {
+    let (comp, sceneFn, cues) = if (name == "dev-launch") {
+        (devLaunchComposition(), devLaunchScene, devLaunchAudioCues())
+    } else if (name == "social-card") {
+        (socialCardComposition(), socialCardScene, socialCardAudioCues())
+    } else {
+        eprintLn("unknown composition: " + name + " (expected dev-launch | social-card)");
+        exit(1);
+        (devLaunchComposition(), devLaunchScene, devLaunchAudioCues())
+    };
+
+    match argFlag(argv, "--png") {
+        Some(pngPath) -> {
+            let f = match argFlag(argv, "--frame") {
+                Some(fs) -> parseIntSimple(fs, 0),
+                None -> 0,
+            };
+            match exportFramePng(comp, sceneFn, f, pngPath) {
+                Ok(()) -> printLn("wrote PNG: " + pngPath),
+                Err(e) -> { eprintLn("error: " + e); exit(1) },
+            }
+        },
+        None -> (),
+    };
+
+    match argFlag(argv, "--gif") {
+        Some(gifPath) -> {
+            let gifW = if (comp.width > 1200) 720 else 540;
+            match exportGif(comp, sceneFn, gifPath, 3, gifW) {
+                Ok(()) -> printLn("wrote GIF: " + gifPath),
+                Err(e) -> { eprintLn("error: " + e); exit(1) },
+            }
+        },
+        None -> (),
+    };
+
+    let mp4Opt = match argFlag(argv, "--mp4") {
+        Some(p) -> Some(p),
+        None -> argFlag(argv, "-o"),
+    };
+    match mp4Opt {
+        Some(mp4Path) -> {
+            match exportMp4(comp, sceneFn, cues, mp4Path) {
+                Ok(()) -> printLn("wrote MP4: " + mp4Path),
+                Err(e) -> { eprintLn("error: " + e); exit(1) },
+            }
+        },
+        None -> (),
+    }
+}
+
+def runNamedInspect(name: String, argv: Vec String): Void = {
+    let (comp, sceneFn, defaultKf) = if (name == "dev-launch") {
+        (devLaunchComposition(), devLaunchScene, devLaunchKeyframes())
+    } else if (name == "social-card") {
+        (socialCardComposition(), socialCardScene, socialCardKeyframes())
+    } else {
+        eprintLn("unknown composition: " + name);
+        exit(1);
+        (devLaunchComposition(), devLaunchScene, devLaunchKeyframes())
+    };
+    let frames = match argFlag(argv, "--frames") {
+        Some(csv) -> parseFrameList(csv),
+        None -> defaultKf,
+    };
+    let csOpt = argFlag(argv, "--contact-sheet");
+    let report = inspectComposition(comp, sceneFn, frames, csOpt);
+    let json = reportToJson(report);
+    match argFlag(argv, "--json-out") {
+        Some(p) -> { let _ = writeFile(p, json); () },
+        None -> (),
+    };
+    printLn(json);
+    if (!report.ok) exit(2)
+}
+
+def runNamedContactSheet(name: String, argv: Vec String): Void = {
+    let (comp, sceneFn, defaultKf) = if (name == "dev-launch") {
+        (devLaunchComposition(), devLaunchScene, devLaunchKeyframes())
+    } else if (name == "social-card") {
+        (socialCardComposition(), socialCardScene, socialCardKeyframes())
+    } else {
+        eprintLn("unknown composition: " + name);
+        exit(1);
+        (devLaunchComposition(), devLaunchScene, devLaunchKeyframes())
+    };
+    let frames = match argFlag(argv, "--frames") {
+        Some(csv) -> parseFrameList(csv),
+        None -> defaultKf,
+    };
+    let cols = match argFlag(argv, "--cols") {
+        Some(s) -> parseIntSimple(s, 4),
+        None -> 4,
+    };
+    let thumbW = match argFlag(argv, "--thumb-w") {
+        Some(s) -> parseIntSimple(s, 420),
+        None -> 420,
+    };
+    let outPath = match argFlag(argv, "-o") {
+        Some(p) -> p,
+        None -> name + "_contact_sheet.png",
+    };
+    match exportContactSheet(comp, sceneFn, frames, cols, thumbW, outPath) {
+        Ok(()) -> printLn("wrote contact sheet: " + outPath),
+        Err(e) -> { eprintLn("error: " + e); exit(1) },
+    }
+}
+
+pub def main(): Void = {
+    let rawArgs = args();
+    let argv: Vec String = vecNew();
+    let cur = cell rawArgs;
+    while (true) {
+        match @cur {
+            Nil -> break,
+            Cons(a, rest) -> { vecPush(argv, a); cur <- rest },
+        }
+    };
+    if (vecLen(argv) < 2) {
+        printUsage()
+    } else {
+        let cmd = vecAt(argv, 1);
+        if (cmd == "list") {
+            printLn("dev-launch   1920x1080  60fps  480f (8.0s)  Obsidian x Glacier Cobalt developer promo");
+            printLn("social-card  1080x1080  60fps  360f (6.0s)  Paper White bilingual metric & quote card")
+        } else if (cmd == "render" && vecLen(argv) >= 3) {
+            runNamedRender(vecAt(argv, 2), argv)
+        } else if (cmd == "inspect" && vecLen(argv) >= 3) {
+            runNamedInspect(vecAt(argv, 2), argv)
+        } else if (cmd == "contact-sheet" && vecLen(argv) >= 3) {
+            runNamedContactSheet(vecAt(argv, 2), argv)
+        } else if (cmd == "demos") {
+            let outDir = match argFlag(argv, "--out-dir") {
+                Some(d) -> d,
+                None -> "out",
+            };
+            match renderOneDemoBundle(
+                "dev-launch", devLaunchComposition(), devLaunchScene, devLaunchAudioCues(), devLaunchKeyframes(), outDir
+            ) {
+                Err(e) -> { eprintLn("dev-launch failed: " + e); exit(1) },
+                Ok(()) -> (),
+            };
+            match renderOneDemoBundle(
+                "social-card", socialCardComposition(), socialCardScene, socialCardAudioCues(), socialCardKeyframes(), outDir
+            ) {
+                Err(e) -> { eprintLn("social-card failed: " + e); exit(1) },
+                Ok(()) -> printLn("[zoetrope] all demos rendered cleanly into " + outDir),
+            }
+        } else {
+            printUsage()
+        }
+    }
+}

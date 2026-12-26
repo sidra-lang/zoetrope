@@ -1,0 +1,237 @@
+// Demo 2: Minimal Social Metric / Quote Card (`1080x1080 @ 60fps`, 6.0s = 360 frames).
+// Palette: Crisp Paper White x Deep Ink x Editorial Cobalt. Bilingual Chinese + English typography.
+
+use std.option.{Option, Some, None}
+use std.vec.{Vec, vecNew, vecPush, vecToList}
+use zoetrope.time.kernel.{clampUnit}
+use zoetrope.time.easing.{EaseOutCubic, EaseOutQuint, EaseInOutCubic}
+use zoetrope.time.spring.{springSnappy, springSmooth, springDelayed}
+use zoetrope.time.timeline.{Composition, composition, interpolateEased}
+use zoetrope.scene.color.{
+    Rgba, rgb, rgba,
+    colPaperBg, colPaperCard, colPaperSubtle, colPaperHairline, colPaperDivider,
+    colPaperInk, colPaperMuted, colPaperDim,
+    colPaperCobalt, colPaperCobaltSoft, colPaperEmerald, colPaperEmeraldSoft
+}
+use zoetrope.scene.geom.{Transform2D, transformIdentity, transformTranslate, transformTranslateScaleAt}
+use zoetrope.scene.node.{
+    Scene, SceneNode, NodeText, FontSans, FontMono, FontDisplay,
+    AlignLeft, AlignCenter, AlignRight,
+    hairline, softShadow,
+    rectNode, rectCard, circleNode, lineNode, textNode, groupNode, canvasScene
+}
+use zoetrope.scene.components.{
+    formatMetricValue, SparkLineSpec, sparkLineComponent
+}
+use zoetrope.audio.synth.{AudioCue, CueSpringPop, CueWhoosh, CueChime}
+
+pub def socialCardComposition(): Composition =
+    composition("social-card", 1080, 1080, 60, 360)
+
+pub def socialCardKeyframes(): List Int =
+    [15, 60, 120, 180, 240, 300, 345]
+
+pub def socialCardAudioCues(): List AudioCue = [
+    CueSpringPop { frame: 6, volume: 0.35, freqHz: 440.0 },
+    CueSpringPop { frame: 26, volume: 0.38, freqHz: 523.25 },
+    CueWhoosh { frame: 66, durationFrames: 24, volume: 0.30 },
+    CueSpringPop { frame: 215, volume: 0.42, freqHz: 659.25 },
+    CueChime { frame: 235, volume: 0.45 },
+]
+
+/// Pure frame function for Demo 2: `socialCardScene(frame, fps) -> Scene`.
+pub def socialCardScene(frame: Int, fps: Int): Scene = {
+    let cardS = springDelayed(frame, 2, fps, springSmooth());
+    let cardScale = 0.96 + 0.04 * cardS;
+    let cardOffsetY = (1.0 - cardS) * 26.0;
+
+    let heroS = springDelayed(frame, 18, fps, springSmooth());
+    let countP = interpolateEased(frame, 24, 150, 0.0, 1.0, EaseOutQuint);
+    let chartP = interpolateEased(frame, 64, 214, 0.0, 1.0, EaseInOutCubic);
+    let ruleP = interpolateEased(frame, 165, 215, 0.0, 1.0, EaseOutCubic);
+    let quoteS = springDelayed(frame, 200, fps, springSmooth());
+    let footS = springDelayed(frame, 224, fps, springSmooth());
+
+    let cardChildren: Vec SceneNode = vecNew();
+
+    // Crisp floating white editorial card (920x920 centered at 80, 80)
+    vecPush(cardChildren, rectCard(
+        "sc.card",
+        80.0, 80.0, 920.0, 920.0, 28.0,
+        colPaperCard(),
+        Some(hairline(colPaperHairline())),
+        Some(softShadow(24.0, 48.0, 32))
+    ));
+
+    // Top metadata header row (y = 142)
+    vecPush(cardChildren, textNode(
+        "sc.eyebrow", 144.0, 144.0,
+        "BENCHMARK SNAPSHOT  ·  2026", FontMono, 15.0, 600, colPaperMuted(), AlignLeft
+    ));
+    // Live emerald pill top-right
+    vecPush(cardChildren, rectNode(
+        "sc.live_bg", 772.0, 134.0, 164.0, 34.0, 17.0,
+        colPaperEmeraldSoft(), None, None
+    ));
+    vecPush(cardChildren, circleNode(
+        "sc.live_dot", 794.0, 151.0, 4.5, colPaperEmerald(), None
+    ));
+    vecPush(cardChildren, textNode(
+        "sc.live_txt", 808.0, 143.0,
+        "VERIFIED 60FPS", FontMono, 13.0, 600, colPaperEmerald(), AlignLeft
+    ));
+
+    // Hero Metric Section (y = 216)
+    let curMultiplier = 1.0 + 10.4 * countP;
+    let metricStr = formatMetricValue(curMultiplier, 1) + "×";
+    let heroNodes: Vec SceneNode = vecNew();
+    vecPush(heroNodes, textNode(
+        "sc.metric_lbl", 144.0, 214.0,
+        "原生渲染吞吐加速  ·  Native Render Throughput",
+        FontSans, 21.0, 500, colPaperMuted(), AlignLeft
+    ));
+    vecPush(heroNodes, NodeText {
+        id: "sc.metric_val",
+        x: 144.0,
+        y: 256.0,
+        maxWidth: 420.0,
+        maxHeight: 112.0,
+        text: metricStr,
+        family: FontDisplay,
+        size: 88.0,
+        weight: 700,
+        tracking: -2.5,
+        lineHeight: 1.05,
+        color: colPaperInk(),
+        align: AlignLeft,
+        revealChars: -1,
+        highlightWord: "",
+        highlightColor: colPaperInk(),
+        highlightBg: None,
+    });
+
+    // Delta pill cleanly positioned next to hero metric
+    let pillS = springDelayed(frame, 42, fps, springSnappy());
+    vecPush(heroNodes, groupNode(
+        "sc.delta_g",
+        transformTranslate(0.0, (1.0 - pillS) * 12.0),
+        clampUnit(pillS),
+        None,
+        [
+            rectNode("sc.delta_bg", 392.0, 294.0, 136.0, 38.0, 19.0, colPaperCobaltSoft(), None, None),
+            textNode("sc.delta_txt", 460.0, 304.0, "+1,040%", FontMono, 17.0, 700, colPaperCobalt(), AlignCenter),
+        ]
+    ));
+
+    vecPush(cardChildren, groupNode(
+        "sc.hero_g",
+        transformTranslate(0.0, (1.0 - heroS) * 20.0),
+        clampUnit(heroS),
+        None,
+        vecToList(heroNodes)
+    ));
+
+    // Animated SparkChart (y = 408..618)
+    let spark = sparkLineComponent(SparkLineSpec {
+        id: "sc.spark",
+        x: 144.0,
+        y: 416.0,
+        w: 792.0,
+        h: 204.0,
+        values: [14.0, 18.0, 24.0, 31.0, 38.0, 49.0, 62.0, 73.0, 84.0, 96.0, 108.0, 114.0],
+        minVal: 0.0,
+        maxVal: 125.0,
+        progress: chartP,
+        lineColor: colPaperCobalt(),
+        fillTint: Some(rgba(37, 99, 235, 18)),
+        gridColor: colPaperDivider(),
+        lineWidth: 3.5,
+        showDot: true,
+    });
+    vecPush(cardChildren, spark);
+
+    // Subtle chart X-axis labels
+    vecPush(cardChildren, textNode("sc.ax0", 144.0, 636.0, "W01", FontMono, 13.0, 500, colPaperDim(), AlignLeft));
+    vecPush(cardChildren, textNode("sc.ax1", 408.0, 636.0, "W04", FontMono, 13.0, 500, colPaperDim(), AlignCenter));
+    vecPush(cardChildren, textNode("sc.ax2", 672.0, 636.0, "W08", FontMono, 13.0, 500, colPaperDim(), AlignCenter));
+    vecPush(cardChildren, textNode("sc.ax3", 936.0, 636.0, "W12  (114 fps)", FontMono, 13.0, 600, colPaperCobalt(), AlignRight));
+
+    // Progressive hairline horizontal divider (y = 696)
+    let ruleLen = 792.0 * ruleP;
+    if (ruleLen > 2.0) {
+        vecPush(cardChildren, lineNode(
+            "sc.divider", 144.0, 696.0, 144.0 + ruleLen, 696.0, colPaperHairline(), 1.2
+        ))
+    };
+
+    // Bilingual Minimalist Quote Lockup (y = 736)
+    vecPush(cardChildren, groupNode(
+        "sc.quote_g",
+        transformTranslate(0.0, (1.0 - quoteS) * 18.0),
+        clampUnit(quoteS),
+        None,
+        [
+            NodeText {
+                id: "sc.quote_zh",
+                x: 144.0,
+                y: 734.0,
+                maxWidth: 792.0,
+                maxHeight: 60.0,
+                text: "零浏览器依赖，每一帧皆为确定性纯函数。",
+                family: FontSans,
+                size: 33.0,
+                weight: 600,
+                tracking: 0.2,
+                lineHeight: 1.35,
+                color: colPaperInk(),
+                align: AlignLeft,
+                revealChars: -1,
+                highlightWord: "",
+                highlightColor: colPaperInk(),
+                highlightBg: None,
+            },
+            NodeText {
+                id: "sc.quote_en",
+                x: 144.0,
+                y: 792.0,
+                maxWidth: 792.0,
+                maxHeight: 64.0,
+                text: "Zero headless Chrome. Every frame is a pure, SMT-verified function.",
+                family: FontSans,
+                size: 21.0,
+                weight: 400,
+                tracking: 0.0,
+                lineHeight: 1.45,
+                color: colPaperMuted(),
+                align: AlignLeft,
+                revealChars: -1,
+                highlightWord: "",
+                highlightColor: colPaperMuted(),
+                highlightBg: None,
+            },
+        ]
+    ));
+
+    // Footer attribution (y = 918)
+    vecPush(cardChildren, groupNode(
+        "sc.footer_g",
+        transformTranslate(0.0, (1.0 - footS) * 10.0),
+        clampUnit(footS),
+        None,
+        [
+            circleNode("sc.ft_dot", 152.0, 932.0, 6.0, colPaperCobalt(), None),
+            textNode("sc.ft_brand", 168.0, 921.0, "zoetrope.sdr", FontMono, 17.0, 700, colPaperInk(), AlignLeft),
+            textNode("sc.ft_meta", 936.0, 922.0, "Pure Sidra  ·  Native arm64", FontMono, 15.0, 500, colPaperDim(), AlignRight),
+        ]
+    ));
+
+    let root = groupNode(
+        "sc.root",
+        transformTranslateScaleAt(0.0, cardOffsetY, cardScale, cardScale, 540.0, 540.0),
+        clampUnit(cardS),
+        None,
+        vecToList(cardChildren)
+    );
+
+    canvasScene(1080, 1080, fps, frame, colPaperBg(), [root])
+}

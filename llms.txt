@@ -1,0 +1,24 @@
+# zoetrope.sdr — Compact API Reference (llms.txt)
+
+## Modules
+- `zoetrope` (facade): re-exports all public APIs
+- `zoetrope.time.kernel`: verified `clampInt`, `clampFloat`, `clampUnit`, `interpolateProgress`, `lerpClamped`, `sequenceIsActive`, `sequenceLocalFrame`, `seriesNextCursor`, `staggerStartFrame`, `springElapsedSec`, `springClampPositive`, `springFinalize`
+- `zoetrope.time.easing`: `Easing` (`EaseLinear`, `EaseOutCubic`, `EaseInOutCubic`, `EaseOutQuint`, `EaseInOutQuint`, `EaseOutExpo`, `EaseOutBack`, `EaseInOutSine`, `EaseOutCirc`), `evalEasing(easing, t)`
+- `zoetrope.time.spring`: `SpringConfig`, `springSnappy()`, `springSmooth()`, `springBouncy()`, `springGentle()`, `spring(frame, fps, stiffness, damping, mass)`, `springDelayed(frame, delayFrames, fps, cfg)`
+- `zoetrope.time.timeline`: `Composition`, `composition(id, w, h, fps, frames)`, `Sequence`, `sequence(name, from, dur)`, `seqActive`, `seqLocalFrame`, `seqProgress`, `Series`, `seriesItem`, `buildSeries`, `seriesGet`, `Stagger`, `stagger`, `staggerFrame`, `staggerProgress`, `interpolate`, `interpolateLinear`, `interpolateEased`
+- `zoetrope.scene.color`: `Rgba`, `rgb`, `rgba`, `hex`, `withAlpha`, `mulOpacity`, `lerpColor`, `colObsidian*`, `colGlacier*`, `colPaper*`
+- `zoetrope.scene.geom`: `Point2`, `Rect2`, `Transform2D`, `pt`, `rect2`, `transformIdentity`, `transformTranslate`, `transformScaleAt`, `transformTranslateScaleAt`, verified `aabbIntersects`, `aabbOverlapArea`, `aabbOutOfCanvas`, `textOverflowsContainer`
+- `zoetrope.scene.node`: `Scene`, `SceneNode` (`NodeRect`, `NodeCircle`, `NodeLine`, `NodePath`, `NodeText`, `NodeRichText`, `NodeGroup`), `FontSans|FontMono|FontDisplay`, `AlignLeft|AlignCenter|AlignRight`, `hairline`, `softShadow`, `span`, `rectNode`, `rectCard`, `circleNode`, `lineNode`, `dashedLineNode`, `textNode`, `groupNode`, `canvasScene`
+- `zoetrope.scene.components`: `terminalComponent`, `codeBlockComponent`, `metricCardComponent`, `sparkLineComponent`, `horizontalBarsComponent`, `formatIntCommas`, `formatMetricValue`
+- `zoetrope.render.raster`: `renderScene(scene) -> FrameBuffer`
+- `zoetrope.render.png`: `encodeRgbaPng(rgba, w, h) -> Bytes`, `writeRgbaPng(path, rgba, w, h)`
+- `zoetrope.render.export`: `exportFramePng`, `exportMp4`, `exportGif`, `exportContactSheet`
+- `zoetrope.inspect.inspect`: `inspectScene(scene) -> FrameDiagnostic`, `inspectComposition(comp, sceneFn, frames, contactSheetOut) -> InspectionReport`, `reportToJson(report) -> String`
+- `zoetrope.audio.synth`: `AudioCue` (`CueKeyClick`, `CueSpringPop`, `CueWhoosh`, `CueChime`), `synthesizeWav(totalFrames, fps, cues) -> Bytes`, `writeWavFile`
+
+## CLI
+- `zoetrope list`
+- `zoetrope render <dev-launch|social-card> [--mp4 <path>] [--gif <path>] [--frame <n> --png <path>]`
+- `zoetrope inspect <dev-launch|social-card> [--frames f0,f1,...] [--contact-sheet <path>] [--json-out <path>]`
+- `zoetrope contact-sheet <dev-launch|social-card> [--frames f0,f1,...] [--cols 4] [--thumb-w 420] -o <path>`
+- `zoetrope demos [--out-dir <dir>]`

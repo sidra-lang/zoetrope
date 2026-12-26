@@ -1,0 +1,304 @@
+// Declarative 2D + 2.5D Scene Graph IR (`zoetrope.scene.node`).
+
+use std.option.{Option, Some, None}
+use zoetrope.scene.color.{Rgba, rgb, rgba, transparent}
+use zoetrope.scene.geom.{Point2, Rect2, Transform2D, transformIdentity}
+
+pub data FontFamily {
+    FontSans,
+    FontMono,
+    FontDisplay,
+} : Eq
+
+pub data TextAlign {
+    AlignLeft,
+    AlignCenter,
+    AlignRight,
+} : Eq
+
+pub data Stroke {
+    color: Rgba,
+    width: Float,
+} : Eq
+
+pub data Shadow {
+    offsetX: Float,
+    offsetY: Float,
+    blur: Float,
+    spread: Float,
+    color: Rgba,
+} : Eq
+
+pub data TextSpan {
+    text: String,
+    color: Rgba,
+    weight: Int,
+} : Eq
+
+pub data SceneNode {
+    NodeRect {
+        id: String,
+        x: Float,
+        y: Float,
+        w: Float,
+        h: Float,
+        radius: Float,
+        fill: Rgba,
+        stroke: Option Stroke,
+        shadow: Option Shadow,
+        inspectRole: String,
+    },
+    NodeCircle {
+        id: String,
+        cx: Float,
+        cy: Float,
+        r: Float,
+        fill: Rgba,
+        stroke: Option Stroke,
+        shadow: Option Shadow,
+    },
+    NodeLine {
+        id: String,
+        x1: Float,
+        y1: Float,
+        x2: Float,
+        y2: Float,
+        color: Rgba,
+        width: Float,
+        dashed: Bool,
+    },
+    NodePath {
+        id: String,
+        points: List Point2,
+        closed: Bool,
+        fill: Option Rgba,
+        stroke: Option Stroke,
+    },
+    NodeText {
+        id: String,
+        x: Float,
+        y: Float,
+        maxWidth: Float,
+        maxHeight: Float,
+        text: String,
+        family: FontFamily,
+        size: Float,
+        weight: Int,
+        tracking: Float,
+        lineHeight: Float,
+        color: Rgba,
+        align: TextAlign,
+        revealChars: Int, // < 0 means full text; >= 0 shows first N UTF-8 code points
+        highlightWord: String,
+        highlightColor: Rgba,
+        highlightBg: Option Rgba,
+    },
+    NodeRichText {
+        id: String,
+        x: Float,
+        y: Float,
+        spans: List TextSpan,
+        family: FontFamily,
+        size: Float,
+        tracking: Float,
+        maxWidth: Float,
+    },
+    NodeGroup {
+        id: String,
+        transform: Transform2D,
+        opacity: Float,
+        clip: Option Rect2,
+        children: List SceneNode,
+    },
+}
+
+/// Root evaluated frame scene.
+pub data Scene {
+    width: Int,
+    height: Int,
+    fps: Int,
+    frame: Int,
+    background: Rgba,
+    nodes: List SceneNode,
+}
+
+// ============================================================================
+// Ergonomic Builders
+// ============================================================================
+
+pub def stroke(color: Rgba, width: Float): Stroke = Stroke { color: color, width: width }
+
+pub def hairline(color: Rgba): Stroke = Stroke { color: color, width: 1.0 }
+
+/// Restrained soft diffused elevation shadow (floating surfaces only).
+pub def softShadow(offsetY: Float, blur: Float, alpha: Int): Shadow = Shadow {
+    offsetX: 0.0,
+    offsetY: offsetY,
+    blur: blur,
+    spread: 0.0,
+    color: rgba(0, 0, 0, alpha),
+}
+
+pub def span(text: String, color: Rgba, weight: Int): TextSpan =
+    TextSpan { text: text, color: color, weight: weight }
+
+pub def rectNode(
+    id: String,
+    x: Float,
+    y: Float,
+    w: Float,
+    h: Float,
+    radius: Float,
+    fill: Rgba,
+    st: Option Stroke,
+    sh: Option Shadow
+): SceneNode = NodeRect {
+    id: id,
+    x: x,
+    y: y,
+    w: w,
+    h: h,
+    radius: radius,
+    fill: fill,
+    stroke: st,
+    shadow: sh,
+    inspectRole: "surface",
+}
+
+pub def rectCard(
+    id: String,
+    x: Float,
+    y: Float,
+    w: Float,
+    h: Float,
+    radius: Float,
+    fill: Rgba,
+    st: Option Stroke,
+    sh: Option Shadow
+): SceneNode = NodeRect {
+    id: id,
+    x: x,
+    y: y,
+    w: w,
+    h: h,
+    radius: radius,
+    fill: fill,
+    stroke: st,
+    shadow: sh,
+    inspectRole: "card",
+}
+
+pub def circleNode(
+    id: String,
+    cx: Float,
+    cy: Float,
+    r: Float,
+    fill: Rgba,
+    st: Option Stroke
+): SceneNode = NodeCircle {
+    id: id,
+    cx: cx,
+    cy: cy,
+    r: r,
+    fill: fill,
+    stroke: st,
+    shadow: None,
+}
+
+pub def lineNode(
+    id: String,
+    x1: Float,
+    y1: Float,
+    x2: Float,
+    y2: Float,
+    color: Rgba,
+    width: Float
+): SceneNode = NodeLine {
+    id: id,
+    x1: x1,
+    y1: y1,
+    x2: x2,
+    y2: y2,
+    color: color,
+    width: width,
+    dashed: false,
+}
+
+pub def dashedLineNode(
+    id: String,
+    x1: Float,
+    y1: Float,
+    x2: Float,
+    y2: Float,
+    color: Rgba,
+    width: Float
+): SceneNode = NodeLine {
+    id: id,
+    x1: x1,
+    y1: y1,
+    x2: x2,
+    y2: y2,
+    color: color,
+    width: width,
+    dashed: true,
+}
+
+pub def textNode(
+    id: String,
+    x: Float,
+    y: Float,
+    text: String,
+    family: FontFamily,
+    size: Float,
+    weight: Int,
+    color: Rgba,
+    align: TextAlign
+): SceneNode = NodeText {
+    id: id,
+    x: x,
+    y: y,
+    maxWidth: 0.0,
+    maxHeight: 0.0,
+    text: text,
+    family: family,
+    size: size,
+    weight: weight,
+    tracking: 0.0,
+    lineHeight: 1.32,
+    color: color,
+    align: align,
+    revealChars: -1,
+    highlightWord: "",
+    highlightColor: color,
+    highlightBg: None,
+}
+
+pub def groupNode(
+    id: String,
+    tr: Transform2D,
+    opacity: Float,
+    clip: Option Rect2,
+    children: List SceneNode
+): SceneNode = NodeGroup {
+    id: id,
+    transform: tr,
+    opacity: opacity,
+    clip: clip,
+    children: children,
+}
+
+pub def canvasScene(
+    width: Int,
+    height: Int,
+    fps: Int,
+    frame: Int,
+    background: Rgba,
+    nodes: List SceneNode
+): Scene = Scene {
+    width: width,
+    height: height,
+    fps: fps,
+    frame: frame,
+    background: background,
+    nodes: nodes,
+}

@@ -1,0 +1,28 @@
+name = "zoetrope"
+version = "0.1.0"
+src_dir = "src"
+tests = ["tests/spec.sdr"]
+
+[lints]
+effect-l3 = "deny"
+effect-accidental-l3 = "deny"
+style = "deny"
+deprecated = "deny"
+
+[[target.native.when]]
+os = "macos"
+c_sources = ["native/zoetrope_font_macos.m"]
+c_flags = ["-fobjc-arc", "-O2", "-target", "arm64-apple-macosx14.0", "-mmacosx-version-min=14.0"]
+link_flags = [
+  "-framework", "Foundation",
+  "-framework", "AppKit",
+  "-framework", "CoreGraphics",
+  "-framework", "CoreText",
+  "-pthread",
+]
+
+[[target.native.when]]
+os = "linux"
+c_sources = ["native/zoetrope_font_stub.c"]
+c_flags = ["-O2", "-std=c99"]
+link_flags = ["-lm", "-pthread"]

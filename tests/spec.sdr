@@ -1,0 +1,259 @@
+// Zoetrope Comprehensive Test Suite (`tests/spec.sdr`).
+
+use std.option.{Option, Some, None}
+use std.bytes.{bytesLen, bytesGet, bytesToString}
+use std.conc.{parRange}
+use std.math.{abs, isFinite}
+use sys.proc.{exit}
+
+use zoetrope.time.kernel.{
+    clampInt, clampFloat, clampUnit, interpolateProgress, lerpClamped,
+    sequenceIsActive, sequenceLocalFrame, seriesNextCursor, staggerStartFrame
+}
+use zoetrope.time.easing.{
+    EaseLinear, EaseOutCubic, EaseInOutQuint, EaseOutBack, EaseOutExpo, evalEasing
+}
+use zoetrope.time.spring.{
+    SpringConfig, springSnappy, springSmooth, springBouncy, spring, springWithConfig
+}
+use zoetrope.time.timeline.{
+    composition, sequence, seqActive, seqLocalFrame, seqProgress,
+    seriesItem, buildSeries, seriesGet, stagger, staggerFrame,
+    interpolate, interpolateEased
+}
+use zoetrope.scene.color.{
+    rgb, rgba, hex, lerpColor, colObsidianBg, colObsidianText, colGlacierCobalt, colPaperBg, colPaperInk
+}
+use zoetrope.scene.geom.{
+    rect2, transformIdentity, aabbIntersects, aabbOverlapArea, aabbOutOfCanvas, textOverflowsContainer
+}
+use zoetrope.scene.node.{
+    NodeText, FontSans, FontMono, AlignLeft, AlignCenter,
+    hairline, softShadow, rectCard, textNode, canvasScene
+}
+use zoetrope.scene.components.{
+    formatIntCommas, formatMetricValue, tokenizeCodeLine,
+    CodeLine, DiffAdd, DiffNone, CodeBlockSpec, codeBlockComponent
+}
+use zoetrope.render.font.{measureTextLine, utf8CharCount, utf8TakeChars, wrapTextLines}
+use zoetrope.render.raster.{renderScene}
+use zoetrope.render.png.{encodeRgbaPng}
+use zoetrope.audio.synth.{AudioCue, CueKeyClick, CueSpringPop, CueWhoosh, CueChime, synthesizeWav}
+use zoetrope.inspect.inspect.{inspectScene, inspectComposition, reportToJson}
+use zoetrope.demos.dev_launch.{devLaunchComposition, devLaunchKeyframes, devLaunchScene}
+use zoetrope.demos.social_card.{socialCardComposition, socialCardKeyframes, socialCardScene}
+
+def assertTrue(failures: Cell Int, name: String, cond: Bool): Void =
+    if (!cond) {
+        printLn("FAIL: " + name);
+        failures <- @failures + 1
+    }
+
+def assertNear(failures: Cell Int, name: String, actual: Float, expected: Float, eps: Float): Void =
+    if (!isFinite(actual) || abs(actual - expected) > eps) {
+        printLn("FAIL: " + name);
+        failures <- @failures + 1
+    }
+
+def testTimelineAndEasing(f: Cell Int): Void = {
+    assertNear(f, "interp_before", interpolate(-10.0, 0.0, 60.0, 100.0, 200.0, EaseLinear), 100.0, 0.0001);
+    assertNear(f, "interp_mid", interpolate(30.0, 0.0, 60.0, 100.0, 200.0, EaseLinear), 150.0, 0.0001);
+    assertNear(f, "interp_after", interpolate(99.0, 0.0, 60.0, 100.0, 200.0, EaseLinear), 200.0, 0.0001);
+
+    assertNear(f, "ease_cubic_0", evalEasing(EaseOutCubic, 0.0), 0.0, 0.00001);
+    assertNear(f, "ease_cubic_1", evalEasing(EaseOutCubic, 1.0), 1.0, 0.00001);
+    assertNear(f, "ease_quint_0", evalEasing(EaseInOutQuint, 0.0), 0.0, 0.00001);
+    assertNear(f, "ease_quint_1", evalEasing(EaseInOutQuint, 1.0), 1.0, 0.00001);
+    assertNear(f, "ease_back_0", evalEasing(EaseOutBack, 0.0), 0.0, 0.00001);
+    assertNear(f, "ease_back_1", evalEasing(EaseOutBack, 1.0), 1.0, 0.00001);
+    assertTrue(f, "ease_back_overshoot", evalEasing(EaseOutBack, 0.72) > 1.0);
+
+    let seq = sequence("intro", 30, 60);
+    assertTrue(f, "seq_inactive_before", !seqActive(seq, 29));
+    assertTrue(f, "seq_active_start", seqActive(seq, 30));
+    assertTrue(f, "seq_active_end", seqActive(seq, 89));
+    assertTrue(f, "seq_inactive_after", !seqActive(seq, 90));
+    assertTrue(f, "seq_local_mid", seqLocalFrame(seq, 45) == 15);
+    assertTrue(f, "seq_local_clamp_lo", seqLocalFrame(seq, 0) == 0);
+    assertTrue(f, "seq_local_clamp_hi", seqLocalFrame(seq, 999) == 59);
+
+    let ser = buildSeries([
+        seriesItem("a", 60, 0),
+        seriesItem("b", 90, -10),
+        seriesItem("c", 45, 5),
+    ]);
+    assertTrue(f, "series_total", ser.totalFrames == 190);
+    match seriesGet(ser, "b") {
+        Some(sb) -> assertTrue(f, "series_b_from", sb.fromFrame == 50 && sb.durationInFrames == 90),
+        None -> assertTrue(f, "series_b_found", false),
+    };
+
+    let st = stagger(10, 8, 30);
+    assertTrue(f, "stagger_0", staggerFrame(st, 0) == 10);
+    assertTrue(f, "stagger_3", staggerFrame(st, 3) == 34)
+}
+
+def testSpringPhysics(f: Cell Int): Void = {
+    assertNear(f, "spring_zero", spring(0.0, 60, 200.0, 20.0, 1.0), 0.0, 0.00001);
+    assertNear(f, "spring_neg", spring(-15.0, 60, 200.0, 20.0, 1.0), 0.0, 0.00001);
+
+    let underPeak = spring(14.0, 60, 280.0, 14.0, 1.0);
+    let underEnd = spring(240.0, 60, 280.0, 14.0, 1.0);
+    assertTrue(f, "spring_under_finite", isFinite(underPeak) && underPeak > 0.5);
+    assertNear(f, "spring_under_settle", underEnd, 1.0, 0.001);
+
+    let critMid = spring(18.0, 60, 100.0, 20.0, 1.0);
+    let critEnd = spring(240.0, 60, 100.0, 20.0, 1.0);
+    assertTrue(f, "spring_crit_no_overshoot", critMid > 0.4 && critMid <= 1.001);
+    assertNear(f, "spring_crit_settle", critEnd, 1.0, 0.001);
+
+    let overMid = spring(24.0, 60, 100.0, 40.0, 1.0);
+    let overEnd = spring(360.0, 60, 100.0, 40.0, 1.0);
+    assertTrue(f, "spring_over_monotone", overMid > 0.3 && overMid < 1.0);
+    assertNear(f, "spring_over_settle", overEnd, 1.0, 0.005);
+
+    let bad = springWithConfig(30.0, 60, SpringConfig { stiffness: -10.0, damping: 0.0, mass: 0.0, initialVelocity: 0.0 });
+    assertTrue(f, "spring_bad_finite", isFinite(bad))
+}
+
+def testColorGeomAndTypography(f: Cell Int): Void = {
+    let c = hex("#4C8DFF");
+    assertTrue(f, "hex_rgb", c.r == 76 && c.g == 141 && c.b == 255 && c.a == 255);
+    let mid = lerpColor(rgb(0, 0, 0), rgb(200, 100, 50), 0.5);
+    assertTrue(f, "lerp_color", mid.r >= 99 && mid.r <= 101 && mid.g >= 49 && mid.g <= 51);
+
+    assertTrue(f, "aabb_hit", aabbIntersects(0, 0, 100, 100, 50, 50, 150, 150));
+    assertTrue(f, "aabb_area", aabbOverlapArea(0, 0, 100, 100, 50, 50, 150, 150) == 2500);
+    assertTrue(f, "aabb_degenerate_no_hit", !aabbIntersects(0, 0, 100, 100, 50, 50, 50, 150));
+    assertTrue(f, "oob_detect", aabbOutOfCanvas(-10, 0, 100, 100, 1920, 1080, 0));
+    assertTrue(f, "in_bounds", !aabbOutOfCanvas(10, 10, 1900, 1070, 1920, 1080, 0));
+    assertTrue(f, "text_overflow_detect", textOverflowsContainer(320, 40, 300, 60, 4));
+
+    let zh = "零浏览器依赖，纯函数动画";
+    assertTrue(f, "utf8_count_zh", utf8CharCount(zh) == 12);
+    assertTrue(f, "utf8_take_zh", utf8TakeChars(zh, 6) == "零浏览器依赖");
+    let m = measureTextLine("Zoetrope 引擎", FontSans, 32.0, 600, 0.0);
+    assertTrue(f, "coretext_measure_positive", m.width > 80.0 && m.height > 20.0);
+
+    assertTrue(f, "fmt_commas", formatIntCommas(12840) == "12,840");
+    assertTrue(f, "fmt_dec1", formatMetricValue(11.4, 1) == "11.4");
+    let toks = tokenizeCodeLine("pub verified def clamp(x: Int): Int = x");
+    match toks {
+        Cons(_, _) -> assertTrue(f, "tokenizer_nonempty", true),
+        Nil -> assertTrue(f, "tokenizer_nonempty", false),
+    }
+}
+
+def testRasterPngAndAudio(f: Cell Int): Void = {
+    let sc = canvasScene(320, 180, 60, 0, colObsidianBg(), [
+        rectCard("c1", 24.0, 24.0, 272.0, 132.0, 14.0, rgb(20, 26, 36), Some(hairline(rgba(255, 255, 255, 36))), Some(softShadow(10.0, 20.0, 90))),
+        textNode("t1", 160.0, 70.0, "Zoetrope 纯 Sidra", FontSans, 24.0, 600, colObsidianText(), AlignCenter),
+    ]);
+    let fb = renderScene(sc);
+    assertTrue(f, "fb_size", bytesLen(fb.pixels) == 320 * 180 * 4);
+
+    let png = encodeRgbaPng(fb.pixels, fb.width, fb.height);
+    assertTrue(f, "png_len", bytesLen(png) > 100);
+    assertTrue(f, "png_magic",
+        bytesGet(png, 0) == 137 && bytesGet(png, 1) == 80 && bytesGet(png, 2) == 78 && bytesGet(png, 3) == 71
+        && bytesGet(png, 4) == 13 && bytesGet(png, 5) == 10 && bytesGet(png, 6) == 26 && bytesGet(png, 7) == 10
+    );
+
+    let wav = synthesizeWav(60, 60, [
+        CueKeyClick { frame: 5, volume: 0.4, pitch: 1.0 },
+        CueSpringPop { frame: 15, volume: 0.5, freqHz: 440.0 },
+        CueWhoosh { frame: 25, durationFrames: 12, volume: 0.4 },
+        CueChime { frame: 40, volume: 0.5 },
+    ]);
+    assertTrue(f, "wav_exact_len", bytesLen(wav) == 44 + 44100 * 4);
+    assertTrue(f, "wav_riff_magic",
+        bytesGet(wav, 0) == 82 && bytesGet(wav, 1) == 73 && bytesGet(wav, 2) == 70 && bytesGet(wav, 3) == 70
+        && bytesGet(wav, 8) == 87 && bytesGet(wav, 9) == 65 && bytesGet(wav, 10) == 86 && bytesGet(wav, 11) == 69
+    )
+}
+
+def testVisualIntrospection(f: Cell Int): Void = {
+    let blackScene = canvasScene(320, 180, 60, 0, rgb(0, 0, 0), []);
+    let blackDiag = inspectScene(blackScene);
+    assertTrue(f, "detect_black_frame", blackDiag.isAllBlack);
+
+    let buggyScene = canvasScene(400, 200, 60, 0, colPaperBg(), [
+        NodeText {
+            id: "ov_a", x: 40.0, y: 50.0, maxWidth: 60.0, maxHeight: 30.0,
+            text: "SuperLongUnbreakableTokenExceedingBox",
+            family: FontSans, size: 22.0, weight: 600, tracking: 0.0, lineHeight: 1.3,
+            color: colPaperInk(), align: AlignLeft, revealChars: -1,
+            highlightWord: "", highlightColor: colPaperInk(), highlightBg: None,
+        },
+        textNode("ov_b", 44.0, 52.0, "Overlapping Text", FontSans, 22.0, 600, colPaperInk(), AlignLeft),
+        textNode("oob_t", 360.0, 180.0, "Clipped Out Of Canvas", FontSans, 24.0, 600, colPaperInk(), AlignLeft),
+    ]);
+    let bugDiag = inspectScene(buggyScene);
+    let sawOverlap = cell false;
+    let sawOverflow = cell false;
+    let sawOob = cell false;
+    let cur = cell bugDiag.issues;
+    while (true) {
+        match @cur {
+            Nil -> break,
+            Cons(iss, rest) -> {
+                if (iss.code == "text_overlap") sawOverlap <- true;
+                if (iss.code == "text_overflow") sawOverflow <- true;
+                if (iss.code == "out_of_bounds") sawOob <- true;
+                cur <- rest
+            },
+        }
+    };
+    assertTrue(f, "inspect_catches_overlap", @sawOverlap);
+    assertTrue(f, "inspect_catches_overflow", @sawOverflow);
+    assertTrue(f, "inspect_catches_oob", @sawOob);
+
+    let rep1 = inspectComposition(devLaunchComposition(), devLaunchScene, devLaunchKeyframes(), None);
+    let j1 = reportToJson(rep1);
+    if (!rep1.ok) printLn(j1);
+    assertTrue(f, "demo1_inspect_clean", rep1.ok && rep1.totalIssues == 0);
+    assertTrue(f, "demo1_json_nonempty", strLen(j1) > 100);
+
+    let rep2 = inspectComposition(socialCardComposition(), socialCardScene, socialCardKeyframes(), None);
+    let j2 = reportToJson(rep2);
+    if (!rep2.ok) printLn(j2);
+    assertTrue(f, "demo2_inspect_clean", rep2.ok && rep2.totalIssues == 0)
+}
+
+def testParallelDeterminism(f: Cell Int): Void = {
+    let results: List String = parRange(0, 4, (_) -> {
+        let fb = renderScene(socialCardScene(180, 60));
+        bytesToString(fb.pixels)
+    });
+    match results {
+        Cons(first, rest) -> {
+            let cur = cell rest;
+            while (true) {
+                match @cur {
+                    Nil -> break,
+                    Cons(other, r) -> {
+                        assertTrue(f, "parallel_frame_identical", first == other);
+                        cur <- r
+                    },
+                }
+            }
+        },
+        Nil -> assertTrue(f, "parallel_nonempty", false),
+    }
+}
+
+pub def main(): Void = {
+    let failures = cell 0;
+    testTimelineAndEasing(failures);
+    testSpringPhysics(failures);
+    testColorGeomAndTypography(failures);
+    testRasterPngAndAudio(failures);
+    testVisualIntrospection(failures);
+    testParallelDeterminism(failures);
+    if (@failures == 0) {
+        printLn("ALL ZOETROPE TESTS PASSED")
+    } else {
+        printLn("ZOETROPE TESTS FAILED");
+        exit(1)
+    }
+}

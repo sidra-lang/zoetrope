@@ -1,0 +1,71 @@
+// Zoetrope Public Facade (`zoetrope`).
+// Pure-Sidra AI-Native programmatic motion graphics & video engine.
+
+pub use zoetrope.time.kernel.{
+    clampInt, clampFloat, clampUnit, interpolateProgress, lerpClamped,
+    sequenceIsActive, sequenceLocalFrame, seriesNextCursor, staggerStartFrame,
+    springElapsedSec, springClampPositive, springFinalize
+}
+pub use zoetrope.time.easing.{
+    Easing, EaseLinear, EaseInQuad, EaseOutQuad, EaseInOutQuad,
+    EaseInCubic, EaseOutCubic, EaseInOutCubic, EaseInQuart, EaseOutQuart, EaseInOutQuart,
+    EaseInQuint, EaseOutQuint, EaseInOutQuint, EaseOutExpo, EaseInOutExpo,
+    EaseOutBack, EaseInOutSine, EaseOutCirc, evalEasing
+}
+pub use zoetrope.time.spring.{
+    SpringConfig, springSnappy, springSmooth, springBouncy, springGentle,
+    springWithConfig, spring, springDelayed
+}
+pub use zoetrope.time.timeline.{
+    Composition, composition, compositionSeconds,
+    Sequence, sequence, seqActive, seqLocalFrame, seqFrameOpt, seqProgress,
+    SeriesItem, Series, seriesItem, buildSeries, seriesGet,
+    Stagger, stagger, staggerFrame, staggerProgress,
+    interpolate, interpolateLinear, interpolateEased
+}
+pub use zoetrope.scene.color.{
+    Rgba, rgba, rgb, hex, transparent, withAlpha, mulOpacity, lerpColor, colorLuma,
+    colObsidianBg, colObsidianSurface, colObsidianElevated, colObsidianHairline,
+    colObsidianDivider, colObsidianText, colObsidianSubtle, colObsidianDim,
+    colGlacierCobalt, colGlacierIce, colGlacierSoft,
+    colDarkEmerald, colDarkAmber, colDarkRose, colDarkViolet,
+    colPaperBg, colPaperCard, colPaperSubtle, colPaperHairline, colPaperDivider,
+    colPaperInk, colPaperMuted, colPaperDim,
+    colPaperCobalt, colPaperCobaltSoft, colPaperEmerald, colPaperEmeraldSoft
+}
+pub use zoetrope.scene.geom.{
+    Point2, Rect2, Transform2D, pt, rect2,
+    transformIdentity, transformTranslate, transformScaleAt, transformTranslateScaleAt,
+    applyTransformPoint, transformRectBounds,
+    aabbIntersects, aabbOverlapArea, aabbOutOfCanvas, textOverflowsContainer
+}
+pub use zoetrope.scene.node.{
+    FontFamily, FontSans, FontMono, FontDisplay,
+    TextAlign, AlignLeft, AlignCenter, AlignRight,
+    Stroke, Shadow, TextSpan, SceneNode, Scene,
+    NodeRect, NodeCircle, NodeLine, NodePath, NodeText, NodeRichText, NodeGroup,
+    stroke, hairline, softShadow, span,
+    rectNode, rectCard, circleNode, lineNode, dashedLineNode, textNode, groupNode, canvasScene
+}
+pub use zoetrope.scene.components.{
+    TerminalLine, TerminalCommand, TerminalOutput, TerminalRichOutput, TerminalSpec, terminalComponent,
+    DiffMark, DiffNone, DiffAdd, DiffRemove, DiffHighlight, CodeLine, CodeBlockSpec,
+    tokenizeCodeLine, codeBlockComponent,
+    formatIntCommas, formatMetricValue, MetricCardSpec, metricCardComponent,
+    SparkLineSpec, sparkLineComponent, BarItem, HorizontalBarsSpec, horizontalBarsComponent
+}
+pub use zoetrope.render.font.{
+    TextMetrics, GlyphMask, measureTextLine, rasterizeTextLine,
+    utf8CharCount, utf8TakeChars, wrapTextLines
+}
+pub use zoetrope.render.raster.{FrameBuffer, renderScene}
+pub use zoetrope.render.png.{encodeRgbaPng, writeRgbaPng, samplePixelLuma}
+pub use zoetrope.render.export.{exportFramePng, exportMp4, exportGif, exportContactSheet}
+pub use zoetrope.inspect.inspect.{
+    IssueSeverity, SevError, SevWarn, VisualIssue, FrameDiagnostic, InspectionReport,
+    inspectScene, inspectComposition, reportToJson
+}
+pub use zoetrope.audio.synth.{
+    AudioCue, CueKeyClick, CueSpringPop, CueWhoosh, CueChime,
+    clampPcm16, synthesizeWav, writeWavFile
+}

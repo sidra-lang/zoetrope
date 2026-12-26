@@ -1,0 +1,37 @@
+// ∞-Step Inductive Protocol Proof for `Series` Timeline Cursor Conservation.
+// Run via: `sidra verify --pkg zoetrope=./src verify/timeline_protocol.sdr --protocol --induction`
+
+use zoetrope.time.kernel.{seriesNextCursor}
+
+pub data SeriesProtoState {
+    cursor: Int,
+    maxEnd: Int,
+    count: Int,
+}
+
+pub def protocolInit(): SeriesProtoState = SeriesProtoState {
+    cursor: 0,
+    maxEnd: 0,
+    count: 0,
+}
+
+pub def protocolInvariant(s: SeriesProtoState): Bool =
+    s.count >= 0 && s.count <= 500
+    && s.cursor >= 0 && s.cursor <= s.maxEnd
+    && s.maxEnd <= s.count * 10000
+
+/// Append a sequential segment of duration `1..5000` frames with signed overlap/gap offset.
+pub def protocolStep_appendSegment(s: SeriesProtoState, dur: Int, offset: Int): SeriesProtoState =
+    if (s.count >= 500 || dur < 1 || dur > 5000 || offset < -5000 || offset > 5000) {
+        s
+    } else {
+        let start = seriesNextCursor(s.cursor, 0, offset);
+        let safeStart = if (start > s.maxEnd + 5000) s.maxEnd + 5000 else start;
+        let nextC = seriesNextCursor(safeStart, dur, 0);
+        let nextMax = if (nextC > s.maxEnd) nextC else s.maxEnd;
+        SeriesProtoState {
+            cursor: nextC,
+            maxEnd: nextMax,
+            count: s.count + 1,
+        }
+    }

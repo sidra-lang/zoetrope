@@ -1,0 +1,614 @@
+// AI-Native Visual Self-Introspection Engine (`zoetrope.inspect.inspect`).
+// Automatically evaluates scenes at specified keyframes, measures exact text & card
+// world-space AABBs using real CoreText metrics, runs verified overlap / overflow /
+// out-of-bounds detectors, audits rendered pixel luma for blank/black frames, and
+// emits a compact structured JSON diagnostic report + optional Contact Sheet PNG.
+
+use std.option.{Option, Some, None}
+use std.result.{Result, Ok, Err}
+use std.vec.{Vec, vecNew, vecPush, vecLen, vecAt, vecToList}
+use std.bytes.{bytesLen, bytesGet, bytesWithPtr}
+use std.math.{abs, floor, ceil}
+use std.show.{show}
+use sys.ffi.{byteAt}
+use zoetrope.time.kernel.{clampInt, clampFloat, clampUnit}
+use zoetrope.time.timeline.{Composition}
+use zoetrope.scene.color.{Rgba, clampChannel}
+use zoetrope.scene.geom.{
+    Point2, Rect2, Transform2D, pt, rect2,
+    applyTransformPoint, aabbIntersects, aabbOverlapArea,
+    aabbOutOfCanvas, textOverflowsContainer, rectToIntBounds
+}
+use zoetrope.scene.node.{
+    Scene, SceneNode, NodeRect, NodeCircle, NodeLine, NodePath, NodeText, NodeRichText, NodeGroup,
+    TextAlign, AlignLeft, AlignCenter, AlignRight, TextSpan
+}
+use zoetrope.render.font.{measureTextLine, utf8TakeChars, wrapTextLines}
+use zoetrope.render.raster.{FrameBuffer, renderScene}
+use zoetrope.render.export.{exportContactSheet}
+
+pub data IssueSeverity {
+    SevError,
+    SevWarn,
+} : Eq
+
+pub data VisualIssue {
+    code: String,       // "text_overflow" | "text_overlap" | "card_overlap" | "out_of_bounds" | "text_clipped" | "blank_frame" | "all_black_frame"
+    severity: IssueSeverity,
+    nodeId: String,
+    otherId: String,
+    detail: String,
+}
+
+pub data FrameDiagnostic {
+    frame: Int,
+    timeSec10: Int,     // tenths of a second (e.g. 25 == 2.5s)
+    nodeCount: Int,
+    nonBgPermille: Int, // 0..1000 (e.g. 284 == 28.4%)
+    minLuma: Int,
+    maxLuma: Int,
+    meanLuma: Int,
+    isBlank: Bool,
+    isAllBlack: Bool,
+    issues: List VisualIssue,
+}
+
+pub data InspectionReport {
+    compositionId: String,
+    width: Int,
+    height: Int,
+    fps: Int,
+    totalIssues: Int,
+    ok: Bool,
+    frames: List FrameDiagnostic,
+}
+
+data MeasuredBox {
+    id: String,
+    kind: String, // "text" | "card"
+    groupId: String,
+    x1: Int,
+    y1: Int,
+    x2: Int,
+    y2: Int,
+}
+
+data InspectState {
+    tx: Float,
+    ty: Float,
+    sx: Float,
+    sy: Float,
+    rotDeg: Float,
+    skewXDeg: Float,
+    skewYDeg: Float,
+    anchorX: Float,
+    anchorY: Float,
+    opacity: Float,
+    groupId: String,
+    clip: Option Rect2,
+}
+
+def rootInspectState(): InspectState = InspectState {
+    tx: 0.0,
+    ty: 0.0,
+    sx: 1.0,
+    sy: 1.0,
+    rotDeg: 0.0,
+    skewXDeg: 0.0,
+    skewYDeg: 0.0,
+    anchorX: 0.0,
+    anchorY: 0.0,
+    opacity: 1.0,
+    groupId: "root",
+    clip: None,
+}
+
+def mapPt(st: InspectState, x: Float, y: Float): Point2 =
+    if (abs(st.rotDeg) < 0.001 && abs(st.skewXDeg) < 0.001 && abs(st.skewYDeg) < 0.001) {
+        Point2 {
+            x: (x - st.anchorX) * st.sx + st.anchorX + st.tx,
+            y: (y - st.anchorY) * st.sy + st.anchorY + st.ty,
+        }
+    } else {
+        applyTransformPoint(Transform2D {
+            tx: st.tx, ty: st.ty, sx: st.sx, sy: st.sy,
+            rotDeg: st.rotDeg, skewXDeg: st.skewXDeg, skewYDeg: st.skewYDeg,
+            anchorX: st.anchorX, anchorY: st.anchorY,
+        }, pt(x, y))
+    }
+
+def collectNode(
+    node: SceneNode,
+    st: InspectState,
+    canvasW: Int,
+    canvasH: Int,
+    boxes: Vec MeasuredBox,
+    issues: Vec VisualIssue,
+    nodeCount: Cell Int
+): Void = {
+    if (st.opacity <= 0.05) {
+        ()
+    } else {
+        nodeCount <- @nodeCount + 1;
+        match node {
+            NodeRect { id, x, y, w, h, radius: _, fill: _, stroke: _, shadow: _, inspectRole } -> {
+                if (inspectRole == "card" && w > 1.0 && h > 1.0) {
+                    let p0 = mapPt(st, x, y);
+                    let p1 = mapPt(st, x + w, y + h);
+                    let r = rect2(
+                        if (p0.x < p1.x) p0.x else p1.x,
+                        if (p0.y < p1.y) p0.y else p1.y,
+                        abs(p1.x - p0.x),
+                        abs(p1.y - p0.y)
+                    );
+                    let (x1, y1, x2, y2) = rectToIntBounds(r);
+                    vecPush(boxes, MeasuredBox {
+                        id: id, kind: "card", groupId: st.groupId,
+                        x1: x1, y1: y1, x2: x2, y2: y2
+                    });
+                    if (st.opacity >= 0.45 && aabbOutOfCanvas(x1, y1, x2, y2, canvasW, canvasH, 4)) {
+                        vecPush(issues, VisualIssue {
+                            code: "out_of_bounds",
+                            severity: SevWarn,
+                            nodeId: id,
+                            otherId: "",
+                            detail: "card bounds [" + show(x1) + "," + show(y1) + ".." + show(x2) + "," + show(y2)
+                                + "] exceed canvas " + show(canvasW) + "x" + show(canvasH),
+                        })
+                    }
+                }
+            },
+
+            NodeText {
+                id, x, y, maxWidth, maxHeight, text, family, size, weight, tracking,
+                lineHeight, color: _, align, revealChars, highlightWord: _, highlightColor: _, highlightBg: _
+            } -> {
+                let visible = if (revealChars < 0) text else utf8TakeChars(text, revealChars);
+                if (strLen(visible) > 0) {
+                    let sc = (abs(st.sx) + abs(st.sy)) * 0.5;
+                    let effSize = clampFloat(size * sc, 4.0, 400.0);
+                    let effTrack = tracking * sc;
+                    let effMaxW = if (maxWidth > 0.0) maxWidth * abs(st.sx) else 0.0;
+                    let effMaxH = if (maxHeight > 0.0) maxHeight * abs(st.sy) else 0.0;
+                    let lines = wrapTextLines(visible, effMaxW, family, effSize, weight, effTrack);
+                    let stepY = effSize * (if (lineHeight > 0.5) lineHeight else 1.32);
+
+                    let widest = cell 0.0;
+                    let lineCnt = cell 0;
+                    let cur = cell lines;
+                    while (true) {
+                        match @cur {
+                            Nil -> break,
+                            Cons(ln, rest) -> {
+                                let m = measureTextLine(ln, family, effSize, weight, effTrack);
+                                if (m.width > @widest) widest <- m.width;
+                                lineCnt <- @lineCnt + 1;
+                                cur <- rest
+                            },
+                        }
+                    };
+                    let totalH = if (@lineCnt <= 0) 0.0
+                                 else intToFloat(@lineCnt - 1) * stepY + effSize * 1.15;
+                    let origin = mapPt(st, x, y);
+                    let bx = match align {
+                        AlignLeft -> origin.x,
+                        AlignCenter -> origin.x - @widest * 0.5,
+                        AlignRight -> origin.x - @widest,
+                    };
+                    let (x1, y1, x2, y2) = rectToIntBounds(rect2(bx, origin.y, @widest, totalH));
+                    vecPush(boxes, MeasuredBox {
+                        id: id, kind: "text", groupId: st.groupId,
+                        x1: x1, y1: y1, x2: x2, y2: y2
+                    });
+
+                    // Verified text overflow check against explicit container bounds.
+                    let mwInt = clampInt(floatToInt(@widest + 0.5), 0, 32768);
+                    let mhInt = clampInt(floatToInt(totalH + 0.5), 0, 32768);
+                    let maxWInt = clampInt(floatToInt(effMaxW + 0.5), 0, 32768);
+                    let maxHInt = clampInt(floatToInt(effMaxH + 0.5), 0, 32768);
+                    if (textOverflowsContainer(mwInt, mhInt, maxWInt, maxHInt, 6)) {
+                        vecPush(issues, VisualIssue {
+                            code: "text_overflow",
+                            severity: SevError,
+                            nodeId: id,
+                            otherId: "",
+                            detail: "text size " + show(mwInt) + "x" + show(mhInt)
+                                + " overflows box " + show(maxWInt) + "x" + show(maxHInt),
+                        })
+                    };
+
+                    // Verified canvas out-of-bounds check.
+                    if (st.opacity >= 0.45 && aabbOutOfCanvas(x1, y1, x2, y2, canvasW, canvasH, 2)) {
+                        vecPush(issues, VisualIssue {
+                            code: "out_of_bounds",
+                            severity: SevError,
+                            nodeId: id,
+                            otherId: "",
+                            detail: "text bounds [" + show(x1) + "," + show(y1) + ".." + show(x2) + "," + show(y2)
+                                + "] exceed canvas " + show(canvasW) + "x" + show(canvasH),
+                        })
+                    };
+
+                    // Active clip-box truncation check.
+                    match st.clip {
+                        Some(cr) -> {
+                            let (cx1, cy1, cx2, cy2) = rectToIntBounds(cr);
+                            if (x1 < cx1 - 2 || y1 < cy1 - 2 || x2 > cx2 + 2 || y2 > cy2 + 2) {
+                                vecPush(issues, VisualIssue {
+                                    code: "text_clipped",
+                                    severity: SevWarn,
+                                    nodeId: id,
+                                    otherId: st.groupId,
+                                    detail: "text clipped by group " + st.groupId,
+                                })
+                            }
+                        },
+                        None -> (),
+                    }
+                }
+            },
+
+            NodeRichText { id, x, y, spans, family, size, tracking, maxWidth } -> {
+                let sc = (abs(st.sx) + abs(st.sy)) * 0.5;
+                let effSize = clampFloat(size * sc, 4.0, 400.0);
+                let effTrack = tracking * sc;
+                let totalW = cell 0.0;
+                let cur = cell spans;
+                while (true) {
+                    match @cur {
+                        Nil -> break,
+                        Cons(sp, rest) -> {
+                            let m = measureTextLine(sp.text, family, effSize, sp.weight, effTrack);
+                            totalW <- @totalW + m.width;
+                            cur <- rest
+                        },
+                    }
+                };
+                if (@totalW > 0.5) {
+                    let origin = mapPt(st, x, y);
+                    let totalH = effSize * 1.18;
+                    let (x1, y1, x2, y2) = rectToIntBounds(rect2(origin.x, origin.y, @totalW, totalH));
+                    vecPush(boxes, MeasuredBox {
+                        id: id, kind: "text", groupId: st.groupId,
+                        x1: x1, y1: y1, x2: x2, y2: y2
+                    });
+                    let mwInt = clampInt(floatToInt(@totalW + 0.5), 0, 32768);
+                    let maxWInt = clampInt(floatToInt(maxWidth * abs(st.sx) + 0.5), 0, 32768);
+                    if (textOverflowsContainer(mwInt, 0, maxWInt, 0, 6)) {
+                        vecPush(issues, VisualIssue {
+                            code: "text_overflow",
+                            severity: SevError,
+                            nodeId: id,
+                            otherId: "",
+                            detail: "rich text width " + show(mwInt) + " exceeds maxWidth " + show(maxWInt),
+                        })
+                    };
+                    if (st.opacity >= 0.45 && aabbOutOfCanvas(x1, y1, x2, y2, canvasW, canvasH, 2)) {
+                        vecPush(issues, VisualIssue {
+                            code: "out_of_bounds",
+                            severity: SevError,
+                            nodeId: id,
+                            otherId: "",
+                            detail: "rich text exceeds canvas bounds",
+                        })
+                    }
+                }
+            },
+
+            NodeGroup { id, transform, opacity, clip, children } -> {
+                let nextOp = clampUnit(st.opacity * clampUnit(opacity));
+                let nextStBase = InspectState {
+                    tx: st.tx + transform.tx * st.sx,
+                    ty: st.ty + transform.ty * st.sy,
+                    sx: st.sx * transform.sx,
+                    sy: st.sy * transform.sy,
+                    rotDeg: st.rotDeg + transform.rotDeg,
+                    skewXDeg: st.skewXDeg + transform.skewXDeg,
+                    skewYDeg: st.skewYDeg + transform.skewYDeg,
+                    anchorX: transform.anchorX,
+                    anchorY: transform.anchorY,
+                    opacity: nextOp,
+                    groupId: id,
+                    clip: st.clip,
+                };
+                let nextSt = match clip {
+                    Some(cr) -> {
+                        let p0 = mapPt(nextStBase, cr.x, cr.y);
+                        let p1 = mapPt(nextStBase, cr.x + cr.w, cr.y + cr.h);
+                        InspectState {
+                            ..nextStBase,
+                            clip: Some(rect2(
+                                if (p0.x < p1.x) p0.x else p1.x,
+                                if (p0.y < p1.y) p0.y else p1.y,
+                                abs(p1.x - p0.x),
+                                abs(p1.y - p0.y)
+                            )),
+                        }
+                    },
+                    None -> nextStBase,
+                };
+                let cur = cell children;
+                while (true) {
+                    match @cur {
+                        Nil -> break,
+                        Cons(ch, rest) -> {
+                            collectNode(ch, nextSt, canvasW, canvasH, boxes, issues, nodeCount);
+                            cur <- rest
+                        },
+                    }
+                }
+            },
+
+            _ -> (),
+        }
+    }
+}
+
+/// Audit rendered RGBA buffer for blank / all-black / low-contrast frames.
+def analyzeFramePixels(fb: FrameBuffer, bg: Rgba): (Int, Int, Int, Int, Bool, Bool) = {
+    let w = fb.width;
+    let h = fb.height;
+    let stepX = if (w >= 640) 8 else 2;
+    let stepY = if (h >= 480) 8 else 2;
+    let bgR = clampChannel(bg.r);
+    let bgG = clampChannel(bg.g);
+    let bgB = clampChannel(bg.b);
+
+    let minL = cell 255;
+    let maxL = cell 0;
+    let sumL = cell 0;
+    let samples = cell 0;
+    let nonBg = cell 0;
+
+    bytesWithPtr(fb.pixels, (p, _) -> {
+        let y = cell 0;
+        while (@y < h) {
+            let row = @y * w * 4;
+            let x = cell 0;
+            while (@x < w) {
+                let off = row + @x * 4;
+                let r = byteAt(p, off);
+                let g = byteAt(p, off + 1);
+                let b = byteAt(p, off + 2);
+                let luma = (r * 2126 + g * 7152 + b * 722 + 5000) / 10000;
+                if (luma < @minL) minL <- luma;
+                if (luma > @maxL) maxL <- luma;
+                sumL <- @sumL + luma;
+                let diff = (if (r > bgR) r - bgR else bgR - r)
+                    + (if (g > bgG) g - bgG else bgG - g)
+                    + (if (b > bgB) b - bgB else bgB - b);
+                if (diff > 10) nonBg <- @nonBg + 1;
+                samples <- @samples + 1;
+                x <- @x + stepX
+            };
+            y <- @y + stepY
+        }
+    });
+
+    let n = if (@samples > 0) @samples else 1;
+    let meanL = @sumL / n;
+    let nonBgPm = (@nonBg * 1000) / n;
+    let isAllBlack = @maxL <= 4;
+    let isBlank = ((@maxL - @minL) <= 3) && (nonBgPm < 2);
+    (nonBgPm, @minL, @maxL, meanL, isBlank, isAllBlack)
+}
+
+/// Inspect a single evaluated `Scene` (geometry + real CoreText bounds + rendered pixel audit).
+pub def inspectScene(scene: Scene): FrameDiagnostic = {
+    let w = clampInt(scene.width, 16, 16384);
+    let h = clampInt(scene.height, 16, 16384);
+    let boxes: Vec MeasuredBox = vecNew();
+    let issues: Vec VisualIssue = vecNew();
+    let nodeCount = cell 0;
+    let rootSt = rootInspectState();
+
+    let cur = cell scene.nodes;
+    while (true) {
+        match @cur {
+            Nil -> break,
+            Cons(nd, rest) -> {
+                collectNode(nd, rootSt, w, h, boxes, issues, nodeCount);
+                cur <- rest
+            },
+        }
+    };
+
+    // Pairwise overlap detection using verified `aabbIntersects` & `aabbOverlapArea`.
+    let bn = vecLen(boxes);
+    let i = cell 0;
+    while (@i < bn) {
+        let a = vecAt(boxes, @i);
+        let j = cell (@i + 1);
+        while (@j < bn) {
+            let b = vecAt(boxes, @j);
+            if (a.kind == "text" && b.kind == "text") {
+                if (aabbIntersects(a.x1, a.y1, a.x2, a.y2, b.x1, b.y1, b.x2, b.y2)) {
+                    let area = aabbOverlapArea(a.x1, a.y1, a.x2, a.y2, b.x1, b.y1, b.x2, b.y2);
+                    if (area > 24) {
+                        vecPush(issues, VisualIssue {
+                            code: "text_overlap",
+                            severity: SevError,
+                            nodeId: a.id,
+                            otherId: b.id,
+                            detail: "text elements overlap by " + show(area) + " px^2",
+                        })
+                    }
+                }
+            } else if (a.kind == "card" && b.kind == "card" && a.groupId == b.groupId) {
+                if (aabbIntersects(a.x1, a.y1, a.x2, a.y2, b.x1, b.y1, b.x2, b.y2)) {
+                    let area = aabbOverlapArea(a.x1, a.y1, a.x2, a.y2, b.x1, b.y1, b.x2, b.y2);
+                    if (area > 64) {
+                        vecPush(issues, VisualIssue {
+                            code: "card_overlap",
+                            severity: SevWarn,
+                            nodeId: a.id,
+                            otherId: b.id,
+                            detail: "sibling cards overlap by " + show(area) + " px^2",
+                        })
+                    }
+                }
+            };
+            j <- @j + 1
+        };
+        i <- @i + 1
+    };
+
+    // Render frame & audit pixels for blank / all-black anomalies.
+    let fb = renderScene(scene);
+    let (nonBgPm, minL, maxL, meanL, isBlank, isAllBlack) = analyzeFramePixels(fb, scene.background);
+    if (isAllBlack) {
+        vecPush(issues, VisualIssue {
+            code: "all_black_frame",
+            severity: SevError,
+            nodeId: "canvas",
+            otherId: "",
+            detail: "frame is completely black (maxLuma=" + show(maxL) + ")",
+        })
+    } else if (isBlank) {
+        vecPush(issues, VisualIssue {
+            code: "blank_frame",
+            severity: SevWarn,
+            nodeId: "canvas",
+            otherId: "",
+            detail: "frame appears blank/uniform (nonBg=" + show(nonBgPm) + " permille)",
+        })
+    };
+
+    let fps = if (scene.fps > 0) scene.fps else 60;
+    FrameDiagnostic {
+        frame: scene.frame,
+        timeSec10: (scene.frame * 10) / fps,
+        nodeCount: @nodeCount,
+        nonBgPermille: nonBgPm,
+        minLuma: minL,
+        maxLuma: maxL,
+        meanLuma: meanL,
+        isBlank: isBlank,
+        isAllBlack: isAllBlack,
+        issues: vecToList(issues),
+    }
+}
+
+/// Inspect a list of keyframes across a composition and optionally emit a Contact Sheet PNG.
+pub def inspectComposition(
+    comp: Composition,
+    sceneFn: (Int, Int) -> Scene,
+    frames: List Int,
+    contactSheetOut: Option String
+): InspectionReport = {
+    let diags: Vec FrameDiagnostic = vecNew();
+    let totalIssues = cell 0;
+    let cur = cell frames;
+    while (true) {
+        match @cur {
+            Nil -> break,
+            Cons(f, rest) -> {
+                let cf = clampInt(f, 0, comp.durationInFrames - 1);
+                let d = inspectScene(sceneFn(cf, comp.fps));
+                let cnt = cell 0;
+                let ic = cell d.issues;
+                while (true) {
+                    match @ic {
+                        Nil -> break,
+                        Cons(_, ir) -> { cnt <- @cnt + 1; ic <- ir },
+                    }
+                };
+                totalIssues <- @totalIssues + @cnt;
+                vecPush(diags, d);
+                cur <- rest
+            },
+        }
+    };
+    match contactSheetOut {
+        Some(path) -> {
+            let _ = exportContactSheet(comp, sceneFn, frames, 4, 420, path);
+            ()
+        },
+        None -> (),
+    };
+    InspectionReport {
+        compositionId: comp.id,
+        width: comp.width,
+        height: comp.height,
+        fps: comp.fps,
+        totalIssues: @totalIssues,
+        ok: @totalIssues == 0,
+        frames: vecToList(diags),
+    }
+}
+
+// ============================================================================
+// Pure-Sidra Structured JSON Serializer
+// ============================================================================
+
+def jsonEscape(s: String): String = {
+    let out = cell "\"";
+    let n = strLen(s);
+    let i = cell 0;
+    while (@i < n) {
+        let b = strByteAt(s, @i) & 255;
+        if (b == 34) out <- @out + "\\\""
+        else if (b == 92) out <- @out + "\\\\"
+        else if (b == 10) out <- @out + "\\n"
+        else if (b == 13) out <- @out + "\\r"
+        else if (b == 9) out <- @out + "\\t"
+        else out <- @out + strSlice(s, @i, @i + 1);
+        i <- @i + 1
+    };
+    @out + "\""
+}
+
+def fmtTenths(t10: Int): String = show(t10 / 10) + "." + show(t10 % 10)
+
+pub def reportToJson(r: InspectionReport): String = {
+    let sb = cell "{\n";
+    sb <- @sb + "  \"composition\": " + jsonEscape(r.compositionId) + ",\n";
+    sb <- @sb + "  \"width\": " + show(r.width) + ",\n";
+    sb <- @sb + "  \"height\": " + show(r.height) + ",\n";
+    sb <- @sb + "  \"fps\": " + show(r.fps) + ",\n";
+    sb <- @sb + "  \"ok\": " + (if (r.ok) "true" else "false") + ",\n";
+    sb <- @sb + "  \"totalIssues\": " + show(r.totalIssues) + ",\n";
+    sb <- @sb + "  \"frames\": [\n";
+    let cf = cell r.frames;
+    let firstF = cell true;
+    while (true) {
+        match @cf {
+            Nil -> break,
+            Cons(fd, rest) -> {
+                if (!@firstF) sb <- @sb + ",\n";
+                firstF <- false;
+                sb <- @sb + "    {\"frame\": " + show(fd.frame)
+                    + ", \"timeSec\": " + fmtTenths(fd.timeSec10)
+                    + ", \"nodeCount\": " + show(fd.nodeCount)
+                    + ", \"nonBgPercent\": " + fmtTenths(fd.nonBgPermille)
+                    + ", \"minLuma\": " + show(fd.minLuma)
+                    + ", \"maxLuma\": " + show(fd.maxLuma)
+                    + ", \"meanLuma\": " + show(fd.meanLuma)
+                    + ", \"isBlank\": " + (if (fd.isBlank) "true" else "false")
+                    + ", \"isAllBlack\": " + (if (fd.isAllBlack) "true" else "false")
+                    + ", \"issues\": [";
+                let ci = cell fd.issues;
+                let firstI = cell true;
+                while (true) {
+                    match @ci {
+                        Nil -> break,
+                        Cons(iss, irest) -> {
+                            if (!@firstI) sb <- @sb + ", ";
+                            firstI <- false;
+                            let sev = match iss.severity { SevError -> "error", SevWarn -> "warn" };
+                            sb <- @sb + "{\"code\": " + jsonEscape(iss.code)
+                                + ", \"severity\": " + jsonEscape(sev)
+                                + ", \"nodeId\": " + jsonEscape(iss.nodeId)
+                                + ", \"otherId\": " + jsonEscape(iss.otherId)
+                                + ", \"detail\": " + jsonEscape(iss.detail) + "}";
+                            ci <- irest
+                        },
+                    }
+                };
+                sb <- @sb + "]}";
+                cf <- rest
+            },
+        }
+    };
+    @sb + "\n  ]\n}"
+}
