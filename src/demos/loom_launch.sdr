@@ -1,0 +1,1119 @@
+// Loom Launch Promo (`loom-launch`, 1920x1080 @ 60fps, 14.5s = 870 frames).
+// Minimalist flat high-contrast Charcoal Zinc aesthetic (#09090B / #111114 / #27272A / #FAFAFA / #22C55E / #60A5FA).
+// Zero cheap gradients; pure-SDF Loom Shuttle mascot, Spring physics, and synchronized stereo sound design.
+
+use std.option.{Option, Some, None}
+use std.math.{sin, pi}
+use std.show.{show}
+use std.vec.{Vec, vecNew, vecPush, vecToList}
+use zoetrope.time.kernel.{clampInt, clampFloat, clampUnit}
+use zoetrope.time.easing.{EaseLinear, EaseOutCubic, EaseInOutCubic, EaseOutQuint}
+use zoetrope.time.spring.{springSnappy, springSmooth, springBouncy, springDelayed}
+use zoetrope.time.timeline.{
+    Composition, composition, Sequence, sequence, seqActive, seqLocalFrame,
+    Stagger, stagger, staggerFrame, interpolateEased
+}
+use zoetrope.scene.color.{
+    Rgba, rgb, rgba, withAlpha, lerpColor,
+    colZincBg, colZincSurface, colZincElevated, colZincHairline, colZincBorderStrong,
+    colZincText, colZincSubtle, colZincDim, colMintLive, colMintSoft, colCobaltAccent, colCobaltSoft
+}
+use zoetrope.scene.geom.{
+    Transform2D, transformIdentity, transformTranslate, transformTranslateScaleAt
+}
+use zoetrope.scene.node.{
+    Scene, SceneNode, NodeText, NodeRichText, FontSans, FontMono, FontDisplay,
+    AlignLeft, AlignCenter, AlignRight,
+    stroke, hairline, softShadow, span,
+    rectNode, rectCard, circleNode, lineNode, textNode, groupNode, canvasScene
+}
+use zoetrope.scene.components.{
+    MetricCardSpec, metricCardComponent,
+    BezierConnectorSpec, bezierConnectorComponent,
+    StepLineSpec, stepLineComponent,
+    VerticalBarsSpec, verticalBarsComponent,
+    LoomMarkSpec, loomMarkComponent,
+    formatMetricValue
+}
+use zoetrope.render.font.{measureTextLine}
+use zoetrope.audio.synth.{AudioCue, CueKeyClick, CueSpringPop, CueWhoosh, CueChime}
+
+pub def loomLaunchComposition(): Composition =
+    composition("loom-launch", 1920, 1080, 60, 870)
+
+/// 16 dense keyframes covering every beat entrance, unrelated chat burst, topic split, telemetry peak, and outro.
+pub def loomLaunchKeyframes(): List Int =
+    [24, 62, 106, 162, 198, 244, 302, 370, 428, 478, 512, 570, 625, 685, 750, 818]
+
+/// Synchronized studio-crafted sound design cues across all 5 beats (870 frames @ 60fps).
+pub def loomLaunchAudioCues(): List AudioCue = {
+    let cues: Vec AudioCue = vecNew();
+
+    // Beat 1 · Hook (0..137)
+    vecPush(cues, CueSpringPop { frame: 10, volume: 0.36, freqHz: 329.63 });  // One thread.
+    vecPush(cues, CueSpringPop { frame: 36, volume: 0.48, freqHz: 523.25 });  // Ten agents.
+    vecPush(cues, CueSpringPop { frame: 60, volume: 0.24, freqHz: 659.25 });  // Subtitle
+    vecPush(cues, CueWhoosh { frame: 124, durationFrames: 18, volume: 0.36 });
+
+    // Beat 2 · One Chat -> 3 Unrelated Messages -> Auto-Threaded Topics & Parallel Workers (138..335)
+    vecPush(cues, CueSpringPop { frame: 144, volume: 0.32, freqHz: 392.00 }); // Chat card enters
+    // 3 rapid-fire unrelated user bubbles popping into the SAME chat stream
+    vecPush(cues, CueKeyClick { frame: 150, volume: 0.34, pitch: 0.96 });
+    vecPush(cues, CueSpringPop { frame: 152, volume: 0.36, freqHz: 440.00 }); // "Fix iOS OAuth callback"
+    vecPush(cues, CueKeyClick { frame: 168, volume: 0.34, pitch: 1.04 });
+    vecPush(cues, CueSpringPop { frame: 170, volume: 0.38, freqHz: 523.25 }); // "Rebrand the docs site"
+    vecPush(cues, CueKeyClick { frame: 186, volume: 0.34, pitch: 1.12 });
+    vecPush(cues, CueSpringPop { frame: 188, volume: 0.40, freqHz: 587.33 }); // "Build a 2.5D roguelike"
+    // Sessionless Router splits stream into 3 auto-threaded Topics + 3 isolated Workers
+    vecPush(cues, CueWhoosh { frame: 204, durationFrames: 18, volume: 0.36 });
+    vecPush(cues, CueSpringPop { frame: 224, volume: 0.34, freqHz: 493.88 }); // #ios-oauth
+    vecPush(cues, CueSpringPop { frame: 232, volume: 0.36, freqHz: 587.33 }); // #docs-rebrand
+    vecPush(cues, CueSpringPop { frame: 240, volume: 0.38, freqHz: 659.25 }); // #25d-roguelike
+    vecPush(cues, CueWhoosh { frame: 322, durationFrames: 18, volume: 0.36 });
+
+    // Beat 3 · Live Parallelism & Throughput Timeline (336..533)
+    vecPush(cues, CueSpringPop { frame: 344, volume: 0.30, freqHz: 440.00 });
+    vecPush(cues, CueSpringPop { frame: 351, volume: 0.32, freqHz: 523.25 });
+    vecPush(cues, CueSpringPop { frame: 358, volume: 0.34, freqHz: 659.25 });
+    // Ascending telemetry ticks as step-line & tok/s bars surge
+    vecPush(cues, CueSpringPop { frame: 384, volume: 0.18, freqHz: 523.25 });
+    vecPush(cues, CueSpringPop { frame: 408, volume: 0.19, freqHz: 587.33 });
+    vecPush(cues, CueSpringPop { frame: 432, volume: 0.21, freqHz: 659.25 });
+    vecPush(cues, CueSpringPop { frame: 454, volume: 0.24, freqHz: 783.99 });
+    // Linked crosshair lock on peak (10 tasks / 825.9 tok/s)
+    vecPush(cues, CueSpringPop { frame: 472, volume: 0.28, freqHz: 880.00 });
+    vecPush(cues, CueWhoosh { frame: 520, durationFrames: 18, volume: 0.36 });
+
+    // Beat 4 · Full-Platform Pure Sidra Ecosystem (534..713)
+    vecPush(cues, CueSpringPop { frame: 546, volume: 0.34, freqHz: 392.00 });
+    vecPush(cues, CueSpringPop { frame: 556, volume: 0.34, freqHz: 493.88 });
+    vecPush(cues, CueSpringPop { frame: 566, volume: 0.36, freqHz: 587.33 });
+    vecPush(cues, CueWhoosh { frame: 700, durationFrames: 18, volume: 0.34 });
+
+    // Beat 5 · Outro (714..869)
+    vecPush(cues, CueSpringPop { frame: 720, volume: 0.36, freqHz: 523.25 });
+    vecPush(cues, CueChime { frame: 734, volume: 0.56 });
+
+    vecToList(cues)
+}
+
+def beatFade(localFrame: Int, totalFrames: Int, fadeIn: Int, fadeOut: Int): Float = {
+    let aIn = if (fadeIn <= 0) 1.0 else interpolateEased(localFrame, 0, fadeIn, 0.0, 1.0, EaseOutCubic);
+    let aOut = if (fadeOut <= 0) 1.0
+               else interpolateEased(localFrame, totalFrames - fadeOut, totalFrames - 1, 1.0, 0.0, EaseInOutCubic);
+    clampUnit(aIn * aOut)
+}
+
+/// Smooth breathing live status dot (solid `#22C55E` core + subtle pulsing outer ring).
+def breathingDot(id: String, cx: Float, cy: Float, coreR: Float, frame: Int, phaseOffset: Float): SceneNode = {
+    let wave = 0.5 + 0.5 * sin(intToFloat(frame) * 0.14 + phaseOffset);
+    let haloR = coreR * (1.85 + 0.55 * wave);
+    let haloA = 0.14 + 0.18 * wave;
+    groupNode(id, transformIdentity(), 1.0, None, [
+        circleNode(id + ".halo", cx, cy, haloR, withAlpha(colMintLive(), haloA), None),
+        circleNode(id + ".core", cx, cy, coreR, colMintLive(), None),
+    ])
+}
+
+/// Helper: single rapid-fire user message bubble inside Beat 2's unified single-chat stream (`484 × 72`).
+def chatBubble(
+    id: String,
+    indexTag: String,
+    msgText: String,
+    tagColor: Rgba,
+    tagBg: Rgba
+): SceneNode = {
+    let w = 484.0;
+    let h = 72.0;
+    groupNode(id, transformIdentity(), 1.0, None, [
+        rectNode(id + ".bg", 0.0, 0.0, w, h, 14.0, colZincElevated(), Some(hairline(colZincBorderStrong())), None),
+        textNode(id + ".who", 18.0, 11.0, "YOU  ·  19:41", FontMono, 11.0, 600, colZincDim(), AlignLeft),
+        rectNode(id + ".idx_bg", w - 52.0, 9.0, 36.0, 20.0, 6.0, tagBg, None, None),
+        textNode(id + ".idx", w - 34.0, 12.0, indexTag, FontMono, 11.0, 600, tagColor, AlignCenter),
+        textNode(id + ".msg", 18.0, 34.0, msgText, FontSans, 20.0, 600, colZincText(), AlignLeft),
+    ])
+}
+
+/// Helper: auto-threaded Topic + isolated parallel Worker card for Beat 2 (`532 × 412`).
+def topicWorkerCard(
+    id: String,
+    topicSlug: String,
+    repoPath: String,
+    engineTag: String,
+    title: String,
+    line1: String,
+    line2Ok: String,
+    line3Live: String,
+    elapsed: String,
+    accent: Rgba,
+    barFrac: Float,
+    lf: Int,
+    appearOffset: Int,
+    globalFrame: Int,
+    phase: Float
+): SceneNode = {
+    let w = 532.0;
+    let h = 412.0;
+    let ch: Vec SceneNode = vecNew();
+
+    // Card surface + 1px hairline + restrained floating shadow
+    vecPush(ch, rectCard(
+        id + ".card", 0.0, 0.0, w, h, 16.0,
+        colZincSurface(), Some(hairline(colZincHairline())), Some(softShadow(18.0, 34.0, 115))
+    ));
+
+    // Top-left Auto-Threaded Topic Tag pill (`# ios-oauth`)
+    let hashM = measureTextLine("# ", FontMono, 14.5, 700, 0.0);
+    let slugM = measureTextLine(topicSlug, FontMono, 14.5, 600, 0.0);
+    let pillW = hashM.width + slugM.width + 28.0;
+    vecPush(ch, rectNode(id + ".tbg", 24.0, 20.0, pillW, 32.0, 9.0, colZincElevated(), Some(hairline(colZincBorderStrong())), None));
+    vecPush(ch, NodeRichText {
+        id: id + ".topic",
+        x: 38.0, y: 27.0, maxWidth: pillW - 16.0,
+        spans: [
+            span("# ", accent, 700),
+            span(topicSlug, colZincText(), 600),
+        ],
+        family: FontMono, size: 14.5, tracking: 0.0,
+    });
+
+    // Top-right RUNNING badge with breathing mint dot
+    vecPush(ch, rectNode(id + ".st_bg", w - 122.0, 22.0, 98.0, 28.0, 14.0, colMintSoft(), None, None));
+    vecPush(ch, breathingDot(id + ".dot", w - 104.0, 36.0, 3.8, globalFrame, phase));
+    vecPush(ch, textNode(id + ".st_txt", w - 63.0, 29.0, "RUNNING", FontMono, 11.5, 600, colMintLive(), AlignCenter));
+
+    // Repo + Isolated Engine row (proves cross-repo isolation!)
+    vecPush(ch, NodeRichText {
+        id: id + ".repo",
+        x: 24.0, y: 68.0, maxWidth: 484.0,
+        spans: [
+            span(repoPath, colZincSubtle(), 500),
+            span("  ·  ", colZincDim(), 400),
+            span(engineTag, colCobaltAccent(), 600),
+        ],
+        family: FontMono, size: 13.0, tracking: 0.0,
+    });
+
+    // Worker task headline
+    vecPush(ch, NodeText {
+        id: id + ".title",
+        x: 24.0, y: 102.0, maxWidth: 484.0, maxHeight: 54.0,
+        text: title, family: FontSans, size: 20.0, weight: 600,
+        tracking: -0.2, lineHeight: 1.32, color: colZincText(), align: AlignLeft,
+        revealChars: -1, highlightWord: "", highlightColor: colZincText(), highlightBg: None,
+    });
+
+    // Hairline separator
+    vecPush(ch, lineNode(id + ".sep1", 24.0, 148.0, w - 24.0, 148.0, colZincHairline(), 1.0));
+
+    // Live isolated worker trace lines
+    let l1A = interpolateEased(lf, appearOffset + 8, appearOffset + 18, 0.0, 1.0, EaseOutCubic);
+    let l2A = interpolateEased(lf, appearOffset + 18, appearOffset + 28, 0.0, 1.0, EaseOutCubic);
+    let l3A = interpolateEased(lf, appearOffset + 28, appearOffset + 38, 0.0, 1.0, EaseOutCubic);
+
+    if (l1A > 0.02) {
+        vecPush(ch, groupNode(id + ".l1_g", transformIdentity(), l1A, None, [
+            textNode(id + ".l1", 24.0, 174.0, line1, FontMono, 14.5, 400, colZincDim(), AlignLeft),
+        ]))
+    };
+    if (l2A > 0.02) {
+        vecPush(ch, groupNode(id + ".l2_g", transformIdentity(), l2A, None, [
+            NodeRichText {
+                id: id + ".l2", x: 24.0, y: 218.0, maxWidth: 484.0,
+                spans: [
+                    span("✓ ", colMintLive(), 600),
+                    span(line2Ok, colZincSubtle(), 400),
+                ],
+                family: FontMono, size: 14.5, tracking: 0.0,
+            },
+        ]))
+    };
+    if (l3A > 0.02) {
+        vecPush(ch, groupNode(id + ".l3_g", transformIdentity(), l3A, None, [
+            NodeRichText {
+                id: id + ".l3", x: 24.0, y: 262.0, maxWidth: 484.0,
+                spans: [
+                    span("• ", accent, 600),
+                    span(line3Live, colZincText(), 500),
+                ],
+                family: FontMono, size: 14.5, tracking: 0.0,
+            },
+        ]))
+    };
+
+    // Footer separator + zero-cross-talk telemetry + animated progress bar
+    vecPush(ch, lineNode(id + ".sep2", 24.0, 326.0, w - 24.0, 326.0, colZincHairline(), 1.0));
+    vecPush(ch, textNode(id + ".ctx", 24.0, 346.0, "AUTO-THREADED TOPIC  ·  ISOLATED CTX", FontMono, 12.0, 500, colZincDim(), AlignLeft));
+    vecPush(ch, textNode(id + ".time", w - 24.0, 346.0, elapsed, FontMono, 12.5, 600, colZincSubtle(), AlignRight));
+
+    let prog = interpolateEased(lf, appearOffset + 6, 176, 0.10, barFrac, EaseOutCubic);
+    let trackW = w - 48.0;
+    vecPush(ch, rectNode(id + ".trk", 24.0, 378.0, trackW, 5.0, 2.5, colZincElevated(), None, None));
+    vecPush(ch, rectNode(id + ".bar", 24.0, 378.0, trackW * clampUnit(prog), 5.0, 2.5, accent, None, None));
+
+    groupNode(id, transformIdentity(), 1.0, None, vecToList(ch))
+}
+
+/// Helper: Beat 4 macOS Native miniature wireframe (`480 × 256` preview bay).
+def previewMacosWireframe(id: String, globalFrame: Int): SceneNode = {
+    let ch: Vec SceneNode = vecNew();
+    vecPush(ch, rectNode(id + ".bay", 24.0, 24.0, 480.0, 256.0, 12.0, colZincBg(), Some(hairline(colZincHairline())), None));
+
+    let wx = 52.0;
+    let wy = 48.0;
+    let ww = 424.0;
+    let wh = 208.0;
+    vecPush(ch, rectNode(id + ".win", wx, wy, ww, wh, 10.0, colZincSurface(), Some(hairline(colZincBorderStrong())), None));
+    vecPush(ch, lineNode(id + ".tb", wx + 1.0, wy + 28.0, wx + ww - 1.0, wy + 28.0, colZincHairline(), 1.0));
+    vecPush(ch, circleNode(id + ".d0", wx + 16.0, wy + 14.0, 3.8, rgb(235, 97, 89), None));
+    vecPush(ch, circleNode(id + ".d1", wx + 29.0, wy + 14.0, 3.8, rgb(238, 186, 65), None));
+    vecPush(ch, circleNode(id + ".d2", wx + 42.0, wy + 14.0, 3.8, rgb(86, 194, 96), None));
+    vecPush(ch, textNode(id + ".wtitle", wx + ww - 14.0, wy + 7.5, "120 Hz · Metal", FontMono, 10.5, 600, colCobaltAccent(), AlignRight));
+
+    // Sidebar rail
+    vecPush(ch, lineNode(id + ".sb", wx + 114.0, wy + 28.0, wx + 114.0, wy + wh - 1.0, colZincHairline(), 1.0));
+    vecPush(ch, loomMarkComponent(LoomMarkSpec {
+        id: id + ".shuttle",
+        cx: wx + 30.0, cy: wy + 52.0, scale: 0.78,
+        weftProgress: 1.0, blinkLid: 0.0, eyeDir: 0.0,
+        bodyColor: colZincText(), eyeColor: colZincBg(),
+        weftColor: colCobaltAccent(), warpColor: colZincBorderStrong(),
+        canvasColor: colZincSurface(), showTile: false,
+        tileBg: colZincSurface(), tileBorder: colZincHairline(), tileShadow: None,
+    }));
+    vecPush(ch, textNode(id + ".sbhdr", wx + 47.0, wy + 45.0, "Loom", FontDisplay, 13.0, 700, colZincText(), AlignLeft));
+    vecPush(ch, rectNode(id + ".nav0", wx + 14.0, wy + 74.0, 86.0, 22.0, 5.0, colZincElevated(), None, None));
+    vecPush(ch, rectNode(id + ".nav1", wx + 14.0, wy + 104.0, 68.0, 9.0, 4.0, colZincHairline(), None, None));
+    vecPush(ch, rectNode(id + ".nav2", wx + 14.0, wy + 122.0, 76.0, 9.0, 4.0, colZincHairline(), None, None));
+    vecPush(ch, rectNode(id + ".nav3", wx + 14.0, wy + 140.0, 58.0, 9.0, 4.0, colZincHairline(), None, None));
+
+    // Main panel: 3 live task cards inside desktop workspace
+    let rx = wx + 130.0;
+    let rw = 278.0;
+    let i = cell 0;
+    while (@i < 3) {
+        let ry = wy + 44.0 + intToFloat(@i) * 48.0;
+        let fillW = if (@i == 0) 156.0 else if (@i == 1) 128.0 else 174.0;
+        let dotCol = if (@i == 2) colCobaltAccent() else colMintLive();
+        vecPush(ch, rectNode(id + ".row_" + show(@i), rx, ry, rw, 38.0, 7.0, colZincElevated(), Some(hairline(colZincHairline())), None));
+        vecPush(ch, circleNode(id + ".rd_" + show(@i), rx + 16.0, ry + 19.0, 3.8, dotCol, None));
+        vecPush(ch, rectNode(id + ".rt_" + show(@i), rx + 30.0, ry + 11.0, fillW, 7.0, 3.5, colZincText(), None, None));
+        vecPush(ch, rectNode(id + ".rs_" + show(@i), rx + 30.0, ry + 23.0, fillW * 0.65, 5.0, 2.5, colZincDim(), None, None));
+        i <- @i + 1
+    };
+    let _ = globalFrame;
+    groupNode(id, transformIdentity(), 1.0, None, vecToList(ch))
+}
+
+/// Helper: Beat 4 iOS App miniature wireframe (`480 × 256` preview bay).
+def previewIosWireframe(id: String, globalFrame: Int): SceneNode = {
+    let ch: Vec SceneNode = vecNew();
+    vecPush(ch, rectNode(id + ".bay", 24.0, 24.0, 480.0, 256.0, 12.0, colZincBg(), Some(hairline(colZincHairline())), None));
+
+    let px = 198.0;
+    let py = 40.0;
+    let pw = 132.0;
+    let ph = 224.0;
+    vecPush(ch, rectNode(id + ".phone", px, py, pw, ph, 24.0, colZincSurface(), Some(stroke(colZincBorderStrong(), 1.6)), None));
+    vecPush(ch, rectNode(id + ".di", px + 44.0, py + 9.0, 44.0, 10.0, 5.0, colZincBg(), None, None));
+
+    vecPush(ch, loomMarkComponent(LoomMarkSpec {
+        id: id + ".shuttle",
+        cx: px + 26.0, cy: py + 38.0, scale: 0.72,
+        weftProgress: 1.0, blinkLid: 0.0, eyeDir: 0.0,
+        bodyColor: colZincText(), eyeColor: colZincBg(),
+        weftColor: colCobaltAccent(), warpColor: colZincBorderStrong(),
+        canvasColor: colZincSurface(), showTile: false,
+        tileBg: colZincSurface(), tileBorder: colZincHairline(), tileShadow: None,
+    }));
+    vecPush(ch, textNode(id + ".hdr", px + 42.0, py + 31.0, "Loom", FontDisplay, 13.0, 700, colZincText(), AlignLeft));
+    vecPush(ch, breathingDot(id + ".live", px + 114.0, py + 38.0, 3.2, globalFrame, 1.4));
+
+    vecPush(ch, rectNode(id + ".c0", px + 12.0, py + 58.0, pw - 24.0, 44.0, 9.0, colZincElevated(), Some(hairline(colZincHairline())), None));
+    vecPush(ch, circleNode(id + ".c0d", px + 24.0, py + 74.0, 3.2, colMintLive(), None));
+    vecPush(ch, rectNode(id + ".c0t", px + 34.0, py + 71.0, 58.0, 6.0, 3.0, colZincText(), None, None));
+    vecPush(ch, rectNode(id + ".c0b", px + 20.0, py + 87.0, 74.0, 5.0, 2.5, colCobaltAccent(), None, None));
+
+    vecPush(ch, rectNode(id + ".c1", px + 12.0, py + 110.0, pw - 24.0, 44.0, 9.0, colZincElevated(), Some(hairline(colZincHairline())), None));
+    vecPush(ch, circleNode(id + ".c1d", px + 24.0, py + 126.0, 3.2, colMintLive(), None));
+    vecPush(ch, rectNode(id + ".c1t", px + 34.0, py + 123.0, 68.0, 6.0, 3.0, colZincText(), None, None));
+    vecPush(ch, rectNode(id + ".c1b", px + 20.0, py + 139.0, 56.0, 5.0, 2.5, colMintLive(), None, None));
+
+    vecPush(ch, rectNode(id + ".inp", px + 12.0, py + 172.0, pw - 24.0, 26.0, 13.0, colZincBg(), Some(hairline(colZincHairline())), None));
+    vecPush(ch, circleNode(id + ".send", px + pw - 24.0, py + 185.0, 7.0, colCobaltAccent(), None));
+    vecPush(ch, rectNode(id + ".home", px + 44.0, py + ph - 10.0, 44.0, 3.5, 2.0, colZincBorderStrong(), None, None));
+
+    groupNode(id, transformIdentity(), 1.0, None, vecToList(ch))
+}
+
+/// Helper: Beat 4 Web & IM dual-channel bridge wireframe (`480 × 256` preview bay).
+def previewWebImWireframe(id: String, globalFrame: Int): SceneNode = {
+    let ch: Vec SceneNode = vecNew();
+    vecPush(ch, rectNode(id + ".bay", 24.0, 24.0, 480.0, 256.0, 12.0, colZincBg(), Some(hairline(colZincHairline())), None));
+
+    vecPush(ch, rectNode(id + ".web", 50.0, 66.0, 184.0, 172.0, 10.0, colZincSurface(), Some(hairline(colZincBorderStrong())), None));
+    vecPush(ch, lineNode(id + ".wsep", 51.0, 92.0, 233.0, 92.0, colZincHairline(), 1.0));
+    vecPush(ch, textNode(id + ".wurl", 64.0, 73.0, "app.loomd.dev", FontMono, 11.0, 500, colZincSubtle(), AlignLeft));
+    vecPush(ch, rectNode(id + ".wc0", 64.0, 106.0, 156.0, 34.0, 6.0, colZincElevated(), Some(hairline(colZincHairline())), None));
+    vecPush(ch, circleNode(id + ".wd0", 78.0, 123.0, 3.5, colCobaltAccent(), None));
+    vecPush(ch, rectNode(id + ".wl0", 90.0, 119.0, 92.0, 7.0, 3.5, colZincText(), None, None));
+    vecPush(ch, rectNode(id + ".wc1", 64.0, 150.0, 156.0, 34.0, 6.0, colZincElevated(), Some(hairline(colZincHairline())), None));
+    vecPush(ch, circleNode(id + ".wd1", 78.0, 167.0, 3.5, colMintLive(), None));
+    vecPush(ch, rectNode(id + ".wl1", 90.0, 163.0, 110.0, 7.0, 3.5, colZincSubtle(), None, None));
+    vecPush(ch, textNode(id + ".wtag", 64.0, 204.0, "WasmGC · WebGL2", FontMono, 10.5, 500, colZincDim(), AlignLeft));
+
+    vecPush(ch, lineNode(id + ".link", 234.0, 152.0, 294.0, 152.0, colCobaltAccent(), 1.6));
+    vecPush(ch, breathingDot(id + ".beacon", 264.0, 152.0, 4.0, globalFrame, 2.8));
+
+    vecPush(ch, rectNode(id + ".im", 294.0, 66.0, 184.0, 172.0, 10.0, colZincSurface(), Some(hairline(colZincBorderStrong())), None));
+    vecPush(ch, lineNode(id + ".isep", 295.0, 92.0, 477.0, 92.0, colZincHairline(), 1.0));
+    vecPush(ch, textNode(id + ".ihdr", 308.0, 73.0, "IM · Slash Cmds", FontMono, 11.0, 500, colMintLive(), AlignLeft));
+    vecPush(ch, rectNode(id + ".b0", 358.0, 106.0, 106.0, 30.0, 8.0, colCobaltSoft(), Some(hairline(colCobaltAccent())), None));
+    vecPush(ch, textNode(id + ".b0t", 411.0, 114.0, "/status", FontMono, 12.0, 600, colCobaltAccent(), AlignCenter));
+    vecPush(ch, rectNode(id + ".b1", 308.0, 148.0, 156.0, 48.0, 8.0, colZincElevated(), Some(hairline(colZincHairline())), None));
+    vecPush(ch, textNode(id + ".b1t0", 320.0, 156.0, "10 running · 94%", FontMono, 11.0, 600, colZincText(), AlignLeft));
+    vecPush(ch, textNode(id + ".b1t1", 320.0, 174.0, "212.8 tok/s avg", FontMono, 10.5, 500, colMintLive(), AlignLeft));
+    vecPush(ch, textNode(id + ".itag", 308.0, 208.0, "WeChat · TG · Slack", FontMono, 10.5, 500, colZincDim(), AlignLeft));
+
+    groupNode(id, transformIdentity(), 1.0, None, vecToList(ch))
+}
+
+/// Pure frame evaluation function for `loom-launch`: `(frame, fps) -> Scene`.
+pub def loomLaunchScene(frame: Int, fps: Int): Scene = {
+    let nodes: Vec SceneNode = vecNew();
+
+    // ========================================================================
+    // Persistent Minimalist Architectural Chrome
+    // ========================================================================
+    let railFrac = interpolateEased(frame, 0, 869, 0.0, 1920.0, EaseLinear);
+    vecPush(nodes, rectNode("chrome.rail_bg", 0.0, 0.0, 1920.0, 3.0, 0.0, colZincElevated(), None, None));
+    if (railFrac > 2.0) {
+        vecPush(nodes, rectNode("chrome.rail_fg", 0.0, 0.0, railFrac, 3.0, 0.0, colCobaltAccent(), None, None))
+    };
+
+    // Subtle top-bar brand & beat indicator (fades cleanly out before Beat 5 Outro).
+    let chromeAlpha = if (frame < 698) 1.0 else interpolateEased(frame, 698, 714, 1.0, 0.0, EaseOutCubic);
+    if (chromeAlpha > 0.02) {
+        let beatTag = if (frame < 138) "00 / HOOK"
+                      else if (frame < 336) "01 / ROUTER"
+                      else if (frame < 534) "02 / TELEMETRY"
+                      else "03 / ECOSYSTEM";
+        vecPush(nodes, groupNode("chrome.top", transformIdentity(), chromeAlpha, None, [
+            loomMarkComponent(LoomMarkSpec {
+                id: "chrome.shuttle",
+                cx: 96.0, cy: 42.0, scale: 0.96,
+                weftProgress: 1.0, blinkLid: 0.0, eyeDir: 0.0,
+                bodyColor: colZincText(), eyeColor: colZincBg(),
+                weftColor: colCobaltAccent(), warpColor: colZincBorderStrong(),
+                canvasColor: colZincBg(), showTile: false,
+                tileBg: colZincSurface(), tileBorder: colZincHairline(), tileShadow: None,
+            }),
+            textNode("chrome.word", 118.0, 34.0, "LOOM", FontMono, 14.0, 600, colZincDim(), AlignLeft),
+            textNode("chrome.beat", 1836.0, 34.0, beatTag, FontMono, 13.0, 500, colZincDim(), AlignRight),
+        ]))
+    };
+
+    // ========================================================================
+    // BEAT 1 · Hook (0.0s - 2.3s · frames 0..137)
+    // ========================================================================
+    let seq1 = sequence("beat1_hook", 0, 138);
+    if (seqActive(seq1, frame)) {
+        let lf = seqLocalFrame(seq1, frame);
+        let alpha = beatFade(lf, seq1.durationInFrames, 8, 14);
+        let exitY = interpolateEased(lf, 120, 137, 0.0, -32.0, EaseInOutCubic);
+
+        let pillS = springDelayed(lf, 3, fps, springSnappy());
+        let h1S = springDelayed(lf, 10, fps, springSmooth());
+        let h2S = springDelayed(lf, 36, fps, springBouncy());
+        let divP = interpolateEased(lf, 52, 80, 0.0, 1.0, EaseOutCubic);
+        let subS = springDelayed(lf, 60, fps, springSmooth());
+
+        let dimT = interpolateEased(lf, 36, 60, 0.0, 1.0, EaseOutCubic);
+        let h1Col = lerpColor(colZincText(), rgb(184, 184, 194), dimT);
+
+        let b1: Vec SceneNode = vecNew();
+
+        // Top eyebrow pill
+        let pillW = 286.0;
+        let pillX = (1920.0 - pillW) * 0.5;
+        vecPush(b1, groupNode(
+            "b1.pill_g",
+            transformTranslate(0.0, (1.0 - pillS) * 18.0),
+            clampUnit(pillS),
+            None,
+            [
+                rectNode("b1.pill_bg", pillX, 260.0, pillW, 38.0, 19.0, colZincSurface(), Some(hairline(colZincHairline())), None),
+                breathingDot("b1.pill_dot", pillX + 24.0, 279.0, 4.2, frame, 0.0),
+                textNode("b1.pill_txt", pillX + pillW * 0.5 + 10.0, 271.0, "NO \"NEW CHAT\" BUTTON", FontMono, 13.5, 600, colZincSubtle(), AlignCenter),
+            ]
+        ));
+
+        // Hero Line 1: "One thread."
+        vecPush(b1, groupNode(
+            "b1.h1_g",
+            transformTranslate(0.0, (1.0 - h1S) * 44.0),
+            clampUnit(h1S),
+            None,
+            [
+                NodeText {
+                    id: "b1.h1",
+                    x: 960.0, y: 340.0, maxWidth: 1600.0, maxHeight: 150.0,
+                    text: "One thread.",
+                    family: FontDisplay, size: 118.0, weight: 700,
+                    tracking: -2.8, lineHeight: 1.08, color: h1Col, align: AlignCenter,
+                    revealChars: -1, highlightWord: "", highlightColor: h1Col, highlightBg: None,
+                },
+            ]
+        ));
+
+        // Hero Line 2: "Ten agents." (Spring-bounced in with Cobalt highlight on "Ten")
+        let h2Scale = 0.92 + 0.08 * h2S;
+        vecPush(b1, groupNode(
+            "b1.h2_g",
+            transformTranslateScaleAt(0.0, (1.0 - h2S) * 40.0, h2Scale, h2Scale, 960.0, 540.0),
+            clampUnit(h2S),
+            None,
+            [
+                NodeText {
+                    id: "b1.h2",
+                    x: 960.0, y: 482.0, maxWidth: 1600.0, maxHeight: 150.0,
+                    text: "Ten agents.",
+                    family: FontDisplay, size: 118.0, weight: 700,
+                    tracking: -2.8, lineHeight: 1.08, color: colZincText(), align: AlignCenter,
+                    revealChars: -1, highlightWord: "Ten", highlightColor: colCobaltAccent(), highlightBg: None,
+                },
+            ]
+        ));
+
+        // Architectural expanding hairline rule
+        if (divP > 0.02) {
+            let halfW = 58.0 * divP;
+            vecPush(b1, lineNode("b1.rule", 960.0 - halfW, 648.0, 960.0 + halfW, 648.0, colZincHairline(), 1.5));
+            let coreW = 18.0 * divP;
+            vecPush(b1, lineNode("b1.rule_core", 960.0 - coreW, 648.0, 960.0 + coreW, 648.0, colCobaltAccent(), 2.0))
+        };
+
+        // Bridge subtitle setting up Beat 2's core superpower
+        vecPush(b1, groupNode(
+            "b1.sub_g",
+            transformTranslate(0.0, (1.0 - subS) * 18.0),
+            clampUnit(subS),
+            None,
+            [
+                textNode(
+                    "b1.sub", 960.0, 682.0,
+                    "One chat  ·  Unrelated tasks  ·  Zero cross-talk",
+                    FontSans, 26.0, 400, colZincSubtle(), AlignCenter
+                ),
+            ]
+        ));
+
+        vecPush(nodes, groupNode("beat1.root", transformTranslate(0.0, exitY), alpha, None, vecToList(b1)))
+    };
+
+    // ========================================================================
+    // BEAT 2 · One Chat, Three Unrelated Tasks -> Auto-Threaded Topics & Workers
+    // (2.3s - 5.6s · frames 138..335)
+    // ========================================================================
+    let seq2 = sequence("beat2_router", 138, 198);
+    if (seqActive(seq2, frame)) {
+        let lf = seqLocalFrame(seq2, frame);
+        let alpha = beatFade(lf, seq2.durationInFrames, 10, 14);
+        let hdrS = springDelayed(lf, 2, fps, springSmooth());
+        let chatS = springDelayed(lf, 6, fps, springSnappy());
+
+        // 3 rapid-fire unrelated user bubbles popping into the SAME chat box
+        let msg0S = springDelayed(lf, 12, fps, springBouncy());
+        let msg1S = springDelayed(lf, 30, fps, springBouncy());
+        let msg2S = springDelayed(lf, 48, fps, springBouncy());
+
+        let routed = lf >= 74;
+        let routerS = springDelayed(lf, 62, fps, springSnappy());
+
+        let b2: Vec SceneNode = vecNew();
+
+        // Header
+        vecPush(b2, groupNode(
+            "b2.hdr_g",
+            transformTranslate(0.0, (1.0 - hdrS) * 18.0),
+            clampUnit(hdrS),
+            None,
+            [
+                textNode("b2.eyebrow", 960.0, 70.0, "01 / SESSIONLESS ROUTER", FontMono, 14.0, 600, colCobaltAccent(), AlignCenter),
+                NodeText {
+                    id: "b2.heading",
+                    x: 960.0, y: 98.0, maxWidth: 1500.0, maxHeight: 68.0,
+                    text: "Same chat. Three unrelated tasks.",
+                    family: FontDisplay, size: 44.0, weight: 700,
+                    tracking: -1.2, lineHeight: 1.15, color: colZincText(), align: AlignCenter,
+                    revealChars: -1, highlightWord: "", highlightColor: colZincText(), highlightBg: None,
+                },
+            ]
+        ));
+
+        // Top Unified Single-Chat Stream Card (`180, 168, 1560 × 162`)
+        let statusLbl = if (routed) "3 TOPICS · LIVE" else "1 CHAT STREAM";
+        let chatNodes: Vec SceneNode = vecNew();
+        vecPush(chatNodes, rectCard(
+            "b2.chat_card", 180.0, 168.0, 1560.0, 162.0, 18.0,
+            colZincSurface(), Some(hairline(colZincHairline())), Some(softShadow(20.0, 38.0, 120))
+        ));
+        vecPush(chatNodes, loomMarkComponent(LoomMarkSpec {
+            id: "b2.chat_shuttle",
+            cx: 216.0, cy: 196.0, scale: 0.84,
+            weftProgress: 1.0, blinkLid: 0.0, eyeDir: 0.0,
+            bodyColor: colZincText(), eyeColor: colZincBg(),
+            weftColor: colCobaltAccent(), warpColor: colZincBorderStrong(),
+            canvasColor: colZincSurface(), showTile: false,
+            tileBg: colZincSurface(), tileBorder: colZincHairline(), tileShadow: None,
+        }));
+        vecPush(chatNodes, textNode("b2.chat_lbl", 244.0, 188.0, "Main Chat  ·  One never-resetting thread", FontMono, 13.5, 600, colZincSubtle(), AlignLeft));
+
+        // Top-right status pill inside single chat box
+        vecPush(chatNodes, rectNode("b2.chat_st_bg", 1546.0, 182.0, 166.0, 28.0, 14.0, colMintSoft(), None, None));
+        vecPush(chatNodes, breathingDot("b2.chat_st_dot", 1564.0, 196.0, 3.8, frame, 0.5));
+        vecPush(chatNodes, textNode("b2.chat_st_txt", 1638.0, 189.0, statusLbl, FontMono, 12.0, 600, colMintLive(), AlignCenter));
+
+        vecPush(chatNodes, lineNode("b2.chat_div", 181.0, 222.0, 1739.0, 222.0, colZincHairline(), 1.0));
+
+        // 3 Unrelated User Bubbles inside the SAME chat box (`x = 210, 718, 1226; y = 240; w = 484, h = 72`)
+        if (msg0S > 0.02) {
+            let m0 = chatBubble("b2.m0", "#1", "Fix iOS OAuth callback", colCobaltAccent(), colCobaltSoft());
+            vecPush(chatNodes, groupNode("b2.m0_g", transformTranslate(210.0, 240.0 + (1.0 - msg0S) * 20.0), clampUnit(msg0S), None, [m0]))
+        };
+        if (msg1S > 0.02) {
+            let m1 = chatBubble("b2.m1", "#2", "Rebrand the docs site", colMintLive(), colMintSoft());
+            vecPush(chatNodes, groupNode("b2.m1_g", transformTranslate(718.0, 240.0 + (1.0 - msg1S) * 20.0), clampUnit(msg1S), None, [m1]))
+        };
+        if (msg2S > 0.02) {
+            let m2 = chatBubble("b2.m2", "#3", "Build a 2.5D roguelike", colCobaltAccent(), colCobaltSoft());
+            vecPush(chatNodes, groupNode("b2.m2_g", transformTranslate(1226.0, 240.0 + (1.0 - msg2S) * 20.0), clampUnit(msg2S), None, [m2]))
+        };
+
+        vecPush(b2, groupNode(
+            "b2.chat_g",
+            transformTranslate(0.0, (1.0 - chatS) * 24.0),
+            clampUnit(chatS),
+            None,
+            vecToList(chatNodes)
+        ));
+
+        // Upper 3 Converging Hairlines: Bubbles (452, 960, 1468 @ y=330) -> Router Hub (960, 382)
+        let inXs: List Float = [452.0, 960.0, 1468.0];
+        let inCur = cell inXs;
+        let ii = cell 0;
+        while (true) {
+            match @inCur {
+                Nil -> break,
+                Cons(sx, rest) -> {
+                    let cStart = 58 + @ii * 3;
+                    let cProg = interpolateEased(lf, cStart, cStart + 20, 0.0, 1.0, EaseOutCubic);
+                    vecPush(b2, bezierConnectorComponent(BezierConnectorSpec {
+                        id: "b2.in_" + show(@ii),
+                        x0: sx, y0: 330.0, x1: 960.0, y1: 382.0,
+                        verticalCurve: true,
+                        progress: cProg,
+                        pulseT: -1.0,
+                        lineColor: colZincBorderStrong(),
+                        pulseColor: colCobaltAccent(),
+                        lineWidth: 1.5,
+                        showEndpoints: false,
+                    }));
+                    ii <- @ii + 1;
+                    inCur <- rest
+                },
+            }
+        };
+
+        // Central Sessionless Router Hub Pill (`782, 382, 356 × 38`)
+        if (routerS > 0.02) {
+            let rScale = 0.90 + 0.10 * routerS;
+            vecPush(b2, groupNode(
+                "b2.router_g",
+                transformTranslateScaleAt(0.0, 0.0, rScale, rScale, 960.0, 401.0),
+                clampUnit(routerS),
+                None,
+                [
+                    rectNode("b2.router_bg", 782.0, 382.0, 356.0, 38.0, 19.0, colZincSurface(), Some(hairline(colCobaltAccent())), Some(softShadow(10.0, 22.0, 95))),
+                    loomMarkComponent(LoomMarkSpec {
+                        id: "b2.router_shuttle",
+                        cx: 814.0, cy: 401.0, scale: 0.72,
+                        weftProgress: 1.0, blinkLid: 0.0, eyeDir: 0.0,
+                        bodyColor: colZincText(), eyeColor: colZincBg(),
+                        weftColor: colCobaltAccent(), warpColor: colZincBorderStrong(),
+                        canvasColor: colZincSurface(), showTile: false,
+                        tileBg: colZincSurface(), tileBorder: colZincHairline(), tileShadow: None,
+                    }),
+                    textNode("b2.router_txt", 974.0, 393.0, "SESSIONLESS ROUTER  ·  AUTO-SPLIT", FontMono, 12.5, 600, colZincText(), AlignCenter),
+                ]
+            ))
+        };
+
+        // Lower 3 Fan-Out Hairlines: Router Hub (960, 420) -> 3 Topic+Worker Cards (386, 960, 1534 @ y=492)
+        let outXs: List Float = [386.0, 960.0, 1534.0];
+        let outCur = cell outXs;
+        let oi = cell 0;
+        while (true) {
+            match @outCur {
+                Nil -> break,
+                Cons(tx, rest) -> {
+                    let cStart = 74 + @oi * 4;
+                    let cProg = interpolateEased(lf, cStart, cStart + 22, 0.0, 1.0, EaseOutCubic);
+                    let pulseCycle = if (lf >= cStart + 16) {
+                        intToFloat((lf - cStart - 16) % 52) / 52.0
+                    } else {
+                        -1.0
+                    };
+                    vecPush(b2, bezierConnectorComponent(BezierConnectorSpec {
+                        id: "b2.out_" + show(@oi),
+                        x0: 960.0, y0: 420.0, x1: tx, y1: 492.0,
+                        verticalCurve: true,
+                        progress: cProg,
+                        pulseT: pulseCycle,
+                        lineColor: colZincBorderStrong(),
+                        pulseColor: if (@oi == 1) colMintLive() else colCobaltAccent(),
+                        lineWidth: 1.6,
+                        showEndpoints: true,
+                    }));
+                    oi <- @oi + 1;
+                    outCur <- rest
+                },
+            }
+        };
+
+        // 3 Auto-Threaded Topic + Isolated Parallel Worker Cards (`w = 532, gap = 42`; x = 120, 694, 1268; y = 492)
+        let st = stagger(86, 8, 30);
+        let w0S = springDelayed(lf, staggerFrame(st, 0), fps, springSnappy());
+        let w1S = springDelayed(lf, staggerFrame(st, 1), fps, springSnappy());
+        let w2S = springDelayed(lf, staggerFrame(st, 2), fps, springSnappy());
+
+        let c0 = topicWorkerCard(
+            "b2.w0", "ios-oauth", "~/code/loom", "CLAUDE · WORKTREE",
+            "Patch iOS OAuth universal-link callback",
+            "› wt: loom-ios-oauth-cb",
+            "ASWebAuthenticationSession fixed",
+            "running iOS 17 callback suite...",
+            "14.2s", colCobaltAccent(), 0.84, lf, staggerFrame(st, 0), frame, 0.0
+        );
+        let c1 = topicWorkerCard(
+            "b2.w1", "docs-rebrand", "~/code/loom-docs", "GEMINI · WORKTREE",
+            "Flat typography & dark zinc docs refresh",
+            "› wt: docs-zinc-rebrand",
+            "updated hero copy & brand tokens",
+            "building static preview bundle...",
+            "11.6s", colMintLive(), 0.78, lf, staggerFrame(st, 1), frame, 1.4
+        );
+        let c2 = topicWorkerCard(
+            "b2.w2", "25d-roguelike", "~/code/orrery.sdr", "CODEX · WORKTREE",
+            "Isometric 2.5D Metal SDF dungeon engine",
+            "› wt: orrery-25d-roguelike",
+            "120Hz SDF tile lighting shader ok",
+            "generating procedural floor 01...",
+            "18.9s", colCobaltAccent(), 0.90, lf, staggerFrame(st, 2), frame, 2.8
+        );
+
+        vecPush(b2, groupNode("b2.w0_g", transformTranslate(120.0, 492.0 + (1.0 - w0S) * 38.0), clampUnit(w0S), None, [c0]));
+        vecPush(b2, groupNode("b2.w1_g", transformTranslate(694.0, 492.0 + (1.0 - w1S) * 38.0), clampUnit(w1S), None, [c1]));
+        vecPush(b2, groupNode("b2.w2_g", transformTranslate(1268.0, 492.0 + (1.0 - w2S) * 38.0), clampUnit(w2S), None, [c2]));
+
+        // Bottom punchline subtitle
+        let capA = interpolateEased(lf, 108, 128, 0.0, 1.0, EaseOutCubic);
+        if (capA > 0.02) {
+            vecPush(b2, groupNode("b2.cap_g", transformIdentity(), capA, None, [
+                NodeText {
+                    id: "b2.cap",
+                    x: 960.0, y: 948.0, maxWidth: 1600.0, maxHeight: 40.0,
+                    text: "One stream. Zero cross-talk. Auto-threaded Topics & parallel Workers.",
+                    family: FontMono, size: 14.5, weight: 500,
+                    tracking: 0.0, lineHeight: 1.3, color: colZincSubtle(), align: AlignCenter,
+                    revealChars: -1, highlightWord: "Zero cross-talk.", highlightColor: colZincText(), highlightBg: None,
+                },
+            ]))
+        };
+
+        vecPush(nodes, groupNode("beat2.root", transformIdentity(), alpha, None, vecToList(b2)))
+    };
+
+    // ========================================================================
+    // BEAT 3 · Live Parallelism & Throughput Timeline (5.6s - 8.9s · frames 336..533)
+    // ========================================================================
+    let seq3 = sequence("beat3_telemetry", 336, 198);
+    if (seqActive(seq3, frame)) {
+        let lf = seqLocalFrame(seq3, frame);
+        let alpha = beatFade(lf, seq3.durationInFrames, 10, 14);
+        let hdrS = springDelayed(lf, 2, fps, springSmooth());
+        let st = stagger(8, 7, 32);
+        let k0S = springDelayed(lf, staggerFrame(st, 0), fps, springSnappy());
+        let k1S = springDelayed(lf, staggerFrame(st, 1), fps, springSnappy());
+        let k2S = springDelayed(lf, staggerFrame(st, 2), fps, springSnappy());
+        let panelS = springDelayed(lf, 24, fps, springSmooth());
+        let countP = interpolateEased(lf, 16, 106, 0.0, 1.0, EaseOutQuint);
+        let chartP = interpolateEased(lf, 34, 130, 0.0, 1.0, EaseOutCubic);
+
+        let activeBucket = if (lf < 126) {
+            -1
+        } else {
+            let sweep = interpolateEased(lf, 126, 148, 8.0, 13.0, EaseOutCubic);
+            clampInt(floatToInt(sweep + 0.5), 0, 23)
+        };
+
+        let b3: Vec SceneNode = vecNew();
+
+        // Header
+        vecPush(b3, groupNode(
+            "b3.hdr_g",
+            transformTranslate(0.0, (1.0 - hdrS) * 18.0),
+            clampUnit(hdrS),
+            None,
+            [
+                textNode("b3.eyebrow", 960.0, 74.0, "02 / LIVE PARALLELISM & THROUGHPUT", FontMono, 14.0, 600, colCobaltAccent(), AlignCenter),
+                NodeText {
+                    id: "b3.heading",
+                    x: 960.0, y: 104.0, maxWidth: 1500.0, maxHeight: 70.0,
+                    text: "Real-time fleet telemetry.",
+                    family: FontDisplay, size: 46.0, weight: 700,
+                    tracking: -1.2, lineHeight: 1.15, color: colZincText(), align: AlignCenter,
+                    revealChars: -1, highlightWord: "", highlightColor: colZincText(), highlightBg: None,
+                },
+            ]
+        ));
+
+        // Top 3 KPI Cards
+        let kpi0 = metricCardComponent(MetricCardSpec {
+            id: "b3.k0", x: 120.0, y: 184.0, w: 540.0, h: 156.0,
+            label: "Parallel Speedup",
+            prefix: "", startValue: 1.0, endValue: 5.17, suffix: "×", decimals: 2,
+            deltaText: "PEAK FLEET",
+            sublabel: "Wall-clock speedup vs. serial execution",
+            progress: countP,
+            bg: colZincSurface(), border: colZincHairline(),
+            labelColor: colZincSubtle(), valueColor: colZincText(),
+            accentColor: colCobaltAccent(), deltaBg: colCobaltSoft(),
+            shadow: Some(softShadow(16.0, 32.0, 110)),
+        });
+        let kpi1 = metricCardComponent(MetricCardSpec {
+            id: "b3.k1", x: 690.0, y: 184.0, w: 540.0, h: 156.0,
+            label: "Cache Hit",
+            prefix: "", startValue: 0.0, endValue: 94.3, suffix: "%", decimals: 1,
+            deltaText: "+12.8%",
+            sublabel: "Stable sessionless prompt prefix reuse",
+            progress: countP,
+            bg: colZincSurface(), border: colZincHairline(),
+            labelColor: colZincSubtle(), valueColor: colZincText(),
+            accentColor: colMintLive(), deltaBg: colMintSoft(),
+            shadow: Some(softShadow(16.0, 32.0, 110)),
+        });
+        let kpi2 = metricCardComponent(MetricCardSpec {
+            id: "b3.k2", x: 1260.0, y: 184.0, w: 540.0, h: 156.0,
+            label: "Concurrent Tasks",
+            prefix: "", startValue: 0.0, endValue: 10.0, suffix: "", decimals: 0,
+            deltaText: "LIVE",
+            sublabel: "Isolated CLI agents running in lockstep",
+            progress: countP,
+            bg: colZincSurface(), border: colZincHairline(),
+            labelColor: colZincSubtle(), valueColor: colZincText(),
+            accentColor: colMintLive(), deltaBg: colMintSoft(),
+            shadow: Some(softShadow(16.0, 32.0, 110)),
+        });
+
+        vecPush(b3, groupNode("b3.k0_g", transformTranslate(0.0, (1.0 - k0S) * 30.0), clampUnit(k0S), None, [kpi0]));
+        vecPush(b3, groupNode("b3.k1_g", transformTranslate(0.0, (1.0 - k1S) * 30.0), clampUnit(k1S), None, [kpi1]));
+        vecPush(b3, groupNode("b3.k2_g", transformTranslate(0.0, (1.0 - k2S) * 30.0), clampUnit(k2S), None, [kpi2]));
+
+        // Dual-Chart Linked Panel
+        let concSeries: List Int = [
+            1, 2, 2, 3, 4, 5, 5, 6, 7, 8, 8, 9,
+            10, 10, 10, 9, 10, 10, 8, 9, 10, 10, 9, 10
+        ];
+        let tpsSeries: List Float = [
+            38.0, 72.0, 95.0, 118.0, 164.0, 210.0, 188.0, 245.0,
+            312.0, 385.0, 420.0, 560.0, 742.0, 825.9, 680.0, 510.0,
+            615.0, 710.0, 440.0, 490.0, 635.0, 590.0, 470.0, 520.0
+        ];
+        let liveAvgTps = 212.8 * chartP;
+        let livePeakTps = 825.9 * chartP;
+        let liveTasks = clampInt(floatToInt(10.0 * chartP + 0.5), 1, 10);
+        let readoutText = if (activeBucket >= 13) {
+            "SCRUB 19:26  ·  10 TASKS  ·  825.9 TOK/S PEAK"
+        } else {
+            "AVG " + formatMetricValue(liveAvgTps, 1) + " TOK/S  ·  PEAK " + formatMetricValue(livePeakTps, 1) + " TOK/S"
+        };
+
+        let panelNodes: Vec SceneNode = vecNew();
+        vecPush(panelNodes, rectCard(
+            "b3.panel", 120.0, 368.0, 1680.0, 624.0, 18.0,
+            colZincSurface(), Some(hairline(colZincHairline())), Some(softShadow(22.0, 42.0, 125))
+        ));
+
+        vecPush(panelNodes, breathingDot("b3.live_dot", 154.0, 400.0, 4.2, frame, 0.7));
+        vecPush(panelNodes, textNode("b3.panel_hdr", 172.0, 392.0, "LINKED DUAL TIMELINE  ·  30M WINDOW", FontMono, 13.5, 600, colZincSubtle(), AlignLeft));
+
+        vecPush(panelNodes, rectNode("b3.ro_bg", 1312.0, 385.0, 454.0, 30.0, 8.0, colZincElevated(), Some(hairline(colZincHairline())), None));
+        vecPush(panelNodes, textNode("b3.ro_txt", 1539.0, 392.0, readoutText, FontMono, 12.5, 600, colZincText(), AlignCenter));
+
+        vecPush(panelNodes, lineNode("b3.psep0", 121.0, 430.0, 1799.0, 430.0, colZincHairline(), 1.0));
+
+        vecPush(panelNodes, textNode("b3.c1_lbl", 158.0, 448.0, "Parallel Tasks", FontSans, 16.0, 600, colZincText(), AlignLeft));
+        vecPush(panelNodes, textNode(
+            "b3.c1_val", 1764.0, 450.0,
+            "Active " + show(liveTasks) + "  ·  Peak 10 concurrent",
+            FontMono, 13.5, 600, colCobaltAccent(), AlignRight
+        ));
+        vecPush(panelNodes, stepLineComponent(StepLineSpec {
+            id: "b3.step",
+            x: 154.0, y: 480.0, w: 1612.0, h: 184.0,
+            values: concSeries,
+            peakOverride: 10,
+            progress: chartP,
+            activeIdx: activeBucket,
+            lineColor: colCobaltAccent(),
+            fillTint: rgba(96, 165, 250, 36),
+            gridColor: colZincHairline(),
+            labelColor: colZincDim(),
+            crosshairColor: rgba(250, 250, 250, 96),
+            lineWidth: 2.2,
+            xLabels: Nil,
+        }));
+
+        vecPush(panelNodes, lineNode("b3.psep1", 158.0, 684.0, 1764.0, 684.0, rgb(30, 30, 35), 1.0));
+
+        vecPush(panelNodes, textNode("b3.c2_lbl", 158.0, 702.0, "Output Rate (tok/s)", FontSans, 16.0, 600, colZincText(), AlignLeft));
+        vecPush(panelNodes, textNode(
+            "b3.c2_val", 1764.0, 704.0,
+            "Avg " + formatMetricValue(liveAvgTps, 1) + " tok/s  ·  Peak " + formatMetricValue(livePeakTps, 1) + " tok/s",
+            FontMono, 13.5, 600, colMintLive(), AlignRight
+        ));
+        vecPush(panelNodes, verticalBarsComponent(VerticalBarsSpec {
+            id: "b3.bars",
+            x: 154.0, y: 734.0, w: 1612.0, h: 232.0,
+            values: tpsSeries,
+            maxVal: 900.0,
+            progress: chartP,
+            activeIdx: activeBucket,
+            barColor: rgba(34, 197, 94, 132),
+            highlightColor: colMintLive(),
+            gridColor: colZincHairline(),
+            labelColor: colZincDim(),
+            crosshairColor: rgba(250, 250, 250, 96),
+            xLabels: ["19:10", "19:16", "19:22", "19:28", "19:34", "19:40"],
+        }));
+
+        vecPush(b3, groupNode(
+            "b3.panel_g",
+            transformTranslate(0.0, (1.0 - panelS) * 28.0),
+            clampUnit(panelS),
+            None,
+            vecToList(panelNodes)
+        ));
+
+        vecPush(nodes, groupNode("beat3.root", transformIdentity(), alpha, None, vecToList(b3)))
+    };
+
+    // ========================================================================
+    // BEAT 4 · Full-Platform Pure Sidra Ecosystem (8.9s - 11.9s · frames 534..713)
+    // ========================================================================
+    let seq4 = sequence("beat4_ecosystem", 534, 180);
+    if (seqActive(seq4, frame)) {
+        let lf = seqLocalFrame(seq4, frame);
+        let alpha = beatFade(lf, seq4.durationInFrames, 10, 14);
+        let hdrS = springDelayed(lf, 2, fps, springSmooth());
+        let st = stagger(12, 10, 36);
+        let p0S = springDelayed(lf, staggerFrame(st, 0), fps, springSnappy());
+        let p1S = springDelayed(lf, staggerFrame(st, 1), fps, springSnappy());
+        let p2S = springDelayed(lf, staggerFrame(st, 2), fps, springSnappy());
+        let footS = springDelayed(lf, 48, fps, springSmooth());
+
+        let b4: Vec SceneNode = vecNew();
+
+        vecPush(b4, groupNode(
+            "b4.hdr_g",
+            transformTranslate(0.0, (1.0 - hdrS) * 18.0),
+            clampUnit(hdrS),
+            None,
+            [
+                textNode("b4.eyebrow", 960.0, 96.0, "03 / FULL-PLATFORM ECOSYSTEM", FontMono, 14.0, 600, colCobaltAccent(), AlignCenter),
+                NodeText {
+                    id: "b4.heading",
+                    x: 960.0, y: 128.0, maxWidth: 1500.0, maxHeight: 76.0,
+                    text: "One codebase. Every surface.",
+                    family: FontDisplay, size: 54.0, weight: 700,
+                    tracking: -1.4, lineHeight: 1.15, color: colZincText(), align: AlignCenter,
+                    revealChars: -1, highlightWord: "", highlightColor: colZincText(), highlightBg: None,
+                },
+            ]
+        ));
+
+        let card0 = groupNode("b4.p0", transformIdentity(), 1.0, None, [
+            rectCard("b4.p0.card", 0.0, 0.0, 528.0, 560.0, 18.0, colZincSurface(), Some(hairline(colZincHairline())), Some(softShadow(22.0, 42.0, 125))),
+            previewMacosWireframe("b4.p0.wf", frame),
+            rectNode("b4.p0.bg", 24.0, 304.0, 134.0, 28.0, 14.0, colCobaltSoft(), None, None),
+            textNode("b4.p0.badge", 91.0, 310.0, "METAL 120HZ", FontMono, 12.0, 600, colCobaltAccent(), AlignCenter),
+            textNode("b4.p0.title", 24.0, 348.0, "macOS Native", FontDisplay, 34.0, 700, colZincText(), AlignLeft),
+            NodeText {
+                id: "b4.p0.desc", x: 24.0, y: 400.0, maxWidth: 472.0, maxHeight: 88.0,
+                text: "Zero-Electron desktop app on Apple Silicon with 120Hz GPU FBO layer caching.",
+                family: FontSans, size: 19.0, weight: 400, tracking: 0.0, lineHeight: 1.48,
+                color: colZincSubtle(), align: AlignLeft, revealChars: -1,
+                highlightWord: "", highlightColor: colZincSubtle(), highlightBg: None,
+            },
+            lineNode("b4.p0.sep", 24.0, 498.0, 504.0, 498.0, colZincHairline(), 1.0),
+            textNode("b4.p0.spec", 24.0, 518.0, "Metal  ·  CoreText  ·  < 4ms frame", FontMono, 13.5, 500, colZincDim(), AlignLeft),
+        ]);
+
+        let card1 = groupNode("b4.p1", transformIdentity(), 1.0, None, [
+            rectCard("b4.p1.card", 0.0, 0.0, 528.0, 560.0, 18.0, colZincSurface(), Some(hairline(colZincHairline())), Some(softShadow(22.0, 42.0, 125))),
+            previewIosWireframe("b4.p1.wf", frame),
+            rectNode("b4.p1.bg", 24.0, 304.0, 122.0, 28.0, 14.0, colMintSoft(), None, None),
+            textNode("b4.p1.badge", 85.0, 310.0, "TESTFLIGHT", FontMono, 12.0, 600, colMintLive(), AlignCenter),
+            textNode("b4.p1.title", 24.0, 348.0, "iOS App", FontDisplay, 34.0, 700, colZincText(), AlignLeft),
+            NodeText {
+                id: "b4.p1.desc", x: 24.0, y: 400.0, maxWidth: 472.0, maxHeight: 88.0,
+                text: "Steer live coding fleets, approve rollouts, and inspect diffs from your pocket.",
+                family: FontSans, size: 19.0, weight: 400, tracking: 0.0, lineHeight: 1.48,
+                color: colZincSubtle(), align: AlignLeft, revealChars: -1,
+                highlightWord: "", highlightColor: colZincSubtle(), highlightBg: None,
+            },
+            lineNode("b4.p1.sep", 24.0, 498.0, 504.0, 498.0, colZincHairline(), 1.0),
+            textNode("b4.p1.spec", 24.0, 518.0, "Native arm64  ·  E2E Relay & Push", FontMono, 13.5, 500, colZincDim(), AlignLeft),
+        ]);
+
+        let card2 = groupNode("b4.p2", transformIdentity(), 1.0, None, [
+            rectCard("b4.p2.card", 0.0, 0.0, 528.0, 560.0, 18.0, colZincSurface(), Some(hairline(colZincHairline())), Some(softShadow(22.0, 42.0, 125))),
+            previewWebImWireframe("b4.p2.wf", frame),
+            rectNode("b4.p2.bg", 24.0, 304.0, 186.0, 28.0, 14.0, colCobaltSoft(), None, None),
+            textNode("b4.p2.badge", 117.0, 310.0, "WECHAT · TELEGRAM", FontMono, 12.0, 600, colCobaltAccent(), AlignCenter),
+            textNode("b4.p2.title", 24.0, 348.0, "Web & IM", FontDisplay, 34.0, 700, colZincText(), AlignLeft),
+            NodeText {
+                id: "b4.p2.desc", x: 24.0, y: 400.0, maxWidth: 472.0, maxHeight: 88.0,
+                text: "WasmGC browser workspace plus native slash commands in WeChat, Telegram & Slack.",
+                family: FontSans, size: 19.0, weight: 400, tracking: 0.0, lineHeight: 1.48,
+                color: colZincSubtle(), align: AlignLeft, revealChars: -1,
+                highlightWord: "", highlightColor: colZincSubtle(), highlightBg: None,
+            },
+            lineNode("b4.p2.sep", 24.0, 498.0, 504.0, 498.0, colZincHairline(), 1.0),
+            textNode("b4.p2.spec", 24.0, 518.0, "WebGL2  ·  Zero-Token /status", FontMono, 13.5, 500, colZincDim(), AlignLeft),
+        ]);
+
+        vecPush(b4, groupNode("b4.p0_g", transformTranslate(126.0, 248.0 + (1.0 - p0S) * 42.0), clampUnit(p0S), None, [card0]));
+        vecPush(b4, groupNode("b4.p1_g", transformTranslate(696.0, 248.0 + (1.0 - p1S) * 42.0), clampUnit(p1S), None, [card1]));
+        vecPush(b4, groupNode("b4.p2_g", transformTranslate(1266.0, 248.0 + (1.0 - p2S) * 42.0), clampUnit(p2S), None, [card2]));
+
+        vecPush(b4, groupNode(
+            "b4.foot_g",
+            transformTranslate(0.0, (1.0 - footS) * 16.0),
+            clampUnit(footS),
+            None,
+            [
+                lineNode("b4.foot_rule", 916.0, 868.0, 1004.0, 868.0, colZincHairline(), 1.5),
+                NodeText {
+                    id: "b4.foot",
+                    x: 960.0, y: 896.0, maxWidth: 1200.0, maxHeight: 50.0,
+                    text: "100% Pure Sidra  ·  Powered by Carafe GPU UI",
+                    family: FontMono, size: 18.0, weight: 500,
+                    tracking: 0.2, lineHeight: 1.3, color: colZincSubtle(), align: AlignCenter,
+                    revealChars: -1, highlightWord: "Pure Sidra", highlightColor: colZincText(), highlightBg: None,
+                },
+            ]
+        ));
+
+        vecPush(nodes, groupNode("beat4.root", transformIdentity(), alpha, None, vecToList(b4)))
+    };
+
+    // ========================================================================
+    // BEAT 5 · Outro (11.9s - 14.5s · frames 714..869)
+    // ========================================================================
+    let seq5 = sequence("beat5_outro", 714, 156);
+    if (seqActive(seq5, frame)) {
+        let lf = seqLocalFrame(seq5, frame);
+        let alpha = beatFade(lf, seq5.durationInFrames, 12, 18);
+        let markS = springDelayed(lf, 4, fps, springBouncy());
+        let weftP = interpolateEased(lf, 10, 36, 0.0, 1.0, EaseOutCubic);
+        let wordS = springDelayed(lf, 14, fps, springSmooth());
+        let tagS = springDelayed(lf, 28, fps, springSmooth());
+        let pillS = springDelayed(lf, 42, fps, springSnappy());
+
+        let blink = if (lf >= 62 && lf <= 74) {
+            let u = intToFloat(lf - 62) / 12.0;
+            sin(u * pi())
+        } else {
+            0.0
+        };
+
+        let b5: Vec SceneNode = vecNew();
+
+        let markScale = 0.82 + 0.18 * markS;
+        vecPush(b5, groupNode(
+            "b5.mark_g",
+            transformTranslateScaleAt(0.0, (1.0 - markS) * 16.0, markScale, markScale, 960.0, 358.0),
+            clampUnit(markS),
+            None,
+            [
+                loomMarkComponent(LoomMarkSpec {
+                    id: "b5.shuttle",
+                    cx: 960.0, cy: 358.0, scale: 3.2,
+                    weftProgress: weftP,
+                    blinkLid: blink,
+                    eyeDir: 0.0,
+                    bodyColor: colZincText(),
+                    eyeColor: colZincBg(),
+                    weftColor: colCobaltAccent(),
+                    warpColor: colZincBorderStrong(),
+                    canvasColor: colZincBg(),
+                    showTile: true,
+                    tileBg: colZincSurface(),
+                    tileBorder: colZincHairline(),
+                    tileShadow: Some(softShadow(24.0, 48.0, 130)),
+                }),
+            ]
+        ));
+
+        vecPush(b5, groupNode(
+            "b5.word_g",
+            transformTranslate(0.0, (1.0 - wordS) * 26.0),
+            clampUnit(wordS),
+            None,
+            [
+                NodeText {
+                    id: "b5.word",
+                    x: 960.0, y: 454.0, maxWidth: 1000.0, maxHeight: 130.0,
+                    text: "Loom",
+                    family: FontDisplay, size: 104.0, weight: 700,
+                    tracking: -2.8, lineHeight: 1.08, color: colZincText(), align: AlignCenter,
+                    revealChars: -1, highlightWord: "", highlightColor: colZincText(), highlightBg: None,
+                },
+            ]
+        ));
+
+        vecPush(b5, groupNode(
+            "b5.tag_g",
+            transformTranslate(0.0, (1.0 - tagS) * 18.0),
+            clampUnit(tagS),
+            None,
+            [
+                textNode(
+                    "b5.tag", 960.0, 588.0,
+                    "Orchestrate coding agents at full speed.",
+                    FontSans, 30.0, 400, colZincSubtle(), AlignCenter
+                ),
+            ]
+        ));
+
+        let ctaW = 216.0;
+        let ctaX = (1920.0 - ctaW) * 0.5;
+        vecPush(b5, groupNode(
+            "b5.cta_g",
+            transformTranslate(0.0, (1.0 - pillS) * 18.0),
+            clampUnit(pillS),
+            None,
+            [
+                rectNode("b5.cta_bg", ctaX, 672.0, ctaW, 56.0, 28.0, colZincSurface(), Some(hairline(colZincHairline())), Some(softShadow(14.0, 28.0, 100))),
+                breathingDot("b5.cta_dot", ctaX + 34.0, 700.0, 4.5, frame, 0.0),
+                textNode("b5.cta_txt", 974.0, 687.0, "loomd.dev", FontMono, 20.0, 600, colZincText(), AlignCenter),
+            ]
+        ));
+
+        vecPush(nodes, groupNode("beat5.root", transformIdentity(), alpha, None, vecToList(b5)))
+    };
+
+    canvasScene(1920, 1080, fps, frame, colZincBg(), vecToList(nodes))
+}

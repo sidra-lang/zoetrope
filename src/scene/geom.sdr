@@ -170,6 +170,26 @@ pub verified def clipCoord(v: Int, lo: Int, hi: Int): Int
     ensures r -> r >= lo && r <= hi
 = if (v < lo) lo else if (v > hi) hi else v
 
+/// Verified progressive chart bucket visibility count (`0..total`).
+pub verified def chartVisibleBuckets(total: Int, progressPermille: Int): Int
+    requires total >= 0 && total <= 10000
+    requires progressPermille >= 0 && progressPermille <= 1000
+    ensures c -> c >= 0 && c <= total
+        && (progressPermille == 0 ==> c == 0)
+        && (progressPermille == 1000 ==> c == total)
+= if (progressPermille == 0) 0
+  else if (progressPermille == 1000) total
+  else (total * progressPermille) / 1000
+
+/// Verified clean positive integer Y-axis ceiling for step-line concurrency charts.
+pub verified def chartStepCeiling(rawPeak: Int): Int
+    requires rawPeak >= 0 && rawPeak <= 10000
+    ensures ceil -> ceil >= 4 && ceil >= rawPeak
+= if (rawPeak <= 4) 4
+  else if (rawPeak <= 10) 10
+  else if (rawPeak <= 12) 12
+  else ((rawPeak + 3) / 4) * 4
+
 /// Convert float `Rect2` to integer pixel bounds `(x1, y1, x2, y2)` clamped to `[-32768, 32768]`.
 pub def rectToIntBounds(r: Rect2): (Int, Int, Int, Int) = {
     let x1 = clampInt(floatToInt(r.x), -32768, 32768);

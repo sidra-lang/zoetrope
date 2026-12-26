@@ -31,13 +31,16 @@ pub use zoetrope.scene.color.{
     colDarkEmerald, colDarkAmber, colDarkRose, colDarkViolet,
     colPaperBg, colPaperCard, colPaperSubtle, colPaperHairline, colPaperDivider,
     colPaperInk, colPaperMuted, colPaperDim,
-    colPaperCobalt, colPaperCobaltSoft, colPaperEmerald, colPaperEmeraldSoft
+    colPaperCobalt, colPaperCobaltSoft, colPaperEmerald, colPaperEmeraldSoft,
+    colZincBg, colZincSurface, colZincElevated, colZincHairline, colZincBorderStrong,
+    colZincText, colZincSubtle, colZincDim, colMintLive, colMintSoft, colCobaltAccent, colCobaltSoft
 }
 pub use zoetrope.scene.geom.{
     Point2, Rect2, Transform2D, pt, rect2,
     transformIdentity, transformTranslate, transformScaleAt, transformTranslateScaleAt,
     applyTransformPoint, transformRectBounds,
-    aabbIntersects, aabbOverlapArea, aabbOutOfCanvas, textOverflowsContainer
+    aabbIntersects, aabbOverlapArea, aabbOutOfCanvas, textOverflowsContainer,
+    chartVisibleBuckets, chartStepCeiling
 }
 pub use zoetrope.scene.node.{
     FontFamily, FontSans, FontMono, FontDisplay,
@@ -52,7 +55,10 @@ pub use zoetrope.scene.components.{
     DiffMark, DiffNone, DiffAdd, DiffRemove, DiffHighlight, CodeLine, CodeBlockSpec,
     tokenizeCodeLine, codeBlockComponent,
     formatIntCommas, formatMetricValue, MetricCardSpec, metricCardComponent,
-    SparkLineSpec, sparkLineComponent, BarItem, HorizontalBarsSpec, horizontalBarsComponent
+    SparkLineSpec, sparkLineComponent, BarItem, HorizontalBarsSpec, horizontalBarsComponent,
+    BezierConnectorSpec, evalCubicBezier, bezierConnectorComponent,
+    StepLineSpec, stepLineComponent, VerticalBarsSpec, verticalBarsComponent,
+    LoomMarkSpec, loomMarkComponent
 }
 pub use zoetrope.render.font.{
     TextMetrics, GlyphMask, measureTextLine, rasterizeTextLine,

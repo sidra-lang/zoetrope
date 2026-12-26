@@ -12,7 +12,10 @@ use zoetrope.scene.color.{
     colObsidianSubtle, colObsidianDim, colGlacierCobalt, colGlacierIce,
     colDarkEmerald, colDarkAmber, colDarkRose, colDarkViolet
 }
-use zoetrope.scene.geom.{Point2, Rect2, Transform2D, pt, rect2, transformIdentity}
+use zoetrope.scene.geom.{
+    Point2, Rect2, Transform2D, pt, rect2, transformIdentity,
+    chartVisibleBuckets, chartStepCeiling
+}
 use zoetrope.scene.node.{
     SceneNode, NodeRect, NodeCircle, NodeLine, NodePath, NodeText, NodeRichText, NodeGroup,
     FontFamily, FontSans, FontMono, FontDisplay,
@@ -711,4 +714,515 @@ pub def horizontalBarsComponent(spec: HorizontalBarsSpec): SceneNode = {
         None,
         vecToList(children)
     )
+}
+
+// ============================================================================
+// 5. Cubic Bezier Fan-Out Connector (Router -> Parallel Workers)
+// ============================================================================
+
+pub data BezierConnectorSpec {
+    id: String,
+    x0: Float,
+    y0: Float,
+    x1: Float,
+    y1: Float,
+    verticalCurve: Bool, // true: vertical tangents (top -> bottom fan-out); false: horizontal
+    progress: Float,     // 0.0 .. 1.0 progressive path trace
+    pulseT: Float,       // < 0 disables traveling pulse dot; 0.0 .. 1.0 position along curve
+    lineColor: Rgba,
+    pulseColor: Rgba,
+    lineWidth: Float,
+    showEndpoints: Bool,
+}
+
+/// Evaluate a cubic Bezier curve point at `t in [0.0, 1.0]`.
+pub def evalCubicBezier(p0: Point2, p1: Point2, p2: Point2, p3: Point2, t: Float): Point2 = {
+    let u = clampUnit(t);
+    let inv = 1.0 - u;
+    let inv2 = inv * inv;
+    let inv3 = inv2 * inv;
+    let u2 = u * u;
+    let u3 = u2 * u;
+    pt(
+        inv3 * p0.x + 3.0 * inv2 * u * p1.x + 3.0 * inv * u2 * p2.x + u3 * p3.x,
+        inv3 * p0.y + 3.0 * inv2 * u * p1.y + 3.0 * inv * u2 * p2.y + u3 * p3.y
+    )
+}
+
+/// Build an anti-aliased smooth S-curve hairline connector with progressive trace
+/// and optional traveling data pulse dot.
+pub def bezierConnectorComponent(spec: BezierConnectorSpec): SceneNode = {
+    let p = clampUnit(spec.progress);
+    let children: Vec SceneNode = vecNew();
+    if (p > 0.002) {
+        let p0 = pt(spec.x0, spec.y0);
+        let p3 = pt(spec.x1, spec.y1);
+        let (p1, p2) = if (spec.verticalCurve) {
+            let midY = (spec.y0 + spec.y1) * 0.5;
+            (pt(spec.x0, midY), pt(spec.x1, midY))
+        } else {
+            let midX = (spec.x0 + spec.x1) * 0.5;
+            (pt(midX, spec.y0), pt(midX, spec.y1))
+        };
+        let steps = 28;
+        let pts: Vec Point2 = vecNew();
+        let i = cell 0;
+        while (@i <= steps) {
+            let t = (intToFloat(@i) / intToFloat(steps)) * p;
+            vecPush(pts, evalCubicBezier(p0, p1, p2, p3, t));
+            i <- @i + 1
+        };
+        vecPush(children, NodePath {
+            id: spec.id + ".curve",
+            points: vecToList(pts),
+            closed: false,
+            fill: None,
+            stroke: Some(stroke(spec.lineColor, spec.lineWidth)),
+        });
+        if (spec.showEndpoints) {
+            vecPush(children, circleNode(spec.id + ".src", spec.x0, spec.y0, 3.0, spec.lineColor, None));
+            if (p >= 0.96) {
+                vecPush(children, circleNode(spec.id + ".dst", spec.x1, spec.y1, 3.5, spec.pulseColor, None))
+            }
+        };
+        if (spec.pulseT >= 0.0 && spec.pulseT <= p && p > 0.15) {
+            let pos = evalCubicBezier(p0, p1, p2, p3, spec.pulseT);
+            vecPush(children, circleNode(
+                spec.id + ".pulse_halo", pos.x, pos.y, 7.0, withAlpha(spec.pulseColor, 0.24), None
+            ));
+            vecPush(children, circleNode(
+                spec.id + ".pulse_dot", pos.x, pos.y, 3.2, spec.pulseColor, None
+            ))
+        }
+    };
+    groupNode(spec.id, transformIdentity(), 1.0, None, vecToList(children))
+}
+
+// ============================================================================
+// 6. Architectural Step-Line Concurrency Chart (`stepLineComponent`)
+// ============================================================================
+
+pub data StepLineSpec {
+    id: String,
+    x: Float,
+    y: Float,
+    w: Float,
+    h: Float,
+    values: List Int,
+    peakOverride: Int,  // <= 0 uses max of values
+    progress: Float,    // 0.0 .. 1.0 progressive left-to-right trace
+    activeIdx: Int,     // < 0 disables linked vertical crosshair
+    lineColor: Rgba,
+    fillTint: Rgba,
+    gridColor: Rgba,
+    labelColor: Rgba,
+    crosshairColor: Rgba,
+    lineWidth: Float,
+    xLabels: List String,
+}
+
+/// Build an architectural flat step-line chart with solid translucent fill,
+/// verified Y-axis ceiling (`chartStepCeiling`), and optional linked scrub crosshair.
+pub def stepLineComponent(spec: StepLineSpec): SceneNode = {
+    let children: Vec SceneNode = vecNew();
+    let vals: Vec Int = vecNew();
+    let maxVal = cell 0;
+    let cur = cell spec.values;
+    while (true) {
+        match @cur {
+            Nil -> break,
+            Cons(v, rest) -> {
+                let cv = clampInt(v, 0, 10000);
+                if (cv > @maxVal) maxVal <- cv;
+                vecPush(vals, cv);
+                cur <- rest
+            },
+        }
+    };
+    let n = vecLen(vals);
+    let rawPeak = if (spec.peakOverride > 0) clampInt(spec.peakOverride, 0, 10000) else @maxVal;
+    let yTopInt = chartStepCeiling(rawPeak);
+    let yTop = intToFloat(yTopInt);
+
+    let padL = 46.0;
+    let padR = 8.0;
+    let padT = 8.0;
+    let padB = match spec.xLabels { Nil -> 8.0, _ -> 28.0 };
+    let plotX = padL;
+    let plotY = padT;
+    let plotW = if (spec.w - padL - padR > 40.0) spec.w - padL - padR else 40.0;
+    let plotH = if (spec.h - padT - padB > 24.0) spec.h - padT - padB else 24.0;
+    let plotBot = plotY + plotH;
+
+    // Horizontal hairline guides (0, mid, top) + monospace Y labels.
+    let midInt = yTopInt / 2;
+    let y0 = plotBot;
+    let yMid = plotBot - (intToFloat(midInt) / yTop) * plotH;
+    let yMax = plotY;
+    vecPush(children, lineNode(spec.id + ".g0", plotX, y0, plotX + plotW, y0, spec.gridColor, 1.0));
+    vecPush(children, dashedLineNode(spec.id + ".g1", plotX, yMid, plotX + plotW, yMid, spec.gridColor, 1.0));
+    vecPush(children, dashedLineNode(spec.id + ".g2", plotX, yMax, plotX + plotW, yMax, spec.gridColor, 1.0));
+    vecPush(children, textNode(spec.id + ".yl0", plotX - 12.0, y0 - 7.0, "0", FontMono, 12.0, 500, spec.labelColor, AlignRight));
+    vecPush(children, textNode(spec.id + ".yl1", plotX - 12.0, yMid - 7.0, show(midInt), FontMono, 12.0, 500, spec.labelColor, AlignRight));
+    vecPush(children, textNode(spec.id + ".yl2", plotX - 12.0, yMax - 7.0, show(yTopInt), FontMono, 12.0, 500, spec.labelColor, AlignRight));
+
+    let p = clampUnit(spec.progress);
+    let permille = clampInt(floatToInt(p * 1000.0 + 0.5), 0, 1000);
+    let visCount = chartVisibleBuckets(clampInt(n, 0, 10000), permille);
+
+    if (n > 0 && visCount > 0) {
+        let slotW = plotW / intToFloat(n);
+
+        // Single seamless closed polygon for the flat translucent area fill (zero vertical seams).
+        if (spec.fillTint.a > 0) {
+            let areaPts: Vec Point2 = vecNew();
+            vecPush(areaPts, pt(plotX, plotBot));
+            let ai = cell 0;
+            while (@ai < visCount) {
+                let av = vecAt(vals, @ai);
+                let ax0 = plotX + intToFloat(@ai) * slotW;
+                let ax1 = ax0 + slotW;
+                let ay = plotBot - clampFloat((intToFloat(av) / yTop) * plotH, 0.0, plotH);
+                vecPush(areaPts, pt(ax0, ay));
+                vecPush(areaPts, pt(ax1, ay));
+                ai <- @ai + 1
+            };
+            let endX = plotX + intToFloat(visCount) * slotW;
+            vecPush(areaPts, pt(endX, plotBot));
+            vecPush(children, NodePath {
+                id: spec.id + ".area",
+                points: vecToList(areaPts),
+                closed: true,
+                fill: Some(spec.fillTint),
+                stroke: None,
+            })
+        };
+
+        let prevY = cell plotBot;
+        let hasPrev = cell false;
+        let i = cell 0;
+        while (@i < visCount) {
+            let v = vecAt(vals, @i);
+            let x0 = plotX + intToFloat(@i) * slotW;
+            let x1 = x0 + slotW;
+            let y = plotBot - clampFloat((intToFloat(v) / yTop) * plotH, 0.0, plotH);
+            if (@hasPrev && ((@prevY - y) > 0.4 || (y - @prevY) > 0.4)) {
+                vecPush(children, lineNode(
+                    spec.id + ".rise_" + show(@i),
+                    x0, @prevY, x0, y, spec.lineColor, spec.lineWidth
+                ))
+            };
+            vecPush(children, lineNode(
+                spec.id + ".step_" + show(@i),
+                x0, y, x1, y, spec.lineColor, spec.lineWidth
+            ));
+            prevY <- y;
+            hasPrev <- true;
+            i <- @i + 1
+        };
+
+        // Optional linked crosshair & active marker dot.
+        if (spec.activeIdx >= 0 && spec.activeIdx < visCount) {
+            let av = vecAt(vals, spec.activeIdx);
+            let cx = plotX + (intToFloat(spec.activeIdx) + 0.5) * slotW;
+            let cy = plotBot - clampFloat((intToFloat(av) / yTop) * plotH, 0.0, plotH);
+            vecPush(children, lineNode(spec.id + ".xhair", cx, plotY, cx, plotBot, spec.crosshairColor, 1.2));
+            vecPush(children, circleNode(spec.id + ".xhalo", cx, cy, 9.0, withAlpha(spec.lineColor, 0.24), None));
+            vecPush(children, circleNode(spec.id + ".xdot", cx, cy, 4.5, spec.lineColor, None))
+        }
+    };
+
+    // Optional X-axis labels.
+    let xVec: Vec String = vecNew();
+    let xlCur = cell spec.xLabels;
+    while (true) {
+        match @xlCur {
+            Nil -> break,
+            Cons(lbl, rest) -> { vecPush(xVec, lbl); xlCur <- rest },
+        }
+    };
+    let xn = vecLen(xVec);
+    if (xn >= 2) {
+        let xi = cell 0;
+        while (@xi < xn) {
+            let frac = intToFloat(@xi) / intToFloat(xn - 1);
+            let lx = plotX + frac * plotW;
+            let align = if (@xi == 0) AlignLeft else if (@xi == xn - 1) AlignRight else AlignCenter;
+            vecPush(children, textNode(
+                spec.id + ".xl_" + show(@xi),
+                lx, plotBot + 10.0, vecAt(xVec, @xi), FontMono, 12.0, 400, spec.labelColor, align
+            ));
+            xi <- @xi + 1
+        }
+    };
+
+    groupNode(
+        spec.id,
+        Transform2D { ..transformIdentity(), tx: spec.x, ty: spec.y },
+        1.0,
+        None,
+        vecToList(children)
+    )
+}
+
+// ============================================================================
+// 7. Synchronized Vertical Column Bar Chart (`verticalBarsComponent`)
+// ============================================================================
+
+pub data VerticalBarsSpec {
+    id: String,
+    x: Float,
+    y: Float,
+    w: Float,
+    h: Float,
+    values: List Float,
+    maxVal: Float,
+    progress: Float,       // 0.0 .. 1.0 progressive left-to-right growth
+    activeIdx: Int,        // < 0 disables linked vertical crosshair & active highlight
+    barColor: Rgba,
+    highlightColor: Rgba,
+    gridColor: Rgba,
+    labelColor: Rgba,
+    crosshairColor: Rgba,
+    xLabels: List String,
+}
+
+/// Build a synchronized vertical bar chart (e.g. token output rate `tok/s`)
+/// with flat rounded-top bars, horizontal guides, and linked scrub crosshair.
+pub def verticalBarsComponent(spec: VerticalBarsSpec): SceneNode = {
+    let children: Vec SceneNode = vecNew();
+    let vals: Vec Float = vecNew();
+    let cur = cell spec.values;
+    while (true) {
+        match @cur {
+            Nil -> break,
+            Cons(v, rest) -> { vecPush(vals, if (v > 0.0) v else 0.0); cur <- rest },
+        }
+    };
+    let n = vecLen(vals);
+    let yTop = if (spec.maxVal > 1.0) spec.maxVal else 100.0;
+
+    let padL = 46.0;
+    let padR = 8.0;
+    let padT = 8.0;
+    let padB = match spec.xLabels { Nil -> 8.0, _ -> 28.0 };
+    let plotX = padL;
+    let plotY = padT;
+    let plotW = if (spec.w - padL - padR > 40.0) spec.w - padL - padR else 40.0;
+    let plotH = if (spec.h - padT - padB > 24.0) spec.h - padT - padB else 24.0;
+    let plotBot = plotY + plotH;
+
+    // Horizontal hairline guides (0, mid, top) + Y labels.
+    let y0 = plotBot;
+    let yMid = plotY + plotH * 0.5;
+    let yMax = plotY;
+    vecPush(children, lineNode(spec.id + ".g0", plotX, y0, plotX + plotW, y0, spec.gridColor, 1.0));
+    vecPush(children, dashedLineNode(spec.id + ".g1", plotX, yMid, plotX + plotW, yMid, spec.gridColor, 1.0));
+    vecPush(children, dashedLineNode(spec.id + ".g2", plotX, yMax, plotX + plotW, yMax, spec.gridColor, 1.0));
+    vecPush(children, textNode(spec.id + ".yl0", plotX - 12.0, y0 - 7.0, "0", FontMono, 12.0, 500, spec.labelColor, AlignRight));
+    vecPush(children, textNode(spec.id + ".yl1", plotX - 12.0, yMid - 7.0, show(floatToInt(yTop * 0.5 + 0.5)), FontMono, 12.0, 500, spec.labelColor, AlignRight));
+    vecPush(children, textNode(spec.id + ".yl2", plotX - 12.0, yMax - 7.0, show(floatToInt(yTop + 0.5)), FontMono, 12.0, 500, spec.labelColor, AlignRight));
+
+    let p = clampUnit(spec.progress);
+    let permille = clampInt(floatToInt(p * 1000.0 + 0.5), 0, 1000);
+    let visCount = chartVisibleBuckets(clampInt(n, 0, 10000), permille);
+
+    if (n > 0 && visCount > 0) {
+        let slotW = plotW / intToFloat(n);
+        let gapW = clampFloat(slotW * 0.28, 3.0, 14.0);
+        let barW = if (slotW - gapW > 4.0) slotW - gapW else 4.0;
+        let i = cell 0;
+        while (@i < visCount) {
+            // Smooth staggered per-bar height rise; scaled to 0.86 so every bar reaches 100% at progress == 1.0.
+            let barStart = (intToFloat(@i) / intToFloat(n)) * 0.86;
+            let localGrow = clampUnit((p - barStart) / 0.14);
+            let v = vecAt(vals, @i);
+            let bh = clampFloat((v / yTop) * plotH * localGrow, 0.0, plotH);
+            if (bh > 1.0) {
+                let bx = plotX + intToFloat(@i) * slotW + (slotW - barW) * 0.5;
+                let by = plotBot - bh;
+                let isHi = (spec.activeIdx >= 0 && @i == spec.activeIdx);
+                let col = if (isHi) spec.highlightColor else spec.barColor;
+                vecPush(children, rectNode(
+                    spec.id + ".bar_" + show(@i),
+                    bx, by, barW, bh, 4.0, col, None, None
+                ))
+            };
+            i <- @i + 1
+        };
+
+        // Optional linked vertical crosshair.
+        if (spec.activeIdx >= 0 && spec.activeIdx < visCount) {
+            let cx = plotX + (intToFloat(spec.activeIdx) + 0.5) * slotW;
+            vecPush(children, lineNode(spec.id + ".xhair", cx, plotY, cx, plotBot, spec.crosshairColor, 1.2))
+        }
+    };
+
+    // Optional X-axis labels.
+    let xVec: Vec String = vecNew();
+    let xlCur = cell spec.xLabels;
+    while (true) {
+        match @xlCur {
+            Nil -> break,
+            Cons(lbl, rest) -> { vecPush(xVec, lbl); xlCur <- rest },
+        }
+    };
+    let xn = vecLen(xVec);
+    if (xn >= 2) {
+        let xi = cell 0;
+        while (@xi < xn) {
+            let frac = intToFloat(@xi) / intToFloat(xn - 1);
+            let lx = plotX + frac * plotW;
+            let align = if (@xi == 0) AlignLeft else if (@xi == xn - 1) AlignRight else AlignCenter;
+            vecPush(children, textNode(
+                spec.id + ".xl_" + show(@xi),
+                lx, plotBot + 10.0, vecAt(xVec, @xi), FontMono, 12.0, 400, spec.labelColor, align
+            ));
+            xi <- @xi + 1
+        }
+    };
+
+    groupNode(
+        spec.id,
+        Transform2D { ..transformIdentity(), tx: spec.x, ty: spec.y },
+        1.0,
+        None,
+        vecToList(children)
+    )
+}
+
+// ============================================================================
+// 8. Pure-SDF Loom Brand Shuttle Mark (`loomMarkComponent`)
+// ============================================================================
+
+pub data LoomMarkSpec {
+    id: String,
+    cx: Float,
+    cy: Float,
+    scale: Float,         // canonical 26x22 shuttle units scaled by `scale`
+    weftProgress: Float,  // 0.0 .. 1.0 progressive horizontal cobalt weft weave
+    blinkLid: Float,      // 0.0 (open) .. 1.0 (closed micro-blink)
+    eyeDir: Float,        // -1.0 .. 1.0 horizontal eye glance
+    bodyColor: Rgba,      // #FAFAFA capsule body
+    eyeColor: Rgba,       // #09090B punched-out eyes
+    weftColor: Rgba,      // #60A5FA cobalt weft thread
+    warpColor: Rgba,      // hairline vertical warp threads
+    canvasColor: Rgba,    // background color for clean over/under weave knockout
+    showTile: Bool,       // optional dark architectural tile behind shuttle
+    tileBg: Rgba,
+    tileBorder: Rgba,
+    tileShadow: Option Shadow,
+}
+
+/// Pure-SDF vector recreation of Loom's iconic Shuttle mascot (canonical 26×22 grid):
+/// hairline vertical warps, woven over/under accent weft, crisp rounded capsule body,
+/// and two punched-out pill eyes with optional subtle blink & glance.
+pub def loomMarkComponent(spec: LoomMarkSpec): SceneNode = {
+    let sc = clampFloat(spec.scale, 0.4, 24.0);
+    let children: Vec SceneNode = vecNew();
+    let ox = spec.cx - 13.0 * sc;
+    let oy = spec.cy - 11.0 * sc;
+
+    // Optional rounded square tile container (for hero emblem lockup).
+    if (spec.showTile) {
+        let tileSz = 38.0 * sc;
+        let tileR = 9.5 * sc;
+        vecPush(children, rectNode(
+            spec.id + ".tile",
+            spec.cx - tileSz * 0.5, spec.cy - tileSz * 0.5,
+            tileSz, tileSz, tileR,
+            spec.tileBg,
+            Some(hairline(spec.tileBorder)),
+            spec.tileShadow
+        ))
+    };
+
+    // Canonical Loom Shuttle coordinates (`loom/ui/src/brand/shuttle.sdr`):
+    let warpX0 = ox + 8.5 * sc;
+    let warpX1 = ox + 17.5 * sc;
+    let warpTop = oy + 2.2 * sc;
+    let warpBot = oy + 19.8 * sc;
+    let warpT = clampFloat(1.0 * sc, 1.0, 12.0);
+    let fellY = oy + 13.8 * sc;
+    let weftT = clampFloat(1.65 * sc, 1.2, 18.0);
+    let rowL = ox + 2.5 * sc;
+    let rowR = ox + 23.5 * sc;
+    let wp = clampUnit(spec.weftProgress);
+    let weftCurR = rowL + (rowR - rowL) * wp;
+
+    // 1. Base horizontal accent weft.
+    if (weftCurR - rowL > 0.5) {
+        vecPush(children, rectNode(
+            spec.id + ".weft",
+            rowL - weftT * 0.5, fellY - weftT * 0.5,
+            (weftCurR - rowL) + weftT, weftT, weftT * 0.5,
+            spec.weftColor, None, None
+        ))
+    };
+
+    // 2. Two hairline vertical warps.
+    vecPush(children, rectNode(
+        spec.id + ".warp0",
+        warpX0 - warpT * 0.5, warpTop, warpT, warpBot - warpTop, warpT * 0.5,
+        spec.warpColor, None, None
+    ));
+    vecPush(children, rectNode(
+        spec.id + ".warp1",
+        warpX1 - warpT * 0.5, warpTop, warpT, warpBot - warpTop, warpT * 0.5,
+        spec.warpColor, None, None
+    ));
+
+    // 3. True over/under weave knockout over warp 0 (matching `shWeftOver`).
+    if (weftCurR >= warpX0) {
+        let patchW = warpT + 2.2 * sc;
+        let koBg = if (spec.showTile) spec.tileBg else spec.canvasColor;
+        vecPush(children, rectNode(
+            spec.id + ".over_ko",
+            warpX0 - patchW * 0.5, fellY - weftT * 0.5 - 0.5,
+            patchW, weftT + 1.0, 0.0,
+            koBg, None, None
+        ));
+        vecPush(children, rectNode(
+            spec.id + ".over_weft",
+            warpX0 - patchW * 0.5, fellY - weftT * 0.5,
+            patchW, weftT, 0.0,
+            spec.weftColor, None, None
+        ))
+    };
+
+    // 4. Capsule shuttle body (14.8 x 8.8, full pill radius).
+    let bodyW = 14.8 * sc;
+    let bodyH = 8.8 * sc;
+    let bodyCx = ox + 13.0 * sc;
+    let bodyCy = oy + 10.6 * sc;
+    vecPush(children, rectNode(
+        spec.id + ".body",
+        bodyCx - bodyW * 0.5, bodyCy - bodyH * 0.5,
+        bodyW, bodyH, bodyH * 0.5,
+        spec.bodyColor, None, None
+    ));
+
+    // 5. Two punched-out rounded eyes with subtle blink & glance.
+    let lid = clampUnit(spec.blinkLid);
+    let dir = clampFloat(spec.eyeDir, -1.0, 1.0);
+    let eyeGap = (4.2 - 0.4 * (if (dir < 0.0) 0.0 - dir else dir)) * sc;
+    let eyeW = (2.15 + 0.65 * lid) * sc;
+    let eyeHOpen = 2.85 * sc;
+    let minEyeH = clampFloat(0.55 * sc, 1.0, eyeHOpen);
+    let eyeH = clampFloat(eyeHOpen * (1.0 - lid), minEyeH, eyeHOpen);
+    let eyeR = (if (eyeW < eyeH) eyeW else eyeH) * 0.5;
+    let ecx = bodyCx + dir * 1.8 * sc;
+    let ecy = bodyCy - 0.2 * sc - eyeH * 0.5 + (eyeHOpen - eyeH) * 0.34;
+    vecPush(children, rectNode(
+        spec.id + ".eye_l",
+        ecx - eyeGap * 0.5 - eyeW * 0.5, ecy, eyeW, eyeH, eyeR,
+        spec.eyeColor, None, None
+    ));
+    vecPush(children, rectNode(
+        spec.id + ".eye_r",
+        ecx + eyeGap * 0.5 - eyeW * 0.5, ecy, eyeW, eyeH, eyeR,
+        spec.eyeColor, None, None
+    ));
+
+    groupNode(spec.id, transformIdentity(), 1.0, None, vecToList(children))
 }

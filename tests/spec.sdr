@@ -25,7 +25,8 @@ use zoetrope.scene.color.{
     rgb, rgba, hex, lerpColor, colObsidianBg, colObsidianText, colGlacierCobalt, colPaperBg, colPaperInk
 }
 use zoetrope.scene.geom.{
-    rect2, transformIdentity, aabbIntersects, aabbOverlapArea, aabbOutOfCanvas, textOverflowsContainer
+    rect2, transformIdentity, aabbIntersects, aabbOverlapArea, aabbOutOfCanvas, textOverflowsContainer,
+    chartVisibleBuckets, chartStepCeiling
 }
 use zoetrope.scene.node.{
     NodeText, FontSans, FontMono, AlignLeft, AlignCenter,
@@ -42,6 +43,7 @@ use zoetrope.audio.synth.{AudioCue, CueKeyClick, CueSpringPop, CueWhoosh, CueChi
 use zoetrope.inspect.inspect.{inspectScene, inspectComposition, reportToJson}
 use zoetrope.demos.dev_launch.{devLaunchComposition, devLaunchKeyframes, devLaunchScene}
 use zoetrope.demos.social_card.{socialCardComposition, socialCardKeyframes, socialCardScene}
+use zoetrope.demos.loom_launch.{loomLaunchComposition, loomLaunchKeyframes, loomLaunchScene}
 
 def assertTrue(failures: Cell Int, name: String, cond: Bool): Void =
     if (!cond) {
@@ -128,6 +130,11 @@ def testColorGeomAndTypography(f: Cell Int): Void = {
     assertTrue(f, "oob_detect", aabbOutOfCanvas(-10, 0, 100, 100, 1920, 1080, 0));
     assertTrue(f, "in_bounds", !aabbOutOfCanvas(10, 10, 1900, 1070, 1920, 1080, 0));
     assertTrue(f, "text_overflow_detect", textOverflowsContainer(320, 40, 300, 60, 4));
+    assertTrue(f, "chart_vis_zero", chartVisibleBuckets(24, 0) == 0);
+    assertTrue(f, "chart_vis_full", chartVisibleBuckets(24, 1000) == 24);
+    assertTrue(f, "chart_vis_half", chartVisibleBuckets(24, 500) == 12);
+    assertTrue(f, "chart_step_ceil_10", chartStepCeiling(10) == 10);
+    assertTrue(f, "chart_step_ceil_13", chartStepCeiling(13) == 16);
 
     let zh = "零浏览器依赖，纯函数动画";
     assertTrue(f, "utf8_count_zh", utf8CharCount(zh) == 12);
@@ -217,7 +224,12 @@ def testVisualIntrospection(f: Cell Int): Void = {
     let rep2 = inspectComposition(socialCardComposition(), socialCardScene, socialCardKeyframes(), None);
     let j2 = reportToJson(rep2);
     if (!rep2.ok) printLn(j2);
-    assertTrue(f, "demo2_inspect_clean", rep2.ok && rep2.totalIssues == 0)
+    assertTrue(f, "demo2_inspect_clean", rep2.ok && rep2.totalIssues == 0);
+
+    let rep3 = inspectComposition(loomLaunchComposition(), loomLaunchScene, loomLaunchKeyframes(), None);
+    let j3 = reportToJson(rep3);
+    if (!rep3.ok) printLn(j3);
+    assertTrue(f, "loom_launch_inspect_clean", rep3.ok && rep3.totalIssues == 0)
 }
 
 def testParallelDeterminism(f: Cell Int): Void = {
