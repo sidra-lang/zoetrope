@@ -9,9 +9,30 @@ int32_t zoe_font_measure(
 ) {
     (void)weight;
     if (!out_metrics) return -1;
-    size_t n = text ? strlen(text) : 0;
-    double advFactor = (family == 1) ? 0.60 : 0.56;
-    out_metrics[0] = (double)n * (size * advFactor + tracking);
+    double asciiAdv = (family == 1) ? 0.60 : 0.56;
+    double width = 0.0;
+    if (text) {
+        const unsigned char *p = (const unsigned char *)text;
+        while (*p) {
+            unsigned char b = *p;
+            if (b < 0x80) {
+                width += size * asciiAdv + tracking;
+                p += 1;
+            } else if ((b & 0xE0) == 0xC0 && p[1]) {
+                width += size * 0.60 + tracking;
+                p += 2;
+            } else if ((b & 0xF0) == 0xE0 && p[1] && p[2]) {
+                width += size * 1.00 + tracking;
+                p += 3;
+            } else if ((b & 0xF8) == 0xF0 && p[1] && p[2] && p[3]) {
+                width += size * 1.00 + tracking;
+                p += 4;
+            } else {
+                p += 1;
+            }
+        }
+    }
+    out_metrics[0] = width;
     out_metrics[1] = size * 0.80;
     out_metrics[2] = size * 0.22;
     return 0;
