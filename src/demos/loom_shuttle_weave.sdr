@@ -289,9 +289,9 @@ def pulseBlink(frame: Int, f0: Int, f1: Int): Float =
 /// Complete continuous 930-frame world-space choreography for the Loom Shuttle.
 def evalShuttlePose(frame: Int): ShuttlePose = {
     let homeX = 960.0; let homeY = 500.0;
-    let m1X = 824.0; let m1Y = 135.0;
+    let m1X = 824.0; let m1Y = 141.0;
     let m2X = 824.0; let m2Y = 335.0;
-    let m3X = 824.0; let m3Y = 535.0;
+    let m3X = 824.0; let m3Y = 529.0;
     let c1X = 1052.0; let c1Y = 194.0;
     let c2X = 1052.0; let c2Y = 424.0;
     let c3X = 1052.0; let c3Y = 654.0;
@@ -539,7 +539,7 @@ def wovenStageBackground(camY: Float): SceneNode = {
     groupNode("stage.grid", transformIdentity(), 1.0, None, vecToList(ch))
 }
 
-/// Mobile-readable right-aligned multi-line human chat bubble (29.5px Sans, soft flat gray fill,
+/// Mobile-readable right-aligned punchy human chat bubble (32px Sans, adaptive single-line width,
 /// tight bottom-right speech corner, zero card chrome).
 def userChatBubble(
     id: String,
@@ -548,9 +548,9 @@ def userChatBubble(
     text: String,
     boopPulse: Float
 ): SceneNode = {
-    let fontSize = 29.5;
-    let tracking = -0.30;
-    let maxTextW = 568.0;
+    let fontSize = 32.0;
+    let tracking = -0.35;
+    let maxTextW = 640.0;
     let lines = wrapTextLines(text, maxTextW, FontSans, fontSize, 500, tracking);
     let widest = cell 0.0;
     let lineCnt = cell 0;
@@ -566,12 +566,12 @@ def userChatBubble(
             },
         }
     };
-    let padX = 26.0;
-    let padY = 14.0;
+    let padX = 28.0;
+    let padY = 18.0;
     let stepY = fontSize * 1.24;
-    let textH = if (@lineCnt <= 1) fontSize * 1.16 else intToFloat(@lineCnt - 1) * stepY + fontSize * 1.16;
-    let w = clampFloat(@widest + padX * 2.0, 260.0, 704.0);
-    let h = clampFloat(textH + padY * 2.0, 68.0, 102.0);
+    let textH = if (@lineCnt <= 1) fontSize * 1.18 else intToFloat(@lineCnt - 1) * stepY + fontSize * 1.18;
+    let w = clampFloat(@widest + padX * 2.0, 220.0, 704.0);
+    let h = clampFloat(textH + padY * 2.0, 74.0, 114.0);
     let x = rightX - w;
     let sc = 1.0 + boopPulse * 0.028;
     let fillCol = lerpColor(colChatUserBg(), colChatUserBoop(), clampUnit(boopPulse));
@@ -580,7 +580,7 @@ def userChatBubble(
     vecPush(ch, rectNode(id + ".tail", x + w - 24.0, y + h - 24.0, 24.0, 24.0, 6.0, fillCol, None, None));
     vecPush(ch, NodeText {
         id: id + ".txt",
-        x: x + padX, y: y + padY, maxWidth: maxTextW, maxHeight: h - 8.0,
+        x: x + padX, y: y + padY, maxWidth: maxTextW, maxHeight: h - 10.0,
         text: text, family: FontSans, size: fontSize, weight: 500,
         tracking: tracking, lineHeight: 1.24, color: colInkPrimary(), align: AlignLeft,
         revealChars: -1, highlightWord: "", highlightColor: colInkPrimary(), highlightBg: None,
@@ -592,20 +592,20 @@ def userChatBubble(
     )
 }
 
-/// Mobile-readable left-aligned instant assistant reply bubble (25px Sans, matching colored dot, tight bottom-left corner).
+/// Mobile-readable left-aligned instant assistant reply bubble (27.5px Sans, matching colored dot, tight bottom-left corner).
 def assistantReplyBubble(id: String, leftX: Float, y: Float, text: String, dotCol: Rgba): SceneNode = {
-    let m = measureTextLine(text, FontSans, 25.0, 500, -0.20);
-    let w = clampFloat(m.width + 72.0, 240.0, 690.0);
-    let h = 54.0;
+    let m = measureTextLine(text, FontSans, 27.5, 500, -0.25);
+    let w = clampFloat(m.width + 78.0, 220.0, 690.0);
+    let h = 62.0;
     groupNode(id, transformIdentity(), 1.0, None, [
-        rectNode(id + ".bg", leftX, y, w, h, 18.0, colChatReplyBg(), None, Some(softShadow(6.0, 14.0, 14))),
-        rectNode(id + ".tail", leftX, y + h - 18.0, 18.0, 18.0, 5.0, colChatReplyBg(), None, None),
-        circleNode(id + ".dot", leftX + 26.0, y + h * 0.5, 5.5, dotCol, None),
+        rectNode(id + ".bg", leftX, y, w, h, 20.0, colChatReplyBg(), None, Some(softShadow(6.0, 16.0, 14))),
+        rectNode(id + ".tail", leftX, y + h - 20.0, 20.0, 20.0, 6.0, colChatReplyBg(), None, None),
+        circleNode(id + ".dot", leftX + 28.0, y + h * 0.5, 6.0, dotCol, None),
         NodeText {
             id: id + ".txt",
-            x: leftX + 44.0, y: y + 12.5, maxWidth: w - 52.0, maxHeight: 34.0,
-            text: text, family: FontSans, size: 25.0, weight: 500,
-            tracking: -0.20, lineHeight: 1.2, color: colInkPrimary(), align: AlignLeft,
+            x: leftX + 47.0, y: y + 14.5, maxWidth: w - 54.0, maxHeight: 38.0,
+            text: text, family: FontSans, size: 27.5, weight: 500,
+            tracking: -0.25, lineHeight: 1.2, color: colInkPrimary(), align: AlignLeft,
             revealChars: -1, highlightWord: "", highlightColor: colInkPrimary(), highlightBg: None,
         },
     ])
@@ -1028,9 +1028,9 @@ pub def loomShuttleWeaveScene(frame: Int, fps: Int): Scene = {
             ))
         };
 
-        // Turn 1: User Msg 1 (`84..186`) + Instant Loom Reply 1 (`196..250`, pops right after Task 1 spawns!)
+        // Turn 1: User Msg 1 (`104..178`) + Instant Loom Reply 1 (`192..254`, pops right after Task 1 spawns!)
         let m1S = springDelayed(frame, 34, fps, springBouncy());
-        let m1A = clampUnit(m1S) * stagePanelAlpha * camSafeAlpha(84.0 + camY, 186.0 + camY);
+        let m1A = clampUnit(m1S) * stagePanelAlpha * camSafeAlpha(104.0 + camY, 178.0 + camY);
         if (m1A > 0.02) {
             let boop1 = pulseBlink(frame, 125, 138);
             vecPush(nodes, groupNode(
@@ -1038,24 +1038,24 @@ pub def loomShuttleWeaveScene(frame: Int, fps: Int): Scene = {
                 transformTranslate(0.0 - sideSlide, camY + (1.0 - m1S) * 20.0),
                 m1A,
                 None,
-                [userChatBubble("msg.1", chatRight, 84.0, "Hey, iOS login broke after deploy — can you fix it asap?", boop1)]
+                [userChatBubble("msg.1", chatRight, 104.0, "iOS login is broken!!", boop1)]
             ))
         };
         let r1S = springDelayed(frame, 182, fps, springBouncy());
-        let r1A = clampUnit(r1S) * stagePanelAlpha * camSafeAlpha(196.0 + camY, 250.0 + camY);
+        let r1A = clampUnit(r1S) * stagePanelAlpha * camSafeAlpha(192.0 + camY, 254.0 + camY);
         if (r1A > 0.02) {
             vecPush(nodes, groupNode(
                 "msg.rep1_g",
                 transformTranslate(0.0 - sideSlide, camY + (1.0 - r1S) * 14.0),
                 r1A,
                 None,
-                [assistantReplyBubble("msg.rep1", 48.0, 196.0, "On it — spawned ios-oauth", colThreadCobalt())]
+                [assistantReplyBubble("msg.rep1", 48.0, 192.0, "I'm fixing it now!", colThreadCobalt())]
             ))
         };
 
-        // Turn 2: User Msg 2 (`284..386`) + Instant Loom Reply 2 (`396..450`, pops right after GPT review spawns!)
+        // Turn 2: User Msg 2 (`298..372`) + Instant Loom Reply 2 (`386..448`, pops right after GPT review spawns!)
         let m2S = springDelayed(frame, 212, fps, springBouncy());
-        let m2A = clampUnit(m2S) * stagePanelAlpha * camSafeAlpha(284.0 + camY, 386.0 + camY);
+        let m2A = clampUnit(m2S) * stagePanelAlpha * camSafeAlpha(298.0 + camY, 372.0 + camY);
         if (m2A > 0.02) {
             let boop2 = pulseBlink(frame, 250, 260);
             vecPush(nodes, groupNode(
@@ -1063,24 +1063,24 @@ pub def loomShuttleWeaveScene(frame: Int, fps: Int): Scene = {
                 transformTranslate(0.0 - sideSlide, camY + (1.0 - m2S) * 20.0),
                 m2A,
                 None,
-                [userChatBubble("msg.2", chatRight, 284.0, "Oh btw, can you have GPT do a code review on PR #421?", boop2)]
+                [userChatBubble("msg.2", chatRight, 298.0, "this time let GPT review it", boop2)]
             ))
         };
         let r2S = springDelayed(frame, 288, fps, springBouncy());
-        let r2A = clampUnit(r2S) * stagePanelAlpha * camSafeAlpha(396.0 + camY, 450.0 + camY);
+        let r2A = clampUnit(r2S) * stagePanelAlpha * camSafeAlpha(386.0 + camY, 448.0 + camY);
         if (r2A > 0.02) {
             vecPush(nodes, groupNode(
                 "msg.rep2_g",
                 transformTranslate(0.0 - sideSlide, camY + (1.0 - r2S) * 14.0),
                 r2A,
                 None,
-                [assistantReplyBubble("msg.rep2", 48.0, 396.0, "Sent PR #421 to GPT", colThreadMint())]
+                [assistantReplyBubble("msg.rep2", 48.0, 386.0, "Sure, GPT is on it!", colThreadMint())]
             ))
         };
 
-        // Turn 3: User Msg 3 (`484..586`) + Instant Loom Reply 3 (`596..650`, pops right after Task 3 spawns!)
+        // Turn 3: User Msg 3 (`492..566`) + Instant Loom Reply 3 (`580..642`, pops right after Task 3 spawns!)
         let m3S = springDelayed(frame, 228, fps, springBouncy());
-        let m3A = clampUnit(m3S) * stagePanelAlpha * camSafeAlpha(484.0 + camY, 586.0 + camY);
+        let m3A = clampUnit(m3S) * stagePanelAlpha * camSafeAlpha(492.0 + camY, 566.0 + camY);
         if (m3A > 0.02) {
             let boop3 = pulseBlink(frame, 314, 324);
             vecPush(nodes, groupNode(
@@ -1088,24 +1088,24 @@ pub def loomShuttleWeaveScene(frame: Int, fps: Int): Scene = {
                 transformTranslate(0.0 - sideSlide, camY + (1.0 - m3S) * 20.0),
                 m3A,
                 None,
-                [userChatBubble("msg.3", chatRight, 484.0, "Wait, new idea — let's spin up a 2.5D game engine!", boop3)]
+                [userChatBubble("msg.3", chatRight, 492.0, "i wanna build a new game engine", boop3)]
             ))
         };
         let r3S = springDelayed(frame, 352, fps, springBouncy());
-        let r3A = clampUnit(r3S) * stagePanelAlpha * camSafeAlpha(596.0 + camY, 650.0 + camY);
+        let r3A = clampUnit(r3S) * stagePanelAlpha * camSafeAlpha(580.0 + camY, 642.0 + camY);
         if (r3A > 0.02) {
             vecPush(nodes, groupNode(
                 "msg.rep3_g",
                 transformTranslate(0.0 - sideSlide, camY + (1.0 - r3S) * 14.0),
                 r3A,
                 None,
-                [assistantReplyBubble("msg.rep3", 48.0, 596.0, "Spinning up orrery-2.5d", colThreadIndigo())]
+                [assistantReplyBubble("msg.rep3", 48.0, 580.0, "Swarming it — let's explore!", colThreadIndigo())]
             ))
         };
 
-        // Turn 4: User Msg 4 (`684..786`) + Assistant Reply 4 (`796..850`, pops after Shuttle pulls Dec 19 card back!)
+        // Turn 4: User Msg 4 (`686..760`) + Assistant Reply 4 (`774..836`, pops after Shuttle pulls Dec 19 card back!)
         let m4S = springDelayed(frame, 384, fps, springBouncy());
-        let m4A = clampUnit(m4S) * stagePanelAlpha * camSafeAlpha(684.0 + camY, 786.0 + camY);
+        let m4A = clampUnit(m4S) * stagePanelAlpha * camSafeAlpha(686.0 + camY, 760.0 + camY);
         if (m4A > 0.02) {
             let boop4 = pulseBlink(frame, 662, 676);
             vecPush(nodes, groupNode(
@@ -1113,18 +1113,18 @@ pub def loomShuttleWeaveScene(frame: Int, fps: Int): Scene = {
                 transformTranslate(0.0 - sideSlide, camY + (1.0 - m4S) * 20.0),
                 m4A,
                 None,
-                [userChatBubble("msg.4", chatRight, 684.0, "Also, what happened to that idea from last week?", boop4)]
+                [userChatBubble("msg.4", chatRight, 686.0, "continue the idea from last week", boop4)]
             ))
         };
         let repS = springDelayed(frame, 664, fps, springBouncy());
-        let repA = clampUnit(repS) * stagePanelAlpha * camSafeAlpha(796.0 + camY, 850.0 + camY);
+        let repA = clampUnit(repS) * stagePanelAlpha * camSafeAlpha(774.0 + camY, 836.0 + camY);
         if (repA > 0.02) {
             vecPush(nodes, groupNode(
                 "msg.reply_g",
                 transformTranslate(0.0 - sideSlide, camY + (1.0 - repS) * 14.0),
                 repA,
                 None,
-                [assistantReplyBubble("msg.reply", 48.0, 796.0, "Found it — resumed from Dec 19", colThreadAmber())]
+                [assistantReplyBubble("msg.reply", 48.0, 774.0, "Got it, keep going!", colThreadAmber())]
             ))
         };
 
@@ -1165,7 +1165,7 @@ pub def loomShuttleWeaveScene(frame: Int, fps: Int): Scene = {
                 [
                     parallelTaskCard(
                         "tsk.2", cardLeft, 322.0, cardW, cardH,
-                        "pr-review", "GPT", "Code review on PR #421", "PR #421 reviewed",
+                        "pr-review", "GPT", "Reviewing iOS login fix", "iOS fix reviewed",
                         "reviewing", colThreadMint(), prog2, done2, flip2,
                         1.0, "", frame, 1.5
                     ),
@@ -1247,7 +1247,7 @@ pub def loomShuttleWeaveScene(frame: Int, fps: Int): Scene = {
 
         // 4 Live Elastic Silk Threads (fade cleanly WITH their endpoint bubble & card during camera pan!)
         let th1Op = if (frame < 180) m1A else if (m1A < c1A) m1A else c1A;
-        match buildLiveThreadScreen("th.1", frame, 134, 180, 710, 778, 806, chatRight, 135.0, cardLeft, 194.0, shuttle, camY, colThreadCobalt(), 1.45, 0.0, th1Op) {
+        match buildLiveThreadScreen("th.1", frame, 134, 180, 710, 778, 806, chatRight, 141.0, cardLeft, 194.0, shuttle, camY, colThreadCobalt(), 1.45, 0.0, th1Op) {
             Some(n) -> vecPush(nodes, n),
             None -> (),
         };
@@ -1257,7 +1257,7 @@ pub def loomShuttleWeaveScene(frame: Int, fps: Int): Scene = {
             None -> (),
         };
         let th3Op = if (frame < 350) m3A else if (m3A < c3A) m3A else c3A;
-        match buildLiveThreadScreen("th.3", frame, 314, 350, 746, 786, 810, chatRight, 535.0, cardLeft, 654.0, shuttle, camY, colThreadIndigo(), 1.55, 48.0, th3Op) {
+        match buildLiveThreadScreen("th.3", frame, 314, 350, 746, 786, 810, chatRight, 529.0, cardLeft, 654.0, shuttle, camY, colThreadIndigo(), 1.55, 48.0, th3Op) {
             Some(n) -> vecPush(nodes, n),
             None -> (),
         };
@@ -1279,7 +1279,7 @@ pub def loomShuttleWeaveScene(frame: Int, fps: Int): Scene = {
             }))
         } else if (frame >= 670) {
             let th4Op = if (m4A < c4A) m4A else c4A;
-            match buildLiveThreadScreen("th.4", frame, 670, 670, 764, 790, 812, chatRight, 735.0, cardLeft, 884.0, shuttle, camY, colThreadAmber(), 1.80, 70.0, th4Op) {
+            match buildLiveThreadScreen("th.4", frame, 670, 670, 764, 790, 812, chatRight, 723.0, cardLeft, 884.0, shuttle, camY, colThreadAmber(), 1.80, 70.0, th4Op) {
                 Some(n) -> vecPush(nodes, n),
                 None -> (),
             }
