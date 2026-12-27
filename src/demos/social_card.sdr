@@ -220,7 +220,7 @@ pub def socialCardScene(frame: Int, fps: Int): Scene = {
         None,
         [
             circleNode("sc.ft_dot", 152.0, 932.0, 6.0, colPaperCobalt(), None),
-            textNode("sc.ft_brand", 168.0, 921.0, "zoetrope.sdr", FontMono, 17.0, 700, colPaperInk(), AlignLeft),
+            textNode("sc.ft_brand", 168.0, 921.0, "zoetrope", FontMono, 17.0, 700, colPaperInk(), AlignLeft),
             textNode("sc.ft_meta", 936.0, 922.0, "Pure Sidra  ·  Native arm64", FontMono, 15.0, 500, colPaperDim(), AlignRight),
         ]
     ));

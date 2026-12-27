@@ -1,4 +1,4 @@
-// Razor-thin macOS CoreText font measurement & alpha-mask rasterizer for zoetrope.sdr.
+// Razor-thin macOS CoreText font measurement & alpha-mask rasterizer for zoetrope.
 // Contains zero scene, layout, animation, or shape-drawing logic (all pure Sidra).
 #import <Foundation/Foundation.h>
 #import <AppKit/AppKit.h>

@@ -1,4 +1,4 @@
-# zoetrope.sdr — Compact API Reference (llms.txt)
+# zoetrope — Compact API Reference (llms.txt)
 
 ## Modules
 - `zoetrope` (facade): re-exports all public APIs

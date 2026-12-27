@@ -1,4 +1,4 @@
-# AGENTS.md — `zoetrope.sdr`
+# AGENTS.md — `zoetrope`
 
 Pure-Sidra programmatic motion graphics & video engine.
 

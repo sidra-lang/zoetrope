@@ -1,6 +1,6 @@
 ---
 name: zoetrope
-description: Pure-Sidra AI-Native programmatic motion graphics & video engine (`zoetrope.sdr`). Zero headless browser; deterministic `frame -> Scene`, closed-form O(1) springs, CoreText typography, analytical SDF AA rendering, visual self-inspection, and 60fps MP4/GIF export.
+description: Pure-Sidra AI-Native programmatic motion graphics & video engine (`zoetrope`). Zero headless browser; deterministic `frame -> Scene`, closed-form O(1) springs, CoreText typography, analytical SDF AA rendering, visual self-inspection, and 60fps MP4/GIF export.
 ---
 
 # Zoetrope Agent Skill

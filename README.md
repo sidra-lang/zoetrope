@@ -1,4 +1,4 @@
-# `zoetrope.sdr`
+# `zoetrope`
 
 Pure-Sidra **AI-Native Programmatic Motion Graphics & Video Engine** — zero Headless Chrome, zero Node.js, deterministic `frame -> Scene` evaluation, SMT-verified timeline & layout kernels, native multi-core rendering, and built-in Visual Self-Introspection.
 
