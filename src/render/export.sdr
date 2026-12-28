@@ -310,6 +310,8 @@ pub def exportContactSheet(
 
         let sheetScene = canvasScene(sheetW, sheetH, comp.fps, 0, colObsidianBg(), vecToList(chromeNodes));
         let sheetFb = renderScene(sheetScene);
+        let fbW = sheetFb.width;
+        let fbH = sheetFb.height;
 
         // Render and blit each downsampled keyframe tile.
         let k = cell 0;
@@ -321,10 +323,10 @@ pub def exportContactSheet(
             let oy = pad + headerH + r * (th + labelH + gap);
             let fb = renderScene(sceneFn(f, comp.fps));
             let thumb = downsampleRgba(fb.pixels, fb.width, fb.height, tw, th);
-            blitRgbaRegion(sheetFb.pixels, sheetW, sheetH, thumb, tw, th, ox, oy);
+            blitRgbaRegion(sheetFb.pixels, fbW, fbH, thumb, tw, th, ox, oy);
             k <- @k + 1
         };
 
-        writeRgbaPng(outPath, sheetFb.pixels, sheetW, sheetH)
+        writeRgbaPng(outPath, sheetFb.pixels, fbW, fbH)
     }
 }

@@ -983,8 +983,8 @@ def renderNode(fb: FrameBuffer, st: RenderState, node: SceneNode): Void = {
 
 /// Render an evaluated `Scene` into a freshly allocated RGBA8 `FrameBuffer`.
 pub def renderScene(scene: Scene): FrameBuffer = {
-    let w = clampInt(scene.width, 16, 4096);
-    let h = clampInt(scene.height, 16, 4096);
+    let w = clampInt(scene.width, 16, 16384);
+    let h = clampInt(scene.height, 16, 16384);
     let pixels = bytesZeroed(w * h * 4);
     clearBuffer(pixels, w, h, scene.background);
     let fb = FrameBuffer { width: w, height: h, pixels: pixels };

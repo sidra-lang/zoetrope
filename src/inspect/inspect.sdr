@@ -521,7 +521,10 @@ pub def inspectComposition(
     };
     match contactSheetOut {
         Some(path) -> {
-            let _ = exportContactSheet(comp, sceneFn, frames, 4, 420, path);
+            let nFrames = vecLen(diags);
+            let csCols = if (nFrames > 32) 6 else 4;
+            let csThumbW = if (nFrames > 32) 320 else 420;
+            let _ = exportContactSheet(comp, sceneFn, frames, csCols, csThumbW, path);
             ()
         },
         None -> (),
