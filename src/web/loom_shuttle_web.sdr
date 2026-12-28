@@ -1,0 +1,39 @@
+// Web Canvas 2D Entry Module for `loom-shuttle-weave` (30s 5-Act Shuttle Product Film).
+// Compiled via `sidra build --target js` — shares 100% of `zoetrope.time.*`,
+// `zoetrope.scene.*`, and `zoetrope.demos.loom_shuttle_weave` as the single source of truth.
+
+use zoetrope.time.kernel.{clampInt}
+use zoetrope.demos.loom_shuttle_weave.{loomShuttleWeaveComposition, loomShuttleWeaveSceneThemed}
+use zoetrope.web.canvas.{
+    webClampFrame, webFrameFromTimeMs, webBackingDim, renderSceneToWebCanvas
+}
+
+pub def compositionWidth(): Int32 = intToI32(loomShuttleWeaveComposition().width)
+
+pub def compositionHeight(): Int32 = intToI32(loomShuttleWeaveComposition().height)
+
+pub def compositionFps(): Int32 = intToI32(loomShuttleWeaveComposition().fps)
+
+pub def compositionDurationFrames(): Int32 = intToI32(loomShuttleWeaveComposition().durationInFrames)
+
+pub def frameFromTimeMs(timeMs: Int32, loopFlag: Int32): Int32 = {
+    let comp = loomShuttleWeaveComposition();
+    let safeMs = clampInt(i32ToInt(timeMs), 0, 1000000000);
+    intToI32(webFrameFromTimeMs(safeMs, comp.fps, comp.durationInFrames, loopFlag != 0i32))
+}
+
+pub def backingDim(cssPx: Int32, dprMilli: Int32, maxDim: Int32): Int32 = {
+    let safeCss = clampInt(i32ToInt(cssPx), 1, 16384);
+    let safeDpr = clampInt(i32ToInt(dprMilli), 500, 6000);
+    let safeMax = clampInt(i32ToInt(maxDim), 1, 16384);
+    intToI32(webBackingDim(safeCss, safeDpr, safeMax))
+}
+
+/// Evaluate and paint frame `frame` (`0..1799`) onto the active Canvas 2D context.
+/// `theme`: `0` = Light Studio-Paper (canonical film), `1` = Dark Studio-Paper.
+pub def renderFrame(frame: Int32, theme: Int32): Void = {
+    let comp = loomShuttleWeaveComposition();
+    let f = webClampFrame(i32ToInt(frame), comp.durationInFrames);
+    let sc = loomShuttleWeaveSceneThemed(f, comp.fps, theme != 0i32);
+    renderSceneToWebCanvas(sc)
+}

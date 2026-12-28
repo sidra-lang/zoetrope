@@ -78,3 +78,7 @@ pub use zoetrope.audio.synth.{
     AudioCue, CueKeyClick, CueSpringPop, CueWhoosh, CueChime, CueBoing, CueNote,
     clampPcm16, synthesizeWav, writeWavFile
 }
+pub use zoetrope.web.canvas.{
+    AffineMatrix2D, webClampFrame, webFrameFromTimeMs, webBackingDim,
+    webAlignCode, transformToMatrix, renderSceneToWebCanvas
+}

@@ -26,7 +26,8 @@ use zoetrope.scene.color.{
     rgb, rgba, hex, lerpColor, colObsidianBg, colObsidianText, colGlacierCobalt, colPaperBg, colPaperInk
 }
 use zoetrope.scene.geom.{
-    rect2, transformIdentity, aabbIntersects, aabbOverlapArea, aabbOutOfCanvas, textOverflowsContainer,
+    Point2, Transform2D, pt, rect2, transformIdentity, applyTransformPoint,
+    aabbIntersects, aabbOverlapArea, aabbOutOfCanvas, textOverflowsContainer,
     chartVisibleBuckets, chartStepCeiling
 }
 use zoetrope.scene.node.{
@@ -45,7 +46,13 @@ use zoetrope.inspect.inspect.{inspectScene, inspectComposition, reportToJson}
 use zoetrope.demos.dev_launch.{devLaunchComposition, devLaunchKeyframes, devLaunchScene}
 use zoetrope.demos.social_card.{socialCardComposition, socialCardKeyframes, socialCardScene}
 use zoetrope.demos.loom_launch.{loomLaunchComposition, loomLaunchKeyframes, loomLaunchScene}
-use zoetrope.demos.loom_shuttle_weave.{loomShuttleWeaveComposition, loomShuttleWeaveKeyframes, loomShuttleWeaveScene}
+use zoetrope.demos.loom_shuttle_weave.{
+    loomShuttleWeaveComposition, loomShuttleWeaveKeyframes,
+    loomShuttleWeaveScene, loomShuttleWeaveSceneThemed
+}
+use zoetrope.web.canvas.{
+    webClampFrame, webFrameFromTimeMs, webBackingDim, webAlignCode, transformToMatrix
+}
 
 def assertTrue(failures: Cell Int, name: String, cond: Bool): Void =
     if (!cond) {
@@ -244,7 +251,53 @@ def testVisualIntrospection(f: Cell Int): Void = {
     let rep4 = inspectComposition(loomShuttleWeaveComposition(), loomShuttleWeaveScene, loomShuttleWeaveKeyframes(), None);
     let j4 = reportToJson(rep4);
     if (!rep4.ok) printLn(j4);
-    assertTrue(f, "loom_shuttle_weave_inspect_clean", rep4.ok && rep4.totalIssues == 0)
+    assertTrue(f, "loom_shuttle_weave_inspect_clean", rep4.ok && rep4.totalIssues == 0);
+
+    let rep4Dark = inspectComposition(
+        loomShuttleWeaveComposition(),
+        (fr: Int, fps: Int) -> loomShuttleWeaveSceneThemed(fr, fps, true),
+        loomShuttleWeaveKeyframes(),
+        None
+    );
+    let j4d = reportToJson(rep4Dark);
+    if (!rep4Dark.ok) printLn(j4d);
+    assertTrue(f, "loom_shuttle_weave_dark_inspect_clean", rep4Dark.ok && rep4Dark.totalIssues == 0)
+}
+
+def testWebCanvasKernels(f: Cell Int): Void = {
+    assertTrue(f, "web_clamp_lo", webClampFrame(-10, 1800) == 0);
+    assertTrue(f, "web_clamp_mid", webClampFrame(720, 1800) == 720);
+    assertTrue(f, "web_clamp_hi", webClampFrame(2400, 1800) == 1799);
+
+    assertTrue(f, "web_time_zero", webFrameFromTimeMs(0, 60, 1800, true) == 0);
+    assertTrue(f, "web_time_mid", webFrameFromTimeMs(15000, 60, 1800, true) == 900);
+    assertTrue(f, "web_time_loop", webFrameFromTimeMs(30000, 60, 1800, true) == 0);
+    assertTrue(f, "web_time_loop_wrap", webFrameFromTimeMs(31000, 60, 1800, true) == 60);
+    assertTrue(f, "web_time_noloop_end", webFrameFromTimeMs(45000, 60, 1800, false) == 1799);
+
+    assertTrue(f, "web_backing_1x", webBackingDim(960, 1000, 3840) == 960);
+    assertTrue(f, "web_backing_2x", webBackingDim(960, 2000, 3840) == 1920);
+    assertTrue(f, "web_backing_cap", webBackingDim(2400, 2000, 3840) == 3840);
+    assertTrue(f, "web_align_codes", webAlignCode(AlignLeft) == 0 && webAlignCode(AlignCenter) == 1);
+
+    let tr = Transform2D {
+        tx: 42.5,
+        ty: -18.25,
+        sx: 1.15,
+        sy: 0.85,
+        rotDeg: 17.5,
+        skewXDeg: 6.0,
+        skewYDeg: -4.0,
+        anchorX: 320.0,
+        anchorY: 180.0,
+    };
+    let m = transformToMatrix(tr);
+    let p = pt(485.0, 260.0);
+    let expected = applyTransformPoint(tr, p);
+    let actualX = m.a * p.x + m.c * p.y + m.e;
+    let actualY = m.b * p.x + m.d * p.y + m.f;
+    assertNear(f, "web_matrix_x", actualX, expected.x, 0.0001);
+    assertNear(f, "web_matrix_y", actualY, expected.y, 0.0001)
 }
 
 def testParallelDeterminism(f: Cell Int): Void = {
@@ -276,6 +329,7 @@ pub def main(): Void = {
     testColorGeomAndTypography(failures);
     testRasterPngAndAudio(failures);
     testVisualIntrospection(failures);
+    testWebCanvasKernels(failures);
     testParallelDeterminism(failures);
     if (@failures == 0) {
         printLn("ALL ZOETROPE TESTS PASSED")
