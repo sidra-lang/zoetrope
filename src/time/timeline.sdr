@@ -2,7 +2,7 @@
 // Pure frame-indexed model: `scene(frame, fps) -> Scene`.
 
 use std.option.{Option, Some, None}
-use std.list.{listLen}
+use std.control.len
 use std.math.{isFinite}
 use std.vec.{Vec, vecNew, vecPush, vecLen, vecAt, vecToList}
 use zoetrope.time.kernel.{
