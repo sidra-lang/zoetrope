@@ -1,12 +1,12 @@
-// Tamp 38s High-Scale Close-Up Launch Film (`tamp-launch`, 1920x1080 @ 60fps, 2280 frames).
+// Tamp 39.5s High-Scale Close-Up Launch Film (`tamp-launch`, 1920x1080 @ 60fps, 2370 frames).
 // Features ultra-long inertial warp scrolling + giant minimalist kinetic callout headers
-// engineered so massive file/selection scale is unmistakable even at 500px / 360px feed widths:
+// + live `tail -f` downward-growing minimap & appending ticker while editing rock-steady:
 //   Act 1 (0.0-7.0s,   f=0..420):     2.9 MB binary vs 1.0 GB log -> warp scroll 1..8.42M lines (0..612 MB) -> 681 ms hold
 //   Act 2 (7.0-13.5s,  f=420..810):   500 MB single-line JSON -> Cmd+Shift+F -> warp scroll 1..12.48M lines -> select node
 //   Act 3 (13.5-20.0s, f=810..1200):  100,000+ cursors -> endless cursor warp scroll 1..64.8k lines -> sync type deadline_ms
-//   Act 4 (20.0-26.5s, f=1200..1590): 10 GB Live Filter -> scan scroll 0..6.8 GB (142.8M lines) -> edit [acked] (15-22 GB/s)
-//   Act 5 (26.5-33.0s, f=1590..1980): Dual 512 MB (1 GB) Diff -> synced warp scroll 1..5.24M lines -> hold (28 ms · 120 Hz)
-//   Act 6 (33.0-38.0s, f=1980..2280): Minimalist Keynote lockup (~4.3s steady hold)
+//   Act 4 (20.0-28.0s, f=1200..1680): 10 GB Live Filter -> scan warp + edit [acked] while live tail appends (10.04->10.22 GB, +18.4 MB/s)
+//   Act 5 (28.0-34.5s, f=1680..2070): Dual 512 MB (1 GB) Diff -> synced warp scroll 1..5.24M lines -> hold (28 ms · 120 Hz)
+//   Act 6 (34.5-39.5s, f=2070..2370): Minimalist Keynote lockup (~4.3s steady hold)
 
 use std.option.{Option, Some, None}
 use std.math.{sin, floor}
@@ -30,9 +30,9 @@ use zoetrope.render.font.{measureTextLine, utf8TakeChars}
 use zoetrope.audio.synth.{AudioCue, CueKeyClick, CueSpringPop, CueWhoosh, CueChime, CueNote}
 
 pub def tampLaunchComposition(): Composition =
-    composition("tamp-launch", 1920, 1080, 60, 2280)
+    composition("tamp-launch", 1920, 1080, 60, 2370)
 
-/// Dense keyframes covering all 6 acts, mid-scroll bursts, actions, and steady holds (24 frames).
+/// Dense keyframes covering all 6 acts, mid-scroll bursts, live tail growth, and steady holds (24 frames).
 pub def tampLaunchKeyframes(): List Int = [
     // Act 1: 2.9 MB terminal + 1 GB log settle / mid-warp / hold
     30, 128, 174, 256, 368,
@@ -40,12 +40,12 @@ pub def tampLaunchKeyframes(): List Int = [
     452, 586, 680, 748,
     // Act 3: 100,000+ cursors settle / mid-warp ocean of cursors / typing / hold
     836, 938, 1046, 1140,
-    // Act 4: 10 GB Live Filter settle / mid-scan warp / edit [acked] / hold
-    1224, 1308, 1446, 1524,
+    // Act 4: 10 GB Live Filter settle / mid-scan / live tail start / live tail mid / live tail grown + [acked]
+    1224, 1308, 1412, 1528, 1624,
     // Act 5: Dual 512 MB diff settle / mid-warp synced diff / steady hold
-    1614, 1712, 1872,
+    1704, 1802, 1962,
     // Act 6: Minimalist Keynote lockup
-    2060, 2180, 2240, 2270
+    2150, 2270, 2340
 ]
 
 // ============================================================================
@@ -508,6 +508,7 @@ def pad6(n: Int): String = {
 }
 
 def formatGbTenths(tenths: Int): String = show(tenths / 10) + "." + show(tenths % 10) + " GB"
+def formatGbHundredths(hundredths: Int): String = show(hundredths / 100) + "." + pad2(absInt(hundredths) % 100) + " GB"
 
 def hexChar(v: Int): String = {
     let d = v & 15;
@@ -1133,11 +1134,112 @@ def renderAct3(out: Vec SceneNode, th: TampTheme, frame: Int): Void = {
 }
 
 // ============================================================================
-// ACT 4 (20.0-26.5s, f=1200..1590): 10 GB Live Filter Scan -> In-Place Edit
+// ACT 4 (20.0-28.0s, f=1200..1680): 10 GB Live Filter Scan -> Edit WHILE tail -f Explodes Downward
 // ============================================================================
 
+/// Live downward-growing minimap:
+/// - Document length visibly grows downward from `docFrac` (0.36 -> 0.96) in emerald bars
+/// - Viewport indicator box stays anchored near the edited row and SHRINKS proportionally
+/// - Far-right slim scrollbar thumb shrinks & rises relatively as the file explodes below it
+def pushGrowingTailMinimap(
+    out: Vec SceneNode,
+    prefix: String,
+    th: TampTheme,
+    mx: Float,
+    my: Float,
+    mw: Float,
+    mh: Float,
+    baseFrac: Float,
+    docFrac: Float,
+    tailActive: Bool,
+    tailPulse: Float,
+    scrollOffsetRows: Int,
+    accentCol: Rgba
+): Void = {
+    let hdrH = 44.0;
+    vecPush(out, rectNode(prefix + ".bg", mx, my, mw, mh, 0.0, th.chromeBg, None, None));
+    vecPush(out, lineNode(prefix + ".div", mx, my, mx, my + mh, th.divider, 1.5));
+    vecPush(out, lineNode(prefix + ".hdiv", mx, my + hdrH, mx + mw, my + hdrH, th.divider, 1.0));
+
+    let dotCol = if (tailActive) withAlpha(th.emerald, tailPulse) else th.rose;
+    vecPush(out, circleNode(prefix + ".hdot", mx + 18.0, my + hdrH * 0.5, 5.0, dotCol, None));
+    vecPush(out, textNode(
+        prefix + ".hlbl", mx + 30.0, my + 12.0,
+        if (tailActive) "LIVE MAP" else "SCAN MAP",
+        FontMono, 18.0, 700, if (tailActive) th.emerald else th.inkMuted, AlignLeft
+    ));
+
+    let mapY = my + hdrH + 10.0;
+    let mapH = mh - hdrH - 22.0;
+    let step = 8.0;
+    let maxBars = floatToInt(mapH / step);
+    let safeBase = clampFloat(baseFrac, 0.15, 0.95);
+    let safeDoc = clampFloat(docFrac, safeBase, 0.99);
+    let baseBars = floatToInt(intToFloat(maxBars) * safeBase);
+    let curBars = floatToInt(intToFloat(maxBars) * safeDoc);
+    let barMaxW = mw - 40.0;
+
+    // 1. Existing bars + newly appended live-growing emerald bars!
+    let r = cell 0;
+    while (@r < curBars) {
+        let ry = mapY + intToFloat(@r) * step;
+        let isNew = @r >= baseBars;
+        let seedIdx = @r + scrollOffsetRows;
+        let hash = (absInt(seedIdx) * 37 + 13) % 21;
+        let indent = if ((absInt(seedIdx) % 5) == 0) 0.0 else if ((absInt(seedIdx) % 3) == 0) 8.0 else 16.0;
+        let barW = clampFloat(28.0 + intToFloat(hash) * 3.8, 22.0, barMaxW - indent);
+        let col = if (isNew) {
+            let distFromTip = curBars - 1 - @r;
+            let tipBoost = if (distFromTip < 8) 0.96 else 0.72;
+            withAlpha(th.emerald, tipBoost)
+        } else if (absInt(seedIdx) % 4 == 1 || absInt(seedIdx) % 7 == 0) {
+            withAlpha(th.rose, 0.85)
+        } else {
+            th.minimapBar
+        };
+        vecPush(out, rectNode(
+            prefix + ".b_" + show(@r),
+            mx + 14.0 + indent, ry, barW, 4.0, 2.0, col, None, None
+        ));
+        r <- @r + 1
+    };
+
+    // 2. Crisp leading-edge growth beam racing straight down the minimap!
+    let tipY = mapY + intToFloat(curBars) * step;
+    if (tailActive && curBars < maxBars) {
+        vecPush(out, rectNode(prefix + ".beam", mx + 10.0, tipY, mw - 30.0, 3.5, 1.5, th.emerald, None, None));
+        vecPush(out, rectNode(prefix + ".beam_glow", mx + 10.0, tipY - 6.0, mw - 30.0, 6.0, 0.0, withAlpha(th.emerald, 0.24), None, None))
+    };
+
+    // 3. Rock-steady viewport indicator box — SHRINKS proportionally as document grows below it!
+    let vpRatio = clampFloat(0.11 / safeDoc, 0.055, 0.22);
+    let vpH = clampFloat(mapH * vpRatio, 30.0, 96.0);
+    let vpTop = if (tailActive) {
+        // Anchored to the rock-steady edited line near the top as file grows crazily beneath!
+        mapY + mapH * (0.14 / safeDoc) * safeBase
+    } else {
+        mapY + clampUnit(safeBase) * (mapH - vpH)
+    };
+    vecPush(out, rectNode(
+        prefix + ".vp",
+        mx + 8.0, vpTop, mw - 26.0, vpH, 5.0,
+        withAlpha(th.cobalt, 0.16), Some(stroke(th.cobalt, 1.8)), None
+    ));
+
+    // 4. Far-right ultra-slim scrollbar thumb — shrinks & rises proportionally as file grows!
+    let trkX = mx + mw - 12.0;
+    let thbH = clampFloat(mapH * (0.12 / safeDoc), 22.0, 84.0);
+    let thbY = if (tailActive) {
+        mapY + clampUnit(0.16 / safeDoc * safeBase) * (mapH - thbH)
+    } else {
+        mapY + clampUnit(safeBase) * (mapH - thbH)
+    };
+    vecPush(out, rectNode(prefix + ".trk", trkX, mapY, 8.0, mapH, 4.0, th.scrollTrack, None, None));
+    vecPush(out, rectNode(prefix + ".thb", trkX, thbY, 8.0, thbH, 4.0, accentCol, None, None))
+}
+
 def renderAct4Lens(out: Vec SceneNode, th: TampTheme, frame: Int): Void = {
-    let op = actEnvelope(frame, 1200, 1590, 16, 16);
+    let op = actEnvelope(frame, 1200, 1680, 16, 16);
     if (op <= 0.01) {
         ()
     } else {
@@ -1149,49 +1251,68 @@ def renderAct4Lens(out: Vec SceneNode, th: TampTheme, frame: Int): Void = {
         let lensH = 56.0;
         let codeY = bodyY + lensH;
         let codeH = wh - titleH() - lensH - statusH();
-        let mmW = 112.0;
+        let mmW = 176.0;
         let codeW = ww - mmW;
         let gutterX = wx + 206.0;
-        let rowH = 64.0;
 
-        // 1200..1244: settle on 10 GB file (0.0 GB)
-        // 1244..1372: ultra-long high-speed scan scroll (0.0 GB -> 6.8 GB, LN 1 -> 142,810,199, matches 0 -> 14,208!)
-        // 1372..1478: crisp brake onto 142,810,199 -> types " [acked]" (8 chars @ 10f/char!)
-        // 1478..1574: 1.6s steady hold reading 15-22 GB/s ZERO-COPY SCAN
-        let warpT = interpolateEased(frame, 1244, 1372, 0.0, 1.0, EaseInOutCubic);
-        let gbTenths = floatToInt(warpT * 68.0);
-        let matchesCount = floatToInt(warpT * 14208.0);
-        let lineBase = 1 + floatToInt(warpT * 142810195.0);
+        // 1200..1244: settle on 10 GB file (0.0 GB scanned)
+        // 1244..1368: high-speed scan warp (0.0 -> 6.8 GB, LN 1 -> 142,810,199, matches 0 -> 14,208)
+        // 1368..1662 (4.9s!):
+        //   * STILL: rows 0..7 lock rock-steady, line 142,810,199 (row 3) calmly types " [acked]" (f=1400..1504)
+        //   * WILD:  file grows live 10.04 GB -> 10.22 GB (+18.4 MB/s), bottom LIVE TAIL dock streams new lines rapidly,
+        //            right 176px Live Minimap visually shoots downward from 34% -> 96% in emerald while viewport box shrinks!
+        let warpT = interpolateEased(frame, 1244, 1368, 0.0, 1.0, EaseInOutCubic);
+        let tailActive = frame >= 1368;
+        let tailT = interpolateEased(frame, 1368, 1662, 0.0, 1.0, EaseLinear);
+        // Every single frame ticks upward live (10.00 -> 10.48 GB, +2.17M lines, 14,208 -> 16,842 ERRORS)!
+        let fileGbHundredths = 1000 + floatToInt(tailT * 48.0);
+        let liveTailLine = 142810199 + floatToInt(tailT * 2170213.0) + ((frame - 1368) * 17) % 89;
+        let appendRateTenths = 181 + ((frame * 3) % 8); // 18.1 - 18.8 MB/s live jitter
+
+        let scanGbTenths = floatToInt(warpT * 68.0);
+        let matchesCount = floatToInt(warpT * 14208.0) + floatToInt(tailT * 2634.0);
+        let lineBase = 1 + floatToInt(warpT * 142810196.0);
+        let rowH = 64.0;
         let visualFloat = warpT * 148.0;
         let baseRow = floatToInt(floor(visualFloat));
-        let fracPx = (visualFloat - intToFloat(baseRow)) * rowH;
+        let fracPx = if (tailActive) 0.0 else (visualFloat - intToFloat(baseRow)) * rowH;
 
-        let editActive = frame >= 1372;
-        let ackChars = if (frame < 1398) 0 else clampInt((frame - 1398) / 10 + 1, 0, 8);
+        let ackChars = if (frame < 1400) 0 else clampInt((frame - 1400) / 13 + 1, 0, 8);
         let ackSuffix = utf8TakeChars(" [acked]", ackChars);
-        let tailPulse = 0.60 + 0.40 * sin(intToFloat(frame) * 0.16);
+        let tailPulse = 0.55 + 0.45 * sin(intToFloat(frame) * 0.28);
 
         let kids: Vec SceneNode = vecNew();
         pushKineticHeader(
             kids, "a4l.hdr", th,
-            "10 GB FILE · LIVE FILTER", 56.0, th.rose,
-            "15–22 GB/s ZERO-COPY SCAN", th.emerald,
-            formatGbTenths(gbTenths) + " / 10 GB", th.ink,
-            formatIntCommas(matchesCount) + " ERRORS  ·  tail -f", th.rose, warpT * 0.68
+            if (tailActive) "EDIT WHILE TAILING LIVE" else "10 GB FILE · LIVE FILTER",
+            if (tailActive) 54.0 else 56.0,
+            if (tailActive) th.emerald else th.rose,
+            if (tailActive) "15–22 GB/s  ·  " + formatIntCommas(matchesCount) + " ERRORS  ·  +18." + show(appendRateTenths % 10) + " MB/s" else "15–22 GB/s ZERO-COPY SCAN",
+            if (tailActive) th.ink else th.emerald,
+            if (tailActive) formatGbHundredths(fileGbHundredths) else (formatGbTenths(scanGbTenths) + " / 10 GB"),
+            if (tailActive) th.emerald else th.ink,
+            if (tailActive) "tail -f · total " + formatIntCommas(liveTailLine) + " lines"
+            else (formatIntCommas(matchesCount) + " ERRORS  ·  tail -f"),
+            if (tailActive) th.emerald else th.rose,
+            if (tailActive) (0.34 + tailT * 0.62) else (warpT * 0.68)
         );
 
         pushEditorChrome(
             kids, "a4l", th,
             "prod.log", "dump.min.json", "v2.2.diff", 0,
             false, 0,
-            if (editActive) "INSERT" else "LENS",
-            if (editActive) th.emeraldSoft else th.roseSoft,
-            if (editActive) th.emerald else th.rose,
-            "LN " + formatIntCommas(lineBase + 4) + "  ·  " + formatGbTenths(gbTenths) + " scanned",
-            "15–22 GB/s", th.roseSoft, th.rose,
+            if (tailActive) "INSERT" else "LENS",
+            if (tailActive) th.emeraldSoft else th.roseSoft,
+            if (tailActive) th.emerald else th.rose,
+            if (tailActive) "LIVE TAIL  ·  " + formatGbHundredths(fileGbHundredths) + "  ·  +18." + show(appendRateTenths % 10) + " MB/s"
+            else "LN " + formatIntCommas(lineBase + 4) + "  ·  " + formatGbTenths(scanGbTenths) + " scanned",
+            if (tailActive) "APPENDING" else "15–22 GB/s",
+            if (tailActive) th.emeraldSoft else th.roseSoft,
+            if (tailActive) th.emerald else th.rose,
             "10 GB  ·  tail -f"
         );
 
+        // Filter bar directly beneath tabs.
         vecPush(kids, rectNode("a4l.bar", wx + 1.0, bodyY, ww - 2.0, lensH, 0.0, th.chromeBg, None, None));
         vecPush(kids, lineNode("a4l.bdiv", wx + 1.0, codeY, wx + ww - 1.0, codeY, th.divider, 1.5));
         let bw = pushBadge(kids, "a4l.ltag", wx + 20.0, bodyY + 9.0, 38.0, 14.0, 9.0, "LIVE LENS", 20.0, 700, th.roseSoft, None, th.rose);
@@ -1199,22 +1320,28 @@ def renderAct4Lens(out: Vec SceneNode, th: TampTheme, frame: Int): Void = {
         vecPush(kids, rectNode("a4l.finp", fBoxX, bodyY + 7.0, 260.0, 42.0, 8.0, th.inputBg, Some(hairline(th.divider)), None));
         vecPush(kids, textNode("a4l.ftxt", fBoxX + 16.0, bodyY + 15.0, "level=ERROR", FontMono, 22.0, 700, th.ink, AlignLeft));
         vecPush(kids, textNode("a4l.fstat", fBoxX + 286.0, bodyY + 15.0, formatIntCommas(matchesCount) + " matches", FontMono, 21.0, 600, th.inkMuted, AlignLeft));
-        let erLabel = "Edit In Place · tail -f";
-        let erM = measureTextLine(erLabel, FontMono, 21.0, 600, 0.0);
-        vecPush(kids, circleNode("a4l.edot", wx + ww - 24.0 - erM.width - 18.0, bodyY + lensH * 0.5, 6.0, withAlpha(th.emerald, tailPulse), None));
-        vecPush(kids, textNode("a4l.eright", wx + ww - 24.0, bodyY + 15.0, erLabel, FontMono, 21.0, 600, th.ink, AlignRight));
+        let erLabel = if (tailActive) "LIVE TAIL · APPENDING" else "Edit In Place · tail -f";
+        let erM = measureTextLine(erLabel, FontMono, 21.0, 700, 0.0);
+        vecPush(kids, circleNode("a4l.edot", wx + ww - 24.0 - erM.width - 18.0, bodyY + lensH * 0.5, 6.5, withAlpha(th.emerald, tailPulse), None));
+        vecPush(kids, textNode("a4l.eright", wx + ww - 24.0, bodyY + 15.0, erLabel, FontMono, 21.0, 700, if (tailActive) th.emerald else th.ink, AlignRight));
+
+        // Main editor viewport splits cleanly when tailActive:
+        //   Top (512px, 8 rock-steady rows) = STILL editing pane (line 142,810,199 doesn't budge!)
+        //   Bottom (196px)                  = WILD live tail append dock pouring brand-new rows!
+        let mainH = if (tailActive) 516.0 else codeH;
+        let visRows = if (tailActive) 8 else 12;
 
         let vpNodes: Vec SceneNode = vecNew();
         let r = cell 0;
-        while (@r < 12) {
+        while (@r < visRows) {
             let ry = codeY + 12.0 + intToFloat(@r) * rowH - fracPx;
             let rowIdx = baseRow + @r;
-            let origLine = if (@r == 4 && editActive) {
+            let origLine = if (@r == 3 && tailActive) {
                 142810199
             } else {
                 lineBase + @r * 357 + (((rowIdx * 113) % 97) - 48)
             };
-            let isTarget = @r == 4 && editActive;
+            let isTarget = @r == 3 && tailActive;
             if (isTarget) {
                 vecPush(vpNodes, rectNode("a4l.thl", wx + 2.0, ry - 10.0, codeW - 4.0, rowH - 6.0, 0.0, th.rowActive, None, None));
                 vecPush(vpNodes, rectNode("a4l.tbar", wx + 2.0, ry - 10.0, 4.0, rowH - 6.0, 0.0, th.cobalt, None, None))
@@ -1252,16 +1379,86 @@ def renderAct4Lens(out: Vec SceneNode, th: TampTheme, frame: Int): Void = {
             if (isTarget) {
                 let fullTxt = logShortTime(seed) + "  ERROR  " + shard + "  " + req + "  " + retStr + ackSuffix;
                 let fm = measureTextLine(fullTxt, FontMono, 28.0, 600, 0.0);
-                if (frame >= 1398 || ((frame % 26) < 16)) {
+                if (frame >= 1400 || ((frame % 26) < 16)) {
                     vecPush(vpNodes, rectNode("a4l.cur", gutterX + 22.0 + fm.width + 4.0, ry - 3.0, 4.0, 38.0, 2.0, th.emerald, None, None))
                 }
             };
             r <- @r + 1
         };
 
-        vecPush(kids, groupNode("a4l.vp", transformIdentity(), 1.0, Some(rect2(wx + 2.0, codeY + 1.0, codeW - 3.0, codeH - 2.0)), vecToList(vpNodes)));
-        vecPush(kids, lineNode("a4l.gdiv", gutterX, codeY, gutterX, codeY + codeH, th.divider, 1.5));
-        pushMinimapWithBar(kids, "a4l.mm", th, wx + codeW, codeY, mmW, codeH, warpT * 0.68, 2, 0.0, th.rose, baseRow);
+        vecPush(kids, groupNode("a4l.vp", transformIdentity(), 1.0, Some(rect2(wx + 2.0, codeY + 1.0, codeW - 3.0, mainH - 2.0)), vecToList(vpNodes)));
+        vecPush(kids, lineNode("a4l.gdiv", gutterX, codeY, gutterX, codeY + mainH, th.divider, 1.5));
+
+        // Bottom live tail append dock (shows high-speed incoming rows while editor above sits rock-steady!)
+        if (tailActive) {
+            let dockY = codeY + mainH;
+            let dockH = codeH - mainH;
+            let dHdrH = 42.0;
+            vecPush(kids, rectNode("a4l.dock_bg", wx + 1.0, dockY, codeW - 1.0, dockH, 0.0, rgb(12, 16, 22), None, None));
+            vecPush(kids, lineNode("a4l.dock_top", wx + 1.0, dockY, wx + codeW, dockY, withAlpha(th.emerald, 0.72), 2.0));
+            vecPush(kids, circleNode("a4l.dock_dot", wx + 24.0, dockY + dHdrH * 0.5, 6.0, withAlpha(th.emerald, tailPulse), None));
+            vecPush(kids, textNode(
+                "a4l.dock_lbl", wx + 40.0, dockY + 10.0,
+                "LIVE TAIL · APPENDING  +18." + show(appendRateTenths % 10) + " MB/s",
+                FontMono, 20.0, 700, th.emerald, AlignLeft
+            ));
+            vecPush(kids, textNode(
+                "a4l.dock_ln", wx + codeW - 24.0, dockY + 10.0,
+                "tail -f · total " + formatIntCommas(liveTailLine) + " lines",
+                FontMono, 20.0, 700, th.ink, AlignRight
+            ));
+            vecPush(kids, lineNode("a4l.dock_hdiv", wx + 1.0, dockY + dHdrH, wx + codeW, dockY + dHdrH, th.divider, 1.0));
+
+            let tRowH = 54.0;
+            let streamFloat = intToFloat(frame - 1368) * 0.28; // blazing smooth incoming append stream!
+            let streamBase = floatToInt(floor(streamFloat));
+            let streamFrac = (streamFloat - intToFloat(streamBase)) * tRowH;
+            let streamNodes: Vec SceneNode = vecNew();
+            let k = cell 0;
+            while (@k < 4) {
+                let sy = dockY + dHdrH + 6.0 + intToFloat(@k) * tRowH - streamFrac;
+                let sIdx = streamBase + @k;
+                let sLine = liveTailLine - 2 + @k;
+                let sReq = "req=" + detReqId(sIdx + 501);
+                let sShard = "shard-" + pad2((absInt(sIdx * 7) % 16) + 1);
+                let isNewErr = (sIdx % 3) == 0;
+                vecPush(streamNodes, rectNode(
+                    "a4l.sbg_" + show(@k), wx + 2.0, sy - 4.0, codeW - 4.0, tRowH - 4.0, 0.0,
+                    withAlpha(if (isNewErr) th.rose else th.emerald, 0.08), None, None
+                ));
+                vecPush(streamNodes, textNode(
+                    "a4l.sln_" + show(@k), gutterX - 18.0, sy + 5.0, formatIntCommas(sLine),
+                    FontMono, 20.0, 600, th.emerald, AlignRight
+                ));
+                vecPush(streamNodes, NodeRichText {
+                    id: "a4l.srow_" + show(@k), x: gutterX + 22.0, y: sy + 3.0,
+                    spans: [
+                        span("+" + logShortTime(sIdx) + "  ", th.emerald, 600),
+                        span(if (isNewErr) "ERROR  " else "INFO   ", if (isNewErr) th.rose else th.emerald, 700),
+                        span(sShard + "  ", th.cobalt, 600),
+                        span(sReq + "  ", th.ink, 500),
+                        span("appended", th.inkMuted, 500),
+                    ],
+                    family: FontMono, size: 25.0, tracking: 0.0, maxWidth: 0.0,
+                });
+                k <- @k + 1
+            };
+            vecPush(kids, groupNode(
+                "a4l.tail_vp", transformIdentity(), 1.0,
+                Some(rect2(wx + 2.0, dockY + dHdrH + 1.0, codeW - 3.0, dockH - dHdrH - 2.0)),
+                vecToList(streamNodes)
+            ))
+        };
+
+        // Right-hand 176px Live Growing Minimap!
+        let docGrowFrac = 0.34 + tailT * 0.62;
+        pushGrowingTailMinimap(
+            kids, "a4l.mm", th, wx + codeW, codeY, mmW, codeH,
+            if (tailActive) 0.34 else (warpT * 0.68),
+            if (tailActive) docGrowFrac else 0.72,
+            tailActive, tailPulse, baseRow,
+            if (tailActive) th.emerald else th.rose
+        );
 
         wrapAct(out, "act4.lens", op, kids)
     }
@@ -1294,15 +1491,15 @@ def steadyDiffRows(): List DiffRow = [
 ]
 
 def renderAct5Diff(out: Vec SceneNode, th: TampTheme, frame: Int): Void = {
-    let op = actEnvelope(frame, 1590, 1980, 16, 18);
+    let op = actEnvelope(frame, 1680, 2070, 16, 18);
     if (op <= 0.01) {
         ()
     } else {
-        // 1590..1636: settle on dual 512 MB diff (LN 1)
-        // 1636..1786: ultra-long synced warp scroll across 5,240,180+ lines (160 visual rows!)
-        // 1786..1962: crisp halt onto crystal-clear release/cluster/cache/hedge_ms block (~2.9s hold!)
-        let warpT = interpolateEased(frame, 1636, 1786, 0.0, 1.0, EaseInOutCubic);
-        let isWarping = frame >= 1636 && frame < 1786;
+        // 1680..1726: settle on dual 512 MB diff (LN 1)
+        // 1726..1876: ultra-long synced warp scroll across 5,240,180+ lines (160 visual rows!)
+        // 1876..2052: crisp halt onto crystal-clear release/cluster/cache/hedge_ms block (~2.9s hold!)
+        let warpT = interpolateEased(frame, 1726, 1876, 0.0, 1.0, EaseInOutCubic);
+        let isWarping = frame >= 1726 && frame < 1876;
         let lineBase = 1 + floatToInt(warpT * 5240179.0);
         let thumbFrac = warpT * 0.74;
 
@@ -1434,10 +1631,10 @@ def renderAct5Diff(out: Vec SceneNode, th: TampTheme, frame: Int): Void = {
 // ============================================================================
 
 def renderAct6Lockup(out: Vec SceneNode, frame: Int, fps: Int): Void = {
-    let spTitle = clampUnit(springDelayed(frame, 1986, fps, springSmooth()));
-    let spLine = interpolateEased(frame, 1996, 2024, 0.0, 1.0, EaseOutExpo);
-    let spSpecs = clampUnit(springDelayed(frame, 2002, fps, springSmooth()));
-    let spSub = clampUnit(springDelayed(frame, 2012, fps, springSmooth()));
+    let spTitle = clampUnit(springDelayed(frame, 2076, fps, springSmooth()));
+    let spLine = interpolateEased(frame, 2086, 2114, 0.0, 1.0, EaseOutExpo);
+    let spSpecs = clampUnit(springDelayed(frame, 2092, fps, springSmooth()));
+    let spSub = clampUnit(springDelayed(frame, 2102, fps, springSmooth()));
 
     let ink = rgb(15, 23, 42);
     let midInk = rgb(30, 41, 59);
@@ -1484,13 +1681,13 @@ def pushKeyCue(cues: Vec AudioCue, fr: Int, vol: Float, pitch: Float): Void =
     vecPush(cues, CueKeyClick { frame: fr, volume: vol, pitch: pitch })
 
 pub def tampLaunchScene(frame: Int, fps: Int): Scene = {
-    let f = clampInt(frame, 0, 2279);
+    let f = clampInt(frame, 0, 2369);
     let safeFps = clampInt(fps, 1, 240);
     let dark = darkTheme();
     let nodes: Vec SceneNode = vecNew();
 
-    let bg = if (f >= 1966) {
-        let t = interpolateEased(f, 1966, 1996, 0.0, 1.0, EaseOutCubic);
+    let bg = if (f >= 2056) {
+        let t = interpolateEased(f, 2056, 2086, 0.0, 1.0, EaseOutCubic);
         lerpColor(dark.backdrop, rgb(250, 250, 250), t)
     } else {
         dark.backdrop
@@ -1504,9 +1701,9 @@ pub def tampLaunchScene(frame: Int, fps: Int): Scene = {
         renderAct2(nodes, dark, f)
     } else if (f < 1200) {
         renderAct3(nodes, dark, f)
-    } else if (f < 1590) {
+    } else if (f < 1680) {
         renderAct4Lens(nodes, dark, f)
-    } else if (f < 1980) {
+    } else if (f < 2070) {
         renderAct5Diff(nodes, dark, f)
     } else {
         renderAct6Lockup(nodes, f, safeFps)
@@ -1545,20 +1742,20 @@ pub def tampLaunchAudioCues(): List AudioCue = {
     while (@i3 < 11) { pushKeyCue(cues, 996 + @i3 * 9, 0.28, 0.96 + intToFloat(@i3) * 0.024); i3 <- @i3 + 1 };
     vecPush(cues, CueNote { frame: 1098, volume: 0.22, freqHz: 523.25, durationMs: 200 });
 
-    // Act 4: 10 GB scan warp scroll + in-place edit [acked]
+    // Act 4: 10 GB scan warp scroll + live tail appending + rock-steady in-place edit [acked]
     vecPush(cues, CueWhoosh { frame: 1248, durationFrames: 104, volume: 0.34 });
-    vecPush(cues, CueSpringPop { frame: 1372, volume: 0.26, freqHz: 500.0 });
+    vecPush(cues, CueSpringPop { frame: 1368, volume: 0.28, freqHz: 500.0 });
     let i4 = cell 0;
-    while (@i4 < 8) { pushKeyCue(cues, 1398 + @i4 * 10, 0.25, 1.00 + intToFloat(@i4 % 3) * 0.04); i4 <- @i4 + 1 };
-    vecPush(cues, CueNote { frame: 1480, volume: 0.22, freqHz: 659.25, durationMs: 220 });
+    while (@i4 < 8) { pushKeyCue(cues, 1400 + @i4 * 13, 0.26, 1.00 + intToFloat(@i4 % 3) * 0.04); i4 <- @i4 + 1 };
+    vecPush(cues, CueNote { frame: 1506, volume: 0.24, freqHz: 659.25, durationMs: 220 });
 
     // Act 5: Dual 512 MB diff synced warp scroll
-    vecPush(cues, CueWhoosh { frame: 1640, durationFrames: 120, volume: 0.34 });
-    vecPush(cues, CueSpringPop { frame: 1786, volume: 0.24, freqHz: 560.0 });
-    vecPush(cues, CueNote { frame: 1790, volume: 0.22, freqHz: 783.99, durationMs: 260 });
+    vecPush(cues, CueWhoosh { frame: 1730, durationFrames: 120, volume: 0.34 });
+    vecPush(cues, CueSpringPop { frame: 1876, volume: 0.24, freqHz: 560.0 });
+    vecPush(cues, CueNote { frame: 1880, volume: 0.22, freqHz: 783.99, durationMs: 260 });
 
     // Act 6: closing chime
-    vecPush(cues, CueChime { frame: 1994, volume: 0.42 });
+    vecPush(cues, CueChime { frame: 2084, volume: 0.42 });
 
     vecToList(cues)
 }
