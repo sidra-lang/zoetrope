@@ -40,6 +40,7 @@ pub use zoetrope.scene.geom.{
     Point2, Rect2, Transform2D, pt, rect2,
     transformIdentity, transformTranslate, transformScaleAt, transformTranslateScaleAt,
     applyTransformPoint, transformRectBounds,
+    intervalClipLo, intervalClipHi,
     aabbIntersects, aabbOverlapArea, aabbOutOfCanvas, textOverflowsContainer,
     chartVisibleBuckets, chartStepCeiling
 }

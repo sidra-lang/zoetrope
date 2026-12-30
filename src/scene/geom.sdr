@@ -113,6 +113,27 @@ pub verified def intervalOverlapLen(a1: Int, a2: Int, b1: Int, b2: Int): Int
     if (lo < hi) hi - lo else 0
 }
 
+/// Verified lower bound of clipping half-open interval `[a1, a2)` against `[c1, c2)`.
+pub verified def intervalClipLo(a1: Int, a2: Int, c1: Int, c2: Int): Int
+    requires a1 >= -32768 && a2 <= 32768 && a1 <= a2
+    requires c1 >= -32768 && c2 <= 32768 && c1 <= c2
+    ensures lo -> lo >= a1 && lo >= c1 && lo <= 32768
+= if (a1 > c1) a1 else c1
+
+/// Verified upper bound of clipping half-open interval `[a1, a2)` against `[c1, c2)`.
+/// Clamps to `lo` when disjoint so `[lo, hi)` is always well-formed (`lo <= hi`).
+pub verified def intervalClipHi(a1: Int, a2: Int, c1: Int, c2: Int): Int
+    requires a1 >= -32768 && a2 <= 32768 && a1 <= a2
+    requires c1 >= -32768 && c2 <= 32768 && c1 <= c2
+    ensures hi -> hi >= intervalClipLo(a1, a2, c1, c2)
+        && hi <= 32768
+        && ((hi > intervalClipLo(a1, a2, c1, c2)) <==> (a1 < a2 && c1 < c2 && a1 < c2 && c1 < a2))
+= {
+    let lo = intervalClipLo(a1, a2, c1, c2);
+    let hiRaw = if (a2 < c2) a2 else c2;
+    if (hiRaw < lo) lo else hiRaw
+}
+
 /// Verified strict AABB overlap predicate (half-open `[x1, x2) x [y1, y2)`).
 /// Degenerate zero-width or zero-height boxes never overlap.
 pub verified def aabbIntersects(

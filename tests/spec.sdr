@@ -27,12 +27,13 @@ use zoetrope.scene.color.{
 }
 use zoetrope.scene.geom.{
     Point2, Transform2D, pt, rect2, transformIdentity, applyTransformPoint,
+    intervalClipLo, intervalClipHi,
     aabbIntersects, aabbOverlapArea, aabbOutOfCanvas, textOverflowsContainer,
     chartVisibleBuckets, chartStepCeiling
 }
 use zoetrope.scene.node.{
     NodeText, FontSans, FontMono, AlignLeft, AlignCenter,
-    hairline, softShadow, rectCard, textNode, canvasScene
+    hairline, softShadow, rectCard, textNode, groupNode, canvasScene
 }
 use zoetrope.scene.components.{
     formatIntCommas, formatMetricValue, tokenizeCodeLine,
@@ -49,6 +50,9 @@ use zoetrope.demos.loom_launch.{loomLaunchComposition, loomLaunchKeyframes, loom
 use zoetrope.demos.loom_shuttle_weave.{
     loomShuttleWeaveComposition, loomShuttleWeaveKeyframes,
     loomShuttleWeaveScene, loomShuttleWeaveSceneThemed
+}
+use zoetrope.demos.tamp_launch.{
+    tampLaunchComposition, tampLaunchKeyframes, tampLaunchScene
 }
 use zoetrope.web.canvas.{
     webClampFrame, webFrameFromTimeMs, webBackingDim, webAlignCode, transformToMatrix
@@ -135,6 +139,8 @@ def testColorGeomAndTypography(f: Cell Int): Void = {
 
     assertTrue(f, "aabb_hit", aabbIntersects(0, 0, 100, 100, 50, 50, 150, 150));
     assertTrue(f, "aabb_area", aabbOverlapArea(0, 0, 100, 100, 50, 50, 150, 150) == 2500);
+    assertTrue(f, "interval_clip_overlap", intervalClipLo(10, 80, 30, 120) == 30 && intervalClipHi(10, 80, 30, 120) == 80);
+    assertTrue(f, "interval_clip_disjoint", intervalClipLo(0, 50, 50, 100) == 50 && intervalClipHi(0, 50, 50, 100) == 50);
     assertTrue(f, "aabb_degenerate_no_hit", !aabbIntersects(0, 0, 100, 100, 50, 50, 50, 150));
     assertTrue(f, "oob_detect", aabbOutOfCanvas(-10, 0, 100, 100, 1920, 1080, 0));
     assertTrue(f, "in_bounds", !aabbOutOfCanvas(10, 10, 1900, 1070, 1920, 1080, 0));
@@ -261,7 +267,24 @@ def testVisualIntrospection(f: Cell Int): Void = {
     );
     let j4d = reportToJson(rep4Dark);
     if (!rep4Dark.ok) printLn(j4d);
-    assertTrue(f, "loom_shuttle_weave_dark_inspect_clean", rep4Dark.ok && rep4Dark.totalIssues == 0)
+    assertTrue(f, "loom_shuttle_weave_dark_inspect_clean", rep4Dark.ok && rep4Dark.totalIssues == 0);
+
+    // Disjoint split-screen clips must not emit false text_overlap.
+    let splitScene = canvasScene(400, 200, 60, 0, colPaperBg(), [
+        groupNode("left_clip", transformIdentity(), 1.0, Some(rect2(0.0, 0.0, 200.0, 200.0)), [
+            textNode("split_l", 120.0, 80.0, "Split Theme Sweep", FontSans, 20.0, 600, colPaperInk(), AlignLeft),
+        ]),
+        groupNode("right_clip", transformIdentity(), 1.0, Some(rect2(200.0, 0.0, 200.0, 200.0)), [
+            textNode("split_r", 120.0, 80.0, "Split Theme Sweep", FontSans, 20.0, 600, colObsidianText(), AlignLeft),
+        ]),
+    ]);
+    let splitDiag = inspectScene(splitScene);
+    assertTrue(f, "disjoint_clip_no_false_overlap", match splitDiag.issues { Nil -> true, _ -> false });
+
+    let rep5 = inspectComposition(tampLaunchComposition(), tampLaunchScene, tampLaunchKeyframes(), None);
+    let j5 = reportToJson(rep5);
+    if (!rep5.ok) printLn(j5);
+    assertTrue(f, "tamp_launch_inspect_clean", rep5.ok && rep5.totalIssues == 0)
 }
 
 def testWebCanvasKernels(f: Cell Int): Void = {

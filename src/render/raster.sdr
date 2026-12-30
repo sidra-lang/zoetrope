@@ -954,26 +954,38 @@ def renderNode(fb: FrameBuffer, st: RenderState, node: SceneNode): Void = {
                     clipX1: st.clipX1,
                     clipY1: st.clipY1,
                 };
-                let nextSt = match clip {
-                    Some(cr) -> {
-                        let cp0 = mapPoint(nextStBase, cr.x, cr.y);
-                        let cp1 = mapPoint(nextStBase, cr.x + cr.w, cr.y + cr.h);
-                        let cx0 = clipCoord(floatToInt(floor(cp0.x)), st.clipX0, st.clipX1);
-                        let cy0 = clipCoord(floatToInt(floor(cp0.y)), st.clipY0, st.clipY1);
-                        let cx1 = clipCoord(floatToInt(ceil(cp1.x)), cx0, st.clipX1);
-                        let cy1 = clipCoord(floatToInt(ceil(cp1.y)), cy0, st.clipY1);
-                        RenderState { ..nextStBase, clipX0: cx0, clipY0: cy0, clipX1: cx1, clipY1: cy1 }
-                    },
-                    None -> nextStBase,
-                };
-                let cur = cell children;
-                while (true) {
-                    match @cur {
-                        Nil -> break,
-                        Cons(ch, rest) -> {
-                            renderNode(fb, nextSt, ch);
-                            cur <- rest
+                let (nextSt, hasArea) = match clip {
+                    Some(cr) ->
+                        if (cr.w <= 0.0 || cr.h <= 0.0) {
+                            (nextStBase, false)
+                        } else {
+                            let cp0 = mapPoint(nextStBase, cr.x, cr.y);
+                            let cp1 = mapPoint(nextStBase, cr.x + cr.w, cr.y + cr.h);
+                            let minX = if (cp0.x < cp1.x) cp0.x else cp1.x;
+                            let maxX = if (cp0.x > cp1.x) cp0.x else cp1.x;
+                            let minY = if (cp0.y < cp1.y) cp0.y else cp1.y;
+                            let maxY = if (cp0.y > cp1.y) cp0.y else cp1.y;
+                            let cx0 = clipCoord(floatToInt(floor(minX)), st.clipX0, st.clipX1);
+                            let cy0 = clipCoord(floatToInt(floor(minY)), st.clipY0, st.clipY1);
+                            let cx1 = clipCoord(floatToInt(ceil(maxX)), cx0, st.clipX1);
+                            let cy1 = clipCoord(floatToInt(ceil(maxY)), cy0, st.clipY1);
+                            (
+                                RenderState { ..nextStBase, clipX0: cx0, clipY0: cy0, clipX1: cx1, clipY1: cy1 },
+                                cx0 < cx1 && cy0 < cy1
+                            )
                         },
+                    None -> (nextStBase, st.clipX0 < st.clipX1 && st.clipY0 < st.clipY1),
+                };
+                if (hasArea) {
+                    let cur = cell children;
+                    while (true) {
+                        match @cur {
+                            Nil -> break,
+                            Cons(ch, rest) -> {
+                                renderNode(fb, nextSt, ch);
+                                cur <- rest
+                            },
+                        }
                     }
                 }
             },

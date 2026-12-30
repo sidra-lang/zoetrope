@@ -16,7 +16,8 @@ use zoetrope.time.timeline.{Composition}
 use zoetrope.scene.color.{Rgba, clampChannel}
 use zoetrope.scene.geom.{
     Point2, Rect2, Transform2D, pt, rect2,
-    applyTransformPoint, aabbIntersects, aabbOverlapArea,
+    applyTransformPoint, intervalClipLo, intervalClipHi,
+    aabbIntersects, aabbOverlapArea,
     aabbOutOfCanvas, textOverflowsContainer, rectToIntBounds
 }
 use zoetrope.scene.node.{
@@ -117,6 +118,44 @@ def mapPt(st: InspectState, x: Float, y: Float): Point2 =
         }, pt(x, y))
     }
 
+def clipBoundsToOpt(
+    x1: Int, y1: Int, x2: Int, y2: Int, clipOpt: Option Rect2
+): (Int, Int, Int, Int, Bool) =
+    match clipOpt {
+        None -> (x1, y1, x2, y2, x1 < x2 && y1 < y2),
+        Some(cr) -> {
+            let cx1 = clampInt(floatToInt(floor(cr.x)), -32768, 32768);
+            let cy1 = clampInt(floatToInt(floor(cr.y)), -32768, 32768);
+            let cx2 = clampInt(floatToInt(ceil(cr.x + cr.w)), cx1, 32768);
+            let cy2 = clampInt(floatToInt(ceil(cr.y + cr.h)), cy1, 32768);
+            let ax1 = clampInt(x1, -32768, 32768);
+            let ax2 = clampInt(x2, ax1, 32768);
+            let ay1 = clampInt(y1, -32768, 32768);
+            let ay2 = clampInt(y2, ay1, 32768);
+            let vx1 = intervalClipLo(ax1, ax2, cx1, cx2);
+            let vx2 = intervalClipHi(ax1, ax2, cx1, cx2);
+            let vy1 = intervalClipLo(ay1, ay2, cy1, cy2);
+            let vy2 = intervalClipHi(ay1, ay2, cy1, cy2);
+            (vx1, vy1, vx2, vy2, vx1 < vx2 && vy1 < vy2)
+        },
+    }
+
+def intersectClipOpt(parentClip: Option Rect2, childRect: Rect2): Option Rect2 =
+    match parentClip {
+        None -> Some(childRect),
+        Some(pr) -> {
+            let x0 = if (pr.x > childRect.x) pr.x else childRect.x;
+            let y0 = if (pr.y > childRect.y) pr.y else childRect.y;
+            let prX1 = pr.x + pr.w;
+            let chX1 = childRect.x + childRect.w;
+            let prY1 = pr.y + pr.h;
+            let chY1 = childRect.y + childRect.h;
+            let x1 = if (prX1 < chX1) prX1 else chX1;
+            let y1 = if (prY1 < chY1) prY1 else chY1;
+            Some(rect2(x0, y0, if (x1 > x0) x1 - x0 else 0.0, if (y1 > y0) y1 - y0 else 0.0))
+        },
+    }
+
 def collectNode(
     node: SceneNode,
     st: InspectState,
@@ -142,19 +181,22 @@ def collectNode(
                         abs(p1.y - p0.y)
                     );
                     let (x1, y1, x2, y2) = rectToIntBounds(r);
-                    vecPush(boxes, MeasuredBox {
-                        id: id, kind: "card", groupId: st.groupId,
-                        x1: x1, y1: y1, x2: x2, y2: y2
-                    });
-                    if (st.opacity >= 0.45 && aabbOutOfCanvas(x1, y1, x2, y2, canvasW, canvasH, 4)) {
-                        vecPush(issues, VisualIssue {
-                            code: "out_of_bounds",
-                            severity: SevWarn,
-                            nodeId: id,
-                            otherId: "",
-                            detail: "card bounds [" + show(x1) + "," + show(y1) + ".." + show(x2) + "," + show(y2)
-                                + "] exceed canvas " + show(canvasW) + "x" + show(canvasH),
-                        })
+                    let (vx1, vy1, vx2, vy2, vis) = clipBoundsToOpt(x1, y1, x2, y2, st.clip);
+                    if (vis) {
+                        vecPush(boxes, MeasuredBox {
+                            id: id, kind: "card", groupId: st.groupId,
+                            x1: vx1, y1: vy1, x2: vx2, y2: vy2
+                        });
+                        if (st.opacity >= 0.45 && aabbOutOfCanvas(vx1, vy1, vx2, vy2, canvasW, canvasH, 4)) {
+                            vecPush(issues, VisualIssue {
+                                code: "out_of_bounds",
+                                severity: SevWarn,
+                                nodeId: id,
+                                otherId: "",
+                                detail: "card bounds [" + show(vx1) + "," + show(vy1) + ".." + show(vx2) + "," + show(vy2)
+                                    + "] exceed canvas " + show(canvasW) + "x" + show(canvasH),
+                            })
+                        }
                     }
                 }
             },
@@ -196,54 +238,40 @@ def collectNode(
                         AlignRight -> origin.x - @widest,
                     };
                     let (x1, y1, x2, y2) = rectToIntBounds(rect2(bx, origin.y, @widest, totalH));
-                    vecPush(boxes, MeasuredBox {
-                        id: id, kind: "text", groupId: st.groupId,
-                        x1: x1, y1: y1, x2: x2, y2: y2
-                    });
+                    let (vx1, vy1, vx2, vy2, vis) = clipBoundsToOpt(x1, y1, x2, y2, st.clip);
+                    if (vis) {
+                        vecPush(boxes, MeasuredBox {
+                            id: id, kind: "text", groupId: st.groupId,
+                            x1: vx1, y1: vy1, x2: vx2, y2: vy2
+                        });
 
-                    // Verified text overflow check against explicit container bounds.
-                    let mwInt = clampInt(floatToInt(@widest + 0.5), 0, 32768);
-                    let mhInt = clampInt(floatToInt(totalH + 0.5), 0, 32768);
-                    let maxWInt = clampInt(floatToInt(effMaxW + 0.5), 0, 32768);
-                    let maxHInt = clampInt(floatToInt(effMaxH + 0.5), 0, 32768);
-                    if (textOverflowsContainer(mwInt, mhInt, maxWInt, maxHInt, 6)) {
-                        vecPush(issues, VisualIssue {
-                            code: "text_overflow",
-                            severity: SevError,
-                            nodeId: id,
-                            otherId: "",
-                            detail: "text size " + show(mwInt) + "x" + show(mhInt)
-                                + " overflows box " + show(maxWInt) + "x" + show(maxHInt),
-                        })
-                    };
+                        // Verified text overflow check against explicit container bounds.
+                        let mwInt = clampInt(floatToInt(@widest + 0.5), 0, 32768);
+                        let mhInt = clampInt(floatToInt(totalH + 0.5), 0, 32768);
+                        let maxWInt = clampInt(floatToInt(effMaxW + 0.5), 0, 32768);
+                        let maxHInt = clampInt(floatToInt(effMaxH + 0.5), 0, 32768);
+                        if (textOverflowsContainer(mwInt, mhInt, maxWInt, maxHInt, 6)) {
+                            vecPush(issues, VisualIssue {
+                                code: "text_overflow",
+                                severity: SevError,
+                                nodeId: id,
+                                otherId: "",
+                                detail: "text size " + show(mwInt) + "x" + show(mhInt)
+                                    + " overflows box " + show(maxWInt) + "x" + show(maxHInt),
+                            })
+                        };
 
-                    // Verified canvas out-of-bounds check.
-                    if (st.opacity >= 0.45 && aabbOutOfCanvas(x1, y1, x2, y2, canvasW, canvasH, 2)) {
-                        vecPush(issues, VisualIssue {
-                            code: "out_of_bounds",
-                            severity: SevError,
-                            nodeId: id,
-                            otherId: "",
-                            detail: "text bounds [" + show(x1) + "," + show(y1) + ".." + show(x2) + "," + show(y2)
-                                + "] exceed canvas " + show(canvasW) + "x" + show(canvasH),
-                        })
-                    };
-
-                    // Active clip-box truncation check.
-                    match st.clip {
-                        Some(cr) -> {
-                            let (cx1, cy1, cx2, cy2) = rectToIntBounds(cr);
-                            if (x1 < cx1 - 2 || y1 < cy1 - 2 || x2 > cx2 + 2 || y2 > cy2 + 2) {
-                                vecPush(issues, VisualIssue {
-                                    code: "text_clipped",
-                                    severity: SevWarn,
-                                    nodeId: id,
-                                    otherId: st.groupId,
-                                    detail: "text clipped by group " + st.groupId,
-                                })
-                            }
-                        },
-                        None -> (),
+                        // Verified canvas out-of-bounds check on visible clipped region.
+                        if (st.opacity >= 0.45 && aabbOutOfCanvas(vx1, vy1, vx2, vy2, canvasW, canvasH, 2)) {
+                            vecPush(issues, VisualIssue {
+                                code: "out_of_bounds",
+                                severity: SevError,
+                                nodeId: id,
+                                otherId: "",
+                                detail: "text bounds [" + show(vx1) + "," + show(vy1) + ".." + show(vx2) + "," + show(vy2)
+                                    + "] exceed canvas " + show(canvasW) + "x" + show(canvasH),
+                            })
+                        }
                     }
                 }
             },
@@ -268,29 +296,32 @@ def collectNode(
                     let origin = mapPt(st, x, y);
                     let totalH = effSize * 1.18;
                     let (x1, y1, x2, y2) = rectToIntBounds(rect2(origin.x, origin.y, @totalW, totalH));
-                    vecPush(boxes, MeasuredBox {
-                        id: id, kind: "text", groupId: st.groupId,
-                        x1: x1, y1: y1, x2: x2, y2: y2
-                    });
-                    let mwInt = clampInt(floatToInt(@totalW + 0.5), 0, 32768);
-                    let maxWInt = clampInt(floatToInt(maxWidth * abs(st.sx) + 0.5), 0, 32768);
-                    if (textOverflowsContainer(mwInt, 0, maxWInt, 0, 6)) {
-                        vecPush(issues, VisualIssue {
-                            code: "text_overflow",
-                            severity: SevError,
-                            nodeId: id,
-                            otherId: "",
-                            detail: "rich text width " + show(mwInt) + " exceeds maxWidth " + show(maxWInt),
-                        })
-                    };
-                    if (st.opacity >= 0.45 && aabbOutOfCanvas(x1, y1, x2, y2, canvasW, canvasH, 2)) {
-                        vecPush(issues, VisualIssue {
-                            code: "out_of_bounds",
-                            severity: SevError,
-                            nodeId: id,
-                            otherId: "",
-                            detail: "rich text exceeds canvas bounds",
-                        })
+                    let (vx1, vy1, vx2, vy2, vis) = clipBoundsToOpt(x1, y1, x2, y2, st.clip);
+                    if (vis) {
+                        vecPush(boxes, MeasuredBox {
+                            id: id, kind: "text", groupId: st.groupId,
+                            x1: vx1, y1: vy1, x2: vx2, y2: vy2
+                        });
+                        let mwInt = clampInt(floatToInt(@totalW + 0.5), 0, 32768);
+                        let maxWInt = clampInt(floatToInt(maxWidth * abs(st.sx) + 0.5), 0, 32768);
+                        if (textOverflowsContainer(mwInt, 0, maxWInt, 0, 6)) {
+                            vecPush(issues, VisualIssue {
+                                code: "text_overflow",
+                                severity: SevError,
+                                nodeId: id,
+                                otherId: "",
+                                detail: "rich text width " + show(mwInt) + " exceeds maxWidth " + show(maxWInt),
+                            })
+                        };
+                        if (st.opacity >= 0.45 && aabbOutOfCanvas(vx1, vy1, vx2, vy2, canvasW, canvasH, 2)) {
+                            vecPush(issues, VisualIssue {
+                                code: "out_of_bounds",
+                                severity: SevError,
+                                nodeId: id,
+                                otherId: "",
+                                detail: "rich text exceeds canvas bounds",
+                            })
+                        }
                     }
                 }
             },
@@ -311,30 +342,38 @@ def collectNode(
                     groupId: id,
                     clip: st.clip,
                 };
-                let nextSt = match clip {
-                    Some(cr) -> {
-                        let p0 = mapPt(nextStBase, cr.x, cr.y);
-                        let p1 = mapPt(nextStBase, cr.x + cr.w, cr.y + cr.h);
-                        InspectState {
-                            ..nextStBase,
-                            clip: Some(rect2(
+                let (nextSt, hasArea) = match clip {
+                    Some(cr) ->
+                        if (cr.w <= 0.0 || cr.h <= 0.0) {
+                            (nextStBase, false)
+                        } else {
+                            let p0 = mapPt(nextStBase, cr.x, cr.y);
+                            let p1 = mapPt(nextStBase, cr.x + cr.w, cr.y + cr.h);
+                            let worldCr = rect2(
                                 if (p0.x < p1.x) p0.x else p1.x,
                                 if (p0.y < p1.y) p0.y else p1.y,
                                 abs(p1.x - p0.x),
                                 abs(p1.y - p0.y)
-                            )),
-                        }
-                    },
-                    None -> nextStBase,
-                };
-                let cur = cell children;
-                while (true) {
-                    match @cur {
-                        Nil -> break,
-                        Cons(ch, rest) -> {
-                            collectNode(ch, nextSt, canvasW, canvasH, boxes, issues, nodeCount);
-                            cur <- rest
+                            );
+                            let merged = intersectClipOpt(st.clip, worldCr);
+                            let okArea = match merged {
+                                Some(mr) -> mr.w > 0.0 && mr.h > 0.0,
+                                None -> true,
+                            };
+                            (InspectState { ..nextStBase, clip: merged }, okArea)
                         },
+                    None -> (nextStBase, true),
+                };
+                if (hasArea) {
+                    let cur = cell children;
+                    while (true) {
+                        match @cur {
+                            Nil -> break,
+                            Cons(ch, rest) -> {
+                                collectNode(ch, nextSt, canvasW, canvasH, boxes, issues, nodeCount);
+                                cur <- rest
+                            },
+                        }
                     }
                 }
             },
