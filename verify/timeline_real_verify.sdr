@@ -7,90 +7,90 @@ use zoetrope.time.kernel.{interpolateProgress, lerpClamped}
 /// Exact clamped linear interpolation over reals: `inStart < inEnd && outStart <= outEnd`.
 /// Proves endpoint clamping, range containment, and monotonicity (`f1 <= f2 ==> v1 <= v2`).
 pub verified def verifyInterpolateMonotoneReal(
-    f1: Float, f2: Float, inStart: Float, inEnd: Float, outStart: Float, outEnd: Float
+  f1: Float, f2: Float, inStart: Float, inEnd: Float, outStart: Float, outEnd: Float
 ): Bool
-    requires inStart < inEnd
-    requires outStart >= -1000000.0 && outEnd <= 1000000.0 && outStart <= outEnd
-    requires f1 <= f2
-    ensures ok -> ok
+  requires inStart < inEnd
+  requires outStart >= -1000000.0 && outEnd <= 1000000.0 && outStart <= outEnd
+  requires f1 <= f2
+  ensures ok -> ok
 = {
-    let p1 = interpolateProgress(f1, inStart, inEnd);
-    let p2 = interpolateProgress(f2, inStart, inEnd);
-    let v1 = lerpClamped(outStart, outEnd, p1);
-    let v2 = lerpClamped(outStart, outEnd, p2);
-    let mono = v1 <= v2;
-    let bounded = v1 >= outStart && v1 <= outEnd && v2 >= outStart && v2 <= outEnd;
-    let leftClamp = (f1 <= inStart) ==> (v1 == outStart);
-    let rightClamp = (f2 >= inEnd) ==> (v2 == outEnd);
-    mono && bounded && leftClamp && rightClamp
+  let p1 = interpolateProgress(f1, inStart, inEnd);
+  let p2 = interpolateProgress(f2, inStart, inEnd);
+  let v1 = lerpClamped(outStart, outEnd, p1);
+  let v2 = lerpClamped(outStart, outEnd, p2);
+  let mono = v1 <= v2;
+  let bounded = v1 >= outStart && v1 <= outEnd && v2 >= outStart && v2 <= outEnd;
+  let leftClamp = (f1 <= inStart) ==> (v1 == outStart);
+  let rightClamp = (f2 >= inEnd) ==> (v2 == outEnd);
+  mono && bounded && leftClamp && rightClamp
 }
 
 /// Exact reverse monotonicity when `outStart >= outEnd`.
 pub verified def verifyInterpolateReverseMonotoneReal(
-    f1: Float, f2: Float, inStart: Float, inEnd: Float, outStart: Float, outEnd: Float
+  f1: Float, f2: Float, inStart: Float, inEnd: Float, outStart: Float, outEnd: Float
 ): Bool
-    requires inStart < inEnd
-    requires outEnd >= -1000000.0 && outStart <= 1000000.0 && outStart >= outEnd
-    requires f1 <= f2
-    ensures ok -> ok
+  requires inStart < inEnd
+  requires outEnd >= -1000000.0 && outStart <= 1000000.0 && outStart >= outEnd
+  requires f1 <= f2
+  ensures ok -> ok
 = {
-    let p1 = interpolateProgress(f1, inStart, inEnd);
-    let p2 = interpolateProgress(f2, inStart, inEnd);
-    let v1 = lerpClamped(outStart, outEnd, p1);
-    let v2 = lerpClamped(outStart, outEnd, p2);
-    (v1 >= v2) && (v1 <= outStart) && (v2 >= outEnd)
+  let p1 = interpolateProgress(f1, inStart, inEnd);
+  let p2 = interpolateProgress(f2, inStart, inEnd);
+  let v1 = lerpClamped(outStart, outEnd, p1);
+  let v2 = lerpClamped(outStart, outEnd, p2);
+  (v1 >= v2) && (v1 <= outStart) && (v2 >= outEnd)
 }
 
 /// Exact real verification that positive spring stiffness, damping, and mass always
 /// yield a strictly positive squared damping factor `c^2 / (4 * k * m) > 0` (guaranteed decay).
 pub verified def verifySpringDampingPositiveReal(k: Float, c: Float, m: Float): Bool
-    requires k >= 1.0 && k <= 50000.0
-    requires c >= 0.5 && c <= 5000.0
-    requires m >= 0.05 && m <= 100.0
-    ensures ok -> ok
+  requires k >= 1.0 && k <= 50000.0
+  requires c >= 0.5 && c <= 5000.0
+  requires m >= 0.05 && m <= 100.0
+  ensures ok -> ok
 = {
-    let denom = 4.0 * k * m;
-    let zetaSq = (c * c) / denom;
-    denom > 0.0 && zetaSq > 0.0
+  let denom = 4.0 * k * m;
+  let zetaSq = (c * c) / denom;
+  denom > 0.0 && zetaSq > 0.0
 }
 
 /// Exact symmetry of 2D real AABB overlap test.
 pub verified def verifyAabbOverlapSymmetricReal(
-    ax1: Float, ay1: Float, ax2: Float, ay2: Float,
-    bx1: Float, by1: Float, bx2: Float, by2: Float
+  ax1: Float, ay1: Float, ax2: Float, ay2: Float,
+  bx1: Float, by1: Float, bx2: Float, by2: Float
 ): Bool
-    requires ax1 <= ax2 && ay1 <= ay2 && bx1 <= bx2 && by1 <= by2
-    ensures ok -> ok
+  requires ax1 <= ax2 && ay1 <= ay2 && bx1 <= bx2 && by1 <= by2
+  ensures ok -> ok
 = {
-    let ab = ax1 < ax2 && ay1 < ay2 && bx1 < bx2 && by1 < by2
-        && ax1 < bx2 && bx1 < ax2 && ay1 < by2 && by1 < ay2;
-    let ba = bx1 < bx2 && by1 < by2 && ax1 < ax2 && ay1 < ay2
-        && bx1 < ax2 && ax1 < bx2 && by1 < ay2 && ay1 < by2;
-    ab == ba
+  let ab = ax1 < ax2 && ay1 < ay2 && bx1 < bx2 && by1 < by2
+    && ax1 < bx2 && bx1 < ax2 && ay1 < by2 && by1 < ay2;
+  let ba = bx1 < bx2 && by1 < by2 && ax1 < ax2 && ay1 < ay2
+    && bx1 < ax2 && ax1 < bx2 && by1 < ay2 && ay1 < by2;
+  ab == ba
 }
 
 /// Exact real verification of parabolic jump arc `h(u) = 4 * u * (1 - u) * peak`:
 /// non-negative, bounded by `peak`, zero at endpoints, and achieves exact apex at `u = 0.5`.
 pub verified def verifyParabolicArcReal(u: Float, peak: Float): Bool
-    requires u >= 0.0 && u <= 1.0
-    requires peak >= 0.0 && peak <= 2000.0
-    ensures ok -> ok
+  requires u >= 0.0 && u <= 1.0
+  requires peak >= 0.0 && peak <= 2000.0
+  ensures ok -> ok
 = {
-    let h = 4.0 * u * (1.0 - u) * peak;
-    let hApex = 4.0 * 0.5 * (1.0 - 0.5) * peak;
-    h >= 0.0 && h <= peak && hApex == peak
-        && ((u == 0.0) ==> (h == 0.0))
-        && ((u == 1.0) ==> (h == 0.0))
+  let h = 4.0 * u * (1.0 - u) * peak;
+  let hApex = 4.0 * 0.5 * (1.0 - 0.5) * peak;
+  h >= 0.0 && h <= peak && hApex == peak
+    && ((u == 0.0) ==> (h == 0.0))
+    && ((u == 1.0) ==> (h == 0.0))
 }
 
 /// Exact real monotonicity of height-attenuated ground shadow scale:
 /// higher jumps (`h2 >= h1`) strictly shrink or keep equal shadow scale within `[0.42, 1.0]`.
 pub verified def verifyShadowShrinkMonotoneReal(h1: Float, h2: Float, maxRefH: Float): Bool
-    requires maxRefH >= 1.0 && maxRefH <= 2000.0
-    requires h1 >= 0.0 && h1 <= h2 && h2 <= maxRefH
-    ensures ok -> ok
+  requires maxRefH >= 1.0 && maxRefH <= 2000.0
+  requires h1 >= 0.0 && h1 <= h2 && h2 <= maxRefH
+  ensures ok -> ok
 = {
-    let s1 = 1.0 - 0.58 * (h1 / maxRefH);
-    let s2 = 1.0 - 0.58 * (h2 / maxRefH);
-    s1 >= s2 && s2 >= 0.42 && s1 <= 1.0
+  let s1 = 1.0 - 0.58 * (h1 / maxRefH);
+  let s2 = 1.0 - 0.58 * (h2 / maxRefH);
+  s1 >= s2 && s2 >= 0.42 && s1 <= 1.0
 }

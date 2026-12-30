@@ -10,195 +10,195 @@ use zoetrope.scene.color.{clampChannel}
 
 /// Verified RGBA8 byte offset for `(x, y)` in a `width x height` image.
 pub verified def pixelOffsetRgba(x: Int, y: Int, width: Int, height: Int): Int
-    requires width >= 1 && width <= 4096
-    requires height >= 1 && height <= 4096
-    requires x >= 0 && x < width
-    requires y >= 0 && y < height
-    ensures off -> off >= 0 && off + 4 <= width * height * 4
+  requires width >= 1 && width <= 4096
+  requires height >= 1 && height <= 4096
+  requires x >= 0 && x < width
+  requires y >= 0 && y < height
+  ensures off -> off >= 0 && off + 4 <= width * height * 4
 = (y * width + x) * 4
 
 /// Verified RFC 1951 uncompressed deflate block length (`1..65535`).
 pub verified def zlibStoredBlockLen(remaining: Int): Int
-    requires remaining >= 1 && remaining <= 100000000
-    ensures n -> n >= 1 && n <= 65535 && n <= remaining
+  requires remaining >= 1 && remaining <= 100000000
+  ensures n -> n >= 1 && n <= 65535 && n <= remaining
 = if (remaining > 65535) 65535 else remaining
 
 def pushLe16(buf: Bytes, v: Int): Void = {
-    bytesPushByte(buf, v & 255);
-    bytesPushByte(buf, (v >>> 8) & 255)
+  bytesPushByte(buf, v & 255);
+  bytesPushByte(buf, (v >>> 8) & 255)
 }
 
 def pushBe32(buf: Bytes, v: Int): Void = {
-    bytesPushByte(buf, (v >>> 24) & 255);
-    bytesPushByte(buf, (v >>> 16) & 255);
-    bytesPushByte(buf, (v >>> 8) & 255);
-    bytesPushByte(buf, v & 255)
+  bytesPushByte(buf, (v >>> 24) & 255);
+  bytesPushByte(buf, (v >>> 16) & 255);
+  bytesPushByte(buf, (v >>> 8) & 255);
+  bytesPushByte(buf, v & 255)
 }
 
 def buildCrcTable(): Vec Int = {
-    let tbl: Vec Int = vecNew();
-    let i = cell 0;
-    while (@i < 256) {
-        let c = cell @i;
-        let k = cell 0;
-        while (@k < 8) {
-            if ((@c & 1) != 0) {
-                c <- (@c >>> 1) ^ 3988292384 // 0xEDB88320
-            } else {
-                c <- @c >>> 1
-            };
-            k <- @k + 1
-        };
-        vecPush(tbl, @c & 4294967295);
-        i <- @i + 1
+  let tbl: Vec Int = vecNew();
+  let i = cell 0;
+  while (@i < 256) {
+    let c = cell @i;
+    let k = cell 0;
+    while (@k < 8) {
+      if ((@c & 1) != 0) {
+        c <- (@c >>> 1) ^ 3988292384 // 0xEDB88320
+      } else {
+        c <- @c >>> 1
+      };
+      k <- @k + 1
     };
-    tbl
+    vecPush(tbl, @c & 4294967295);
+    i <- @i + 1
+  };
+  tbl
 }
 
 def crc32Chunk(tbl: Vec Int, typeTag: String, payload: Bytes): Int = {
-    let c = cell 4294967295;
-    let tLen = strLen(typeTag);
-    let ti = cell 0;
-    while (@ti < tLen) {
-        let b = strByteAt(typeTag, @ti) & 255;
-        let idx = (@c ^ b) & 255;
-        c <- ((@c >>> 8) ^ vecAt(tbl, idx)) & 4294967295;
-        ti <- @ti + 1
-    };
-    bytesWithPtr(payload, (p, dLen) -> {
-        let i = cell 0;
-        while (@i < dLen) {
-            let b = byteAt(p, @i);
-            let idx = (@c ^ b) & 255;
-            c <- ((@c >>> 8) ^ vecAt(tbl, idx)) & 4294967295;
-            i <- @i + 1
-        }
-    });
-    (@c ^ 4294967295) & 4294967295
+  let c = cell 4294967295;
+  let tLen = strLen(typeTag);
+  let ti = cell 0;
+  while (@ti < tLen) {
+    let b = strByteAt(typeTag, @ti) & 255;
+    let idx = (@c ^ b) & 255;
+    c <- ((@c >>> 8) ^ vecAt(tbl, idx)) & 4294967295;
+    ti <- @ti + 1
+  };
+  bytesWithPtr(payload, (p, dLen) -> {
+    let i = cell 0;
+    while (@i < dLen) {
+      let b = byteAt(p, @i);
+      let idx = (@c ^ b) & 255;
+      c <- ((@c >>> 8) ^ vecAt(tbl, idx)) & 4294967295;
+      i <- @i + 1
+    }
+  });
+  (@c ^ 4294967295) & 4294967295
 }
 
 def adler32Fast(payload: Bytes): Int = {
-    let s1 = cell 1;
-    let s2 = cell 0;
-    bytesWithPtr(payload, (p, n) -> {
-        let i = cell 0;
-        while (@i < n) {
-            // Process chunks of up to 5552 bytes before modulo to avoid inner-loop division.
-            let chunkEnd = if (@i + 5552 < n) @i + 5552 else n;
-            let a = cell @s1;
-            let b = cell @s2;
-            while (@i < chunkEnd) {
-                a <- @a + byteAt(p, @i);
-                b <- @b + @a;
-                i <- @i + 1
-            };
-            s1 <- @a % 65521;
-            s2 <- @b % 65521
-        }
-    });
-    ((@s2 << 16) | @s1) & 4294967295
+  let s1 = cell 1;
+  let s2 = cell 0;
+  bytesWithPtr(payload, (p, n) -> {
+    let i = cell 0;
+    while (@i < n) {
+      // Process chunks of up to 5552 bytes before modulo to avoid inner-loop division.
+      let chunkEnd = if (@i + 5552 < n) @i + 5552 else n;
+      let a = cell @s1;
+      let b = cell @s2;
+      while (@i < chunkEnd) {
+        a <- @a + byteAt(p, @i);
+        b <- @b + @a;
+        i <- @i + 1
+      };
+      s1 <- @a % 65521;
+      s2 <- @b % 65521
+    }
+  });
+  ((@s2 << 16) | @s1) & 4294967295
 }
 
 def writePngChunk(out: Bytes, tbl: Vec Int, typeTag: String, payload: Bytes): Void = {
-    pushBe32(out, bytesLen(payload));
-    let i = cell 0;
-    while (@i < 4) {
-        bytesPushByte(out, strByteAt(typeTag, @i));
-        i <- @i + 1
-    };
-    bytesPushBytes(out, payload);
-    pushBe32(out, crc32Chunk(tbl, typeTag, payload))
+  pushBe32(out, bytesLen(payload));
+  let i = cell 0;
+  while (@i < 4) {
+    bytesPushByte(out, strByteAt(typeTag, @i));
+    i <- @i + 1
+  };
+  bytesPushBytes(out, payload);
+  pushBe32(out, crc32Chunk(tbl, typeTag, payload))
 }
 
 /// Encode an `RGBA8` pixel buffer (`width * height * 4` bytes) into a valid RFC 2083 PNG.
 pub def encodeRgbaPng(rgba: Bytes, width: Int, height: Int): Bytes = {
-    let w = if (width < 1) 1 else if (width > 4096) 4096 else width;
-    let h = if (height < 1) 1 else if (height > 4096) 4096 else height;
-    let rowBytes = w * 4;
-    let rawLen = (rowBytes + 1) * h;
+  let w = if (width < 1) 1 else if (width > 4096) 4096 else width;
+  let h = if (height < 1) 1 else if (height > 4096) 4096 else height;
+  let rowBytes = w * 4;
+  let rawLen = (rowBytes + 1) * h;
 
-    // Build filtered scanlines (filter 0 = None) using fast memcpy per scanline.
-    let raw = bytesZeroed(rawLen);
-    let srcTotal = bytesLen(rgba);
-    bytesWithPtr(raw, (dstP, _) -> {
-        bytesWithPtr(rgba, (srcP, _) -> {
-            let y = cell 0;
-            while (@y < h) {
-                let dstRow = @y * (rowBytes + 1);
-                setByte(dstP, dstRow, 0);
-                let srcRow = pixelOffsetRgba(0, @y, w, h);
-                let avail = if (srcRow + rowBytes <= srcTotal) rowBytes
-                            else if (srcRow < srcTotal) srcTotal - srcRow
-                            else 0;
-                if (avail > 0) {
-                    copyBytes(dstP, dstRow + 1, srcP, srcRow, avail)
-                };
-                y <- @y + 1
-            }
-        })
-    });
+  // Build filtered scanlines (filter 0 = None) using fast memcpy per scanline.
+  let raw = bytesZeroed(rawLen);
+  let srcTotal = bytesLen(rgba);
+  bytesWithPtr(raw, (dstP, _) -> {
+    bytesWithPtr(rgba, (srcP, _) -> {
+      let y = cell 0;
+      while (@y < h) {
+        let dstRow = @y * (rowBytes + 1);
+        setByte(dstP, dstRow, 0);
+        let srcRow = pixelOffsetRgba(0, @y, w, h);
+        let avail = if (srcRow + rowBytes <= srcTotal) rowBytes
+          else if (srcRow < srcTotal) srcTotal - srcRow
+          else 0;
+        if (avail > 0) {
+          copyBytes(dstP, dstRow + 1, srcP, srcRow, avail)
+        };
+        y <- @y + 1
+      }
+    })
+  });
 
-    // Zlib stream (0x78 0x01) + RFC 1951 stored deflate blocks.
-    let blockCount = (rawLen + 65534) / 65535;
-    let idat = bytesWithCap(rawLen + blockCount * 5 + 16);
-    bytesPushByte(idat, 120);
-    bytesPushByte(idat, 1);
-    let off = cell 0;
-    while (@off < rawLen) {
-        let rem = rawLen - @off;
-        let safeRem = if (rem > 100000000) 100000000 else rem;
-        let blockLen = zlibStoredBlockLen(safeRem);
-        let isFinal = (@off + blockLen) >= rawLen;
-        bytesPushByte(idat, if (isFinal) 1 else 0);
-        pushLe16(idat, blockLen);
-        pushLe16(idat, (blockLen ^ 65535) & 65535);
-        bytesPushSlice(idat, raw, @off, blockLen);
-        off <- @off + blockLen
-    };
-    pushBe32(idat, adler32Fast(raw));
+  // Zlib stream (0x78 0x01) + RFC 1951 stored deflate blocks.
+  let blockCount = (rawLen + 65534) / 65535;
+  let idat = bytesWithCap(rawLen + blockCount * 5 + 16);
+  bytesPushByte(idat, 120);
+  bytesPushByte(idat, 1);
+  let off = cell 0;
+  while (@off < rawLen) {
+    let rem = rawLen - @off;
+    let safeRem = if (rem > 100000000) 100000000 else rem;
+    let blockLen = zlibStoredBlockLen(safeRem);
+    let isFinal = (@off + blockLen) >= rawLen;
+    bytesPushByte(idat, if (isFinal) 1 else 0);
+    pushLe16(idat, blockLen);
+    pushLe16(idat, (blockLen ^ 65535) & 65535);
+    bytesPushSlice(idat, raw, @off, blockLen);
+    off <- @off + blockLen
+  };
+  pushBe32(idat, adler32Fast(raw));
 
-    let tbl = buildCrcTable();
-    let out = bytesWithCap(bytesLen(idat) + 128);
-    bytesPushByte(out, 137);
-    bytesPushByte(out, 80);
-    bytesPushByte(out, 78);
-    bytesPushByte(out, 71);
-    bytesPushByte(out, 13);
-    bytesPushByte(out, 10);
-    bytesPushByte(out, 26);
-    bytesPushByte(out, 10);
+  let tbl = buildCrcTable();
+  let out = bytesWithCap(bytesLen(idat) + 128);
+  bytesPushByte(out, 137);
+  bytesPushByte(out, 80);
+  bytesPushByte(out, 78);
+  bytesPushByte(out, 71);
+  bytesPushByte(out, 13);
+  bytesPushByte(out, 10);
+  bytesPushByte(out, 26);
+  bytesPushByte(out, 10);
 
-    let ihdr = bytesNew();
-    pushBe32(ihdr, w);
-    pushBe32(ihdr, h);
-    bytesPushByte(ihdr, 8);
-    bytesPushByte(ihdr, 6);
-    bytesPushByte(ihdr, 0);
-    bytesPushByte(ihdr, 0);
-    bytesPushByte(ihdr, 0);
-    writePngChunk(out, tbl, "IHDR", ihdr);
-    writePngChunk(out, tbl, "IDAT", idat);
-    writePngChunk(out, tbl, "IEND", bytesNew());
-    out
+  let ihdr = bytesNew();
+  pushBe32(ihdr, w);
+  pushBe32(ihdr, h);
+  bytesPushByte(ihdr, 8);
+  bytesPushByte(ihdr, 6);
+  bytesPushByte(ihdr, 0);
+  bytesPushByte(ihdr, 0);
+  bytesPushByte(ihdr, 0);
+  writePngChunk(out, tbl, "IHDR", ihdr);
+  writePngChunk(out, tbl, "IDAT", idat);
+  writePngChunk(out, tbl, "IEND", bytesNew());
+  out
 }
 
 /// Write an RGBA8 pixel buffer directly to a `.png` file on disk.
 pub def writeRgbaPng(path: String, rgba: Bytes, width: Int, height: Int): Result Void String =
-    writeFileBytes(path, encodeRgbaPng(rgba, width, height))
+  writeFileBytes(path, encodeRgbaPng(rgba, width, height))
 
 /// Read pixel RGB clamped channel helper (wired into color sanity).
 pub def samplePixelLuma(rgba: Bytes, x: Int, y: Int, width: Int, height: Int): Int = {
-    let w = if (width < 1) 1 else if (width > 4096) 4096 else width;
-    let h = if (height < 1) 1 else if (height > 4096) 4096 else height;
-    let cx = if (x < 0) 0 else if (x >= w) w - 1 else x;
-    let cy = if (y < 0) 0 else if (y >= h) h - 1 else y;
-    let off = pixelOffsetRgba(cx, cy, w, h);
-    if (off + 3 >= bytesLen(rgba)) {
-        0
-    } else {
-        let r = clampChannel(bytesGet(rgba, off));
-        let g = clampChannel(bytesGet(rgba, off + 1));
-        let b = clampChannel(bytesGet(rgba, off + 2));
-        (r * 2126 + g * 7152 + b * 722 + 5000) / 10000
-    }
+  let w = if (width < 1) 1 else if (width > 4096) 4096 else width;
+  let h = if (height < 1) 1 else if (height > 4096) 4096 else height;
+  let cx = if (x < 0) 0 else if (x >= w) w - 1 else x;
+  let cy = if (y < 0) 0 else if (y >= h) h - 1 else y;
+  let off = pixelOffsetRgba(cx, cy, w, h);
+  if (off + 3 >= bytesLen(rgba)) {
+    0
+  } else {
+    let r = clampChannel(bytesGet(rgba, off));
+    let g = clampChannel(bytesGet(rgba, off + 1));
+    let b = clampChannel(bytesGet(rgba, off + 2));
+    (r * 2126 + g * 7152 + b * 722 + 5000) / 10000
+  }
 }

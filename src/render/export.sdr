@@ -12,8 +12,8 @@ use std.show.{show}
 use sys.ffi.{byteAt, writeU32Le, copyBytes}
 use sys.fs.{removeFile}
 use sys.proc.{
-    Command, Stdio, Inherit, Null, Piped, ExitStatus, Exited,
-    command, cmdStdio, spawn, childStdin, childWait, pipeWriteBytes, pipeClose
+  Command, Stdio, Inherit, Null, Piped, ExitStatus, Exited,
+  command, cmdStdio, spawn, childStdin, childWait, pipeWriteBytes, pipeClose
 }
 use zoetrope.time.kernel.{clampInt}
 use zoetrope.time.timeline.{Composition}
@@ -25,156 +25,156 @@ use zoetrope.audio.synth.{AudioCue, writeWavFile}
 
 /// Render a single frame and save as PNG via pure-Sidra PNG encoder.
 pub def exportFramePng(
-    comp: Composition,
-    sceneFn: (Int, Int) -> Scene,
-    frame: Int,
-    outPath: String
+  comp: Composition,
+  sceneFn: (Int, Int) -> Scene,
+  frame: Int,
+  outPath: String
 ): Result Void String = {
-    let f = clampInt(frame, 0, comp.durationInFrames - 1);
-    let fb = renderScene(sceneFn(f, comp.fps));
-    writeRgbaPng(outPath, fb.pixels, fb.width, fb.height)
+  let f = clampInt(frame, 0, comp.durationInFrames - 1);
+  let fb = renderScene(sceneFn(f, comp.fps));
+  writeRgbaPng(outPath, fb.pixels, fb.width, fb.height)
 }
 
 /// Stream frames in parallel batches directly into `ffmpeg` stdin (`rawvideo` RGBA -> MP4 `yuv420p`).
 /// When `cues` is non-empty, synthesizes a synchronized 44.1kHz stereo WAV and muxes AAC audio.
 pub def exportMp4(
-    comp: Composition,
-    sceneFn: (Int, Int) ->[Send] Scene,
-    cues: List AudioCue,
-    outPath: String
+  comp: Composition,
+  sceneFn: (Int, Int) ->[Send] Scene,
+  cues: List AudioCue,
+  outPath: String
 ): Result Void String = {
-    let hasAudio = match cues { Nil -> false, _ -> true };
-    let wavPath = outPath + ".zoetrope_tmp.wav";
-    let audioReady = if (hasAudio) {
-        writeWavFile(wavPath, comp.durationInFrames, comp.fps, cues)
-    } else {
-        Ok(())
-    };
-    match audioReady {
-        Err(e) -> Err("WAV synthesis failed: " + e),
-        Ok(()) -> {
-            let sizeArg = show(comp.width) + "x" + show(comp.height);
-            let fpsArg = show(comp.fps);
-            let args = if (hasAudio) {
-                [
-                    "-y", "-hide_banner", "-loglevel", "error",
-                    "-f", "rawvideo", "-pixel_format", "rgba",
-                    "-video_size", sizeArg, "-framerate", fpsArg, "-i", "pipe:0",
-                    "-i", wavPath,
-                    "-c:v", "libx264", "-preset", "medium", "-crf", "17",
-                    "-pix_fmt", "yuv420p",
-                    "-c:a", "aac", "-b:a", "192k", "-shortest",
-                    "-movflags", "+faststart",
-                    outPath
-                ]
-            } else {
-                [
-                    "-y", "-hide_banner", "-loglevel", "error",
-                    "-f", "rawvideo", "-pixel_format", "rgba",
-                    "-video_size", sizeArg, "-framerate", fpsArg, "-i", "pipe:0",
-                    "-c:v", "libx264", "-preset", "medium", "-crf", "17",
-                    "-pix_fmt", "yuv420p",
-                    "-movflags", "+faststart",
-                    outPath
-                ]
-            };
-            let res = streamFramesToFfmpeg(comp, sceneFn, args, 1);
-            if (hasAudio) {
-                let _ = removeFile(wavPath);
-                ()
-            };
-            res
-        },
-    }
+  let hasAudio = match cues { Nil -> false, _ -> true };
+  let wavPath = outPath + ".zoetrope_tmp.wav";
+  let audioReady = if (hasAudio) {
+    writeWavFile(wavPath, comp.durationInFrames, comp.fps, cues)
+  } else {
+    Ok(())
+  };
+  match audioReady {
+    Err(e) -> Err("WAV synthesis failed: " + e),
+    Ok(()) -> {
+      let sizeArg = show(comp.width) + "x" + show(comp.height);
+      let fpsArg = show(comp.fps);
+      let args = if (hasAudio) {
+        [
+          "-y", "-hide_banner", "-loglevel", "error",
+          "-f", "rawvideo", "-pixel_format", "rgba",
+          "-video_size", sizeArg, "-framerate", fpsArg, "-i", "pipe:0",
+          "-i", wavPath,
+          "-c:v", "libx264", "-preset", "medium", "-crf", "17",
+          "-pix_fmt", "yuv420p",
+          "-c:a", "aac", "-b:a", "192k", "-shortest",
+          "-movflags", "+faststart",
+          outPath
+        ]
+      } else {
+        [
+          "-y", "-hide_banner", "-loglevel", "error",
+          "-f", "rawvideo", "-pixel_format", "rgba",
+          "-video_size", sizeArg, "-framerate", fpsArg, "-i", "pipe:0",
+          "-c:v", "libx264", "-preset", "medium", "-crf", "17",
+          "-pix_fmt", "yuv420p",
+          "-movflags", "+faststart",
+          outPath
+        ]
+      };
+      let res = streamFramesToFfmpeg(comp, sceneFn, args, 1);
+      if (hasAudio) {
+        let _ = removeFile(wavPath);
+        ()
+      };
+      res
+    },
+  }
 }
 
 /// Export an animated GIF with 2-pass palette optimization directly from RGBA pipe.
 pub def exportGif(
-    comp: Composition,
-    sceneFn: (Int, Int) ->[Send] Scene,
-    outPath: String,
-    frameStride: Int,
-    scaleWidth: Int
+  comp: Composition,
+  sceneFn: (Int, Int) ->[Send] Scene,
+  outPath: String,
+  frameStride: Int,
+  scaleWidth: Int
 ): Result Void String = {
-    let stride = clampInt(frameStride, 1, 6);
-    let effFps = clampInt(comp.fps / stride, 5, 50);
-    let sw = clampInt(scaleWidth, 240, 1280);
-    let sizeArg = show(comp.width) + "x" + show(comp.height);
-    let vf = "scale=" + show(sw) + ":-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=192:stats_mode=diff[p];[s1][p]paletteuse=dither=bayer:bayer_scale=3";
-    let args = [
-        "-y", "-hide_banner", "-loglevel", "error",
-        "-f", "rawvideo", "-pixel_format", "rgba",
-        "-video_size", sizeArg, "-framerate", show(effFps), "-i", "pipe:0",
-        "-vf", vf,
-        outPath
-    ];
-    streamFramesToFfmpeg(comp, sceneFn, args, stride)
+  let stride = clampInt(frameStride, 1, 6);
+  let effFps = clampInt(comp.fps / stride, 5, 50);
+  let sw = clampInt(scaleWidth, 240, 1280);
+  let sizeArg = show(comp.width) + "x" + show(comp.height);
+  let vf = "scale=" + show(sw) + ":-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=192:stats_mode=diff[p];[s1][p]paletteuse=dither=bayer:bayer_scale=3";
+  let args = [
+    "-y", "-hide_banner", "-loglevel", "error",
+    "-f", "rawvideo", "-pixel_format", "rgba",
+    "-video_size", sizeArg, "-framerate", show(effFps), "-i", "pipe:0",
+    "-vf", vf,
+    outPath
+  ];
+  streamFramesToFfmpeg(comp, sceneFn, args, stride)
 }
 
 def streamFramesToFfmpeg(
-    comp: Composition,
-    sceneFn: (Int, Int) ->[Send] Scene,
-    args: List String,
-    stride: Int
+  comp: Composition,
+  sceneFn: (Int, Int) ->[Send] Scene,
+  args: List String,
+  stride: Int
 ): Result Void String = {
-    let cmd = cmdStdio(command("ffmpeg", args), Piped, Null, Inherit);
-    match spawn(cmd) {
-        Err(e) -> Err("failed to spawn ffmpeg: " + e),
-        Ok(child) -> {
-            match childStdin(child) {
-                None -> Err("ffmpeg stdin pipe unavailable"),
-                Some(stdinPipe) -> {
-                    let workers = clampInt(numCpu(), 1, 8);
-                    let totalSteps = (comp.durationInFrames + stride - 1) / stride;
-                    let fps = comp.fps;
-                    let maxFrame = comp.durationInFrames - 1;
-                    let step = cell 0;
-                    let writeErr: Cell (Option String) = cell None;
+  let cmd = cmdStdio(command("ffmpeg", args), Piped, Null, Inherit);
+  match spawn(cmd) {
+    Err(e) -> Err("failed to spawn ffmpeg: " + e),
+    Ok(child) -> {
+      match childStdin(child) {
+        None -> Err("ffmpeg stdin pipe unavailable"),
+        Some(stdinPipe) -> {
+          let workers = clampInt(numCpu(), 1, 8);
+          let totalSteps = (comp.durationInFrames + stride - 1) / stride;
+          let fps = comp.fps;
+          let maxFrame = comp.durationInFrames - 1;
+          let step = cell 0;
+          let writeErr: Cell (Option String) = cell None;
 
-                    while (@step < totalSteps) {
-                        let batchEnd = if (@step + workers < totalSteps) @step + workers else totalSteps;
-                        let batchBase = @step;
-                        let rendered: List String = parRange(batchBase, batchEnd, (idx) -> {
-                            let f = clampInt(idx * stride, 0, maxFrame);
-                            let fb = renderScene(sceneFn(f, fps));
-                            bytesToString(fb.pixels)
-                        });
-                        let cur = cell rendered;
-                        while (true) {
-                            match @cur {
-                                Nil -> break,
-                                Cons(frameStr, rest) -> {
-                                    let frameBytes = bytesFromString(frameStr);
-                                    match pipeWriteBytes(stdinPipe, frameBytes, bytesLen(frameBytes)) {
-                                        Err(e) -> { writeErr <- Some(e); break },
-                                        Ok(()) -> (),
-                                    };
-                                    cur <- rest
-                                },
-                            }
-                        };
-                        match @writeErr {
-                            Some(_) -> break,
-                            None -> (),
-                        };
-                        step <- batchEnd
-                    };
-
-                    pipeClose(stdinPipe);
-                    let waitRes = childWait(child);
-                    match @writeErr {
-                        Some(e) -> Err("pipe write failed: " + e),
-                        None -> match waitRes {
-                            Err(e) -> Err("ffmpeg wait failed: " + e),
-                            Ok(Exited(0)) -> Ok(()),
-                            Ok(Exited(code)) -> Err("ffmpeg exited with status " + show(code)),
-                            Ok(_) -> Err("ffmpeg terminated by signal"),
-                        },
-                    }
+          while (@step < totalSteps) {
+            let batchEnd = if (@step + workers < totalSteps) @step + workers else totalSteps;
+            let batchBase = @step;
+            let rendered: List String = parRange(batchBase, batchEnd, (idx) -> {
+              let f = clampInt(idx * stride, 0, maxFrame);
+              let fb = renderScene(sceneFn(f, fps));
+              bytesToString(fb.pixels)
+            });
+            let cur = cell rendered;
+            while (true) {
+              match @cur {
+                Nil -> break,
+                Cons(frameStr, rest) -> {
+                  let frameBytes = bytesFromString(frameStr);
+                  match pipeWriteBytes(stdinPipe, frameBytes, bytesLen(frameBytes)) {
+                    Err(e) -> { writeErr <- Some(e); break },
+                    Ok(()) -> (),
+                  };
+                  cur <- rest
                 },
-            }
+              }
+            };
+            match @writeErr {
+              Some(_) -> break,
+              None -> (),
+            };
+            step <- batchEnd
+          };
+
+          pipeClose(stdinPipe);
+          let waitRes = childWait(child);
+          match @writeErr {
+            Some(e) -> Err("pipe write failed: " + e),
+            None -> match waitRes {
+              Err(e) -> Err("ffmpeg wait failed: " + e),
+              Ok(Exited(0)) -> Ok(()),
+              Ok(Exited(code)) -> Err("ffmpeg exited with status " + show(code)),
+              Ok(_) -> Err("ffmpeg terminated by signal"),
+            },
+          }
         },
-    }
+      }
+    },
+  }
 }
 
 // ============================================================================
@@ -182,151 +182,151 @@ def streamFramesToFfmpeg(
 // ============================================================================
 
 def downsampleRgba(src: Bytes, sw: Int, sh: Int, dw: Int, dh: Int): Bytes = {
-    let out = bytesZeroed(dw * dh * 4);
-    bytesWithPtr(src, (sp, _) -> {
-        bytesWithPtr(out, (dp, _) -> {
-            let dy = cell 0;
-            while (@dy < dh) {
-                let sy0 = (@dy * sh) / dh;
-                let sy1Raw = ((@dy + 1) * sh) / dh;
-                let sy1 = if (sy1Raw > sy0) sy1Raw else sy0 + 1;
-                let dx = cell 0;
-                while (@dx < dw) {
-                    let sx0 = (@dx * sw) / dw;
-                    let sx1Raw = ((@dx + 1) * sw) / dw;
-                    let sx1 = if (sx1Raw > sx0) sx1Raw else sx0 + 1;
-                    let sumR = cell 0;
-                    let sumG = cell 0;
-                    let sumB = cell 0;
-                    let cnt = cell 0;
-                    let sy = cell sy0;
-                    while (@sy < sy1 && @sy < sh) {
-                        let row = @sy * sw * 4;
-                        let sx = cell sx0;
-                        while (@sx < sx1 && @sx < sw) {
-                            let off = row + @sx * 4;
-                            sumR <- @sumR + byteAt(sp, off);
-                            sumG <- @sumG + byteAt(sp, off + 1);
-                            sumB <- @sumB + byteAt(sp, off + 2);
-                            cnt <- @cnt + 1;
-                            sx <- @sx + 1
-                        };
-                        sy <- @sy + 1
-                    };
-                    let c = if (@cnt > 0) @cnt else 1;
-                    let r = (@sumR + c / 2) / c;
-                    let g = (@sumG + c / 2) / c;
-                    let b = (@sumB + c / 2) / c;
-                    let packed = (r & 255) | ((g & 255) << 8) | ((b & 255) << 16) | (255 << 24);
-                    writeU32Le(dp, (@dy * dw + @dx) * 4, packed);
-                    dx <- @dx + 1
-                };
-                dy <- @dy + 1
-            }
-        })
-    });
-    out
+  let out = bytesZeroed(dw * dh * 4);
+  bytesWithPtr(src, (sp, _) -> {
+    bytesWithPtr(out, (dp, _) -> {
+      let dy = cell 0;
+      while (@dy < dh) {
+        let sy0 = (@dy * sh) / dh;
+        let sy1Raw = ((@dy + 1) * sh) / dh;
+        let sy1 = if (sy1Raw > sy0) sy1Raw else sy0 + 1;
+        let dx = cell 0;
+        while (@dx < dw) {
+          let sx0 = (@dx * sw) / dw;
+          let sx1Raw = ((@dx + 1) * sw) / dw;
+          let sx1 = if (sx1Raw > sx0) sx1Raw else sx0 + 1;
+          let sumR = cell 0;
+          let sumG = cell 0;
+          let sumB = cell 0;
+          let cnt = cell 0;
+          let sy = cell sy0;
+          while (@sy < sy1 && @sy < sh) {
+            let row = @sy * sw * 4;
+            let sx = cell sx0;
+            while (@sx < sx1 && @sx < sw) {
+              let off = row + @sx * 4;
+              sumR <- @sumR + byteAt(sp, off);
+              sumG <- @sumG + byteAt(sp, off + 1);
+              sumB <- @sumB + byteAt(sp, off + 2);
+              cnt <- @cnt + 1;
+              sx <- @sx + 1
+            };
+            sy <- @sy + 1
+          };
+          let c = if (@cnt > 0) @cnt else 1;
+          let r = (@sumR + c / 2) / c;
+          let g = (@sumG + c / 2) / c;
+          let b = (@sumB + c / 2) / c;
+          let packed = (r & 255) | ((g & 255) << 8) | ((b & 255) << 16) | (255 << 24);
+          writeU32Le(dp, (@dy * dw + @dx) * 4, packed);
+          dx <- @dx + 1
+        };
+        dy <- @dy + 1
+      }
+    })
+  });
+  out
 }
 
 def blitRgbaRegion(dst: Bytes, dstW: Int, dstH: Int, src: Bytes, srcW: Int, srcH: Int, ox: Int, oy: Int): Void = {
-    bytesWithPtr(dst, (dp, _) -> {
-        bytesWithPtr(src, (sp, _) -> {
-            let y = cell 0;
-            while (@y < srcH) {
-                let dy = oy + @y;
-                if (dy >= 0 && dy < dstH) {
-                    let copyW = if (ox + srcW <= dstW) srcW else dstW - ox;
-                    if (copyW > 0 && ox >= 0) {
-                        copyBytes(dp, (dy * dstW + ox) * 4, sp, @y * srcW * 4, copyW * 4)
-                    }
-                };
-                y <- @y + 1
-            }
-        })
+  bytesWithPtr(dst, (dp, _) -> {
+    bytesWithPtr(src, (sp, _) -> {
+      let y = cell 0;
+      while (@y < srcH) {
+        let dy = oy + @y;
+        if (dy >= 0 && dy < dstH) {
+          let copyW = if (ox + srcW <= dstW) srcW else dstW - ox;
+          if (copyW > 0 && ox >= 0) {
+            copyBytes(dp, (dy * dstW + ox) * 4, sp, @y * srcW * 4, copyW * 4)
+          }
+        };
+        y <- @y + 1
+      }
     })
+  })
 }
 
 /// Generate a crisp multi-keyframe Contact Sheet PNG (pure Sidra) for rapid visual inspection.
 pub def exportContactSheet(
-    comp: Composition,
-    sceneFn: (Int, Int) -> Scene,
-    frames: List Int,
-    cols: Int,
-    thumbW: Int,
-    outPath: String
+  comp: Composition,
+  sceneFn: (Int, Int) -> Scene,
+  frames: List Int,
+  cols: Int,
+  thumbW: Int,
+  outPath: String
 ): Result Void String = {
-    let fVec: Vec Int = vecNew();
-    let cur = cell frames;
-    while (true) {
-        match @cur {
-            Nil -> break,
-            Cons(f, rest) -> { vecPush(fVec, clampInt(f, 0, comp.durationInFrames - 1)); cur <- rest },
-        }
-    };
-    let n = vecLen(fVec);
-    if (n <= 0) {
-        Err("contact sheet requires at least 1 frame")
-    } else {
-        let safeCols = clampInt(cols, 1, n);
-        let rows = (n + safeCols - 1) / safeCols;
-        let tw = clampInt(thumbW, 160, 960);
-        let th = clampInt((tw * comp.height) / comp.width, 90, 960);
-        let gap = 20;
-        let pad = 28;
-        let headerH = 54;
-        let labelH = 26;
-        let sheetW = pad * 2 + safeCols * tw + (safeCols - 1) * gap;
-        let sheetH = pad * 2 + headerH + rows * (th + labelH) + (rows - 1) * gap;
-
-        // Build clean minimalist contact sheet frame chrome using Zoetrope's own Scene IR!
-        let chromeNodes: Vec SceneNode = vecNew();
-        let titleText = "ZOETROPE CONTACT SHEET  ·  " + comp.id + "  ("
-            + show(comp.width) + "×" + show(comp.height) + " @ " + show(comp.fps) + "fps, "
-            + show(comp.durationInFrames) + "f)";
-        vecPush(chromeNodes, textNode(
-            "cs.title", intToFloat(pad), 22.0, titleText, FontMono, 16.0, 600, colObsidianText(), AlignLeft
-        ));
-
-        let i = cell 0;
-        while (@i < n) {
-            let f = vecAt(fVec, @i);
-            let c = @i % safeCols;
-            let r = @i / safeCols;
-            let ox = pad + c * (tw + gap);
-            let oy = pad + headerH + r * (th + labelH + gap);
-            let tSec10 = (f * 10) / comp.fps;
-            let lbl = "f" + show(f) + "  (" + show(tSec10 / 10) + "." + show(tSec10 % 10) + "s)";
-            vecPush(chromeNodes, rectNode(
-                "cs.frame_" + show(@i),
-                intToFloat(ox - 1), intToFloat(oy - 1), intToFloat(tw + 2), intToFloat(th + 2), 4.0,
-                colObsidianSurface(), Some(hairline(colObsidianHairline())), None
-            ));
-            vecPush(chromeNodes, textNode(
-                "cs.lbl_" + show(@i),
-                intToFloat(ox), intToFloat(oy + th + 6), lbl, FontMono, 13.0, 500, rgba(168, 178, 198, 255), AlignLeft
-            ));
-            i <- @i + 1
-        };
-
-        let sheetScene = canvasScene(sheetW, sheetH, comp.fps, 0, colObsidianBg(), vecToList(chromeNodes));
-        let sheetFb = renderScene(sheetScene);
-        let fbW = sheetFb.width;
-        let fbH = sheetFb.height;
-
-        // Render and blit each downsampled keyframe tile.
-        let k = cell 0;
-        while (@k < n) {
-            let f = vecAt(fVec, @k);
-            let c = @k % safeCols;
-            let r = @k / safeCols;
-            let ox = pad + c * (tw + gap);
-            let oy = pad + headerH + r * (th + labelH + gap);
-            let fb = renderScene(sceneFn(f, comp.fps));
-            let thumb = downsampleRgba(fb.pixels, fb.width, fb.height, tw, th);
-            blitRgbaRegion(sheetFb.pixels, fbW, fbH, thumb, tw, th, ox, oy);
-            k <- @k + 1
-        };
-
-        writeRgbaPng(outPath, sheetFb.pixels, fbW, fbH)
+  let fVec: Vec Int = vecNew();
+  let cur = cell frames;
+  while (true) {
+    match @cur {
+      Nil -> break,
+      Cons(f, rest) -> { vecPush(fVec, clampInt(f, 0, comp.durationInFrames - 1)); cur <- rest },
     }
+  };
+  let n = vecLen(fVec);
+  if (n <= 0) {
+    Err("contact sheet requires at least 1 frame")
+  } else {
+    let safeCols = clampInt(cols, 1, n);
+    let rows = (n + safeCols - 1) / safeCols;
+    let tw = clampInt(thumbW, 160, 960);
+    let th = clampInt((tw * comp.height) / comp.width, 90, 960);
+    let gap = 20;
+    let pad = 28;
+    let headerH = 54;
+    let labelH = 26;
+    let sheetW = pad * 2 + safeCols * tw + (safeCols - 1) * gap;
+    let sheetH = pad * 2 + headerH + rows * (th + labelH) + (rows - 1) * gap;
+
+    // Build clean minimalist contact sheet frame chrome using Zoetrope's own Scene IR!
+    let chromeNodes: Vec SceneNode = vecNew();
+    let titleText = "ZOETROPE CONTACT SHEET  ·  " + comp.id + "  ("
+      + show(comp.width) + "×" + show(comp.height) + " @ " + show(comp.fps) + "fps, "
+      + show(comp.durationInFrames) + "f)";
+    vecPush(chromeNodes, textNode(
+      "cs.title", intToFloat(pad), 22.0, titleText, FontMono, 16.0, 600, colObsidianText(), AlignLeft
+    ));
+
+    let i = cell 0;
+    while (@i < n) {
+      let f = vecAt(fVec, @i);
+      let c = @i % safeCols;
+      let r = @i / safeCols;
+      let ox = pad + c * (tw + gap);
+      let oy = pad + headerH + r * (th + labelH + gap);
+      let tSec10 = (f * 10) / comp.fps;
+      let lbl = "f" + show(f) + "  (" + show(tSec10 / 10) + "." + show(tSec10 % 10) + "s)";
+      vecPush(chromeNodes, rectNode(
+        "cs.frame_" + show(@i),
+        intToFloat(ox - 1), intToFloat(oy - 1), intToFloat(tw + 2), intToFloat(th + 2), 4.0,
+        colObsidianSurface(), Some(hairline(colObsidianHairline())), None
+      ));
+      vecPush(chromeNodes, textNode(
+        "cs.lbl_" + show(@i),
+        intToFloat(ox), intToFloat(oy + th + 6), lbl, FontMono, 13.0, 500, rgba(168, 178, 198, 255), AlignLeft
+      ));
+      i <- @i + 1
+    };
+
+    let sheetScene = canvasScene(sheetW, sheetH, comp.fps, 0, colObsidianBg(), vecToList(chromeNodes));
+    let sheetFb = renderScene(sheetScene);
+    let fbW = sheetFb.width;
+    let fbH = sheetFb.height;
+
+    // Render and blit each downsampled keyframe tile.
+    let k = cell 0;
+    while (@k < n) {
+      let f = vecAt(fVec, @k);
+      let c = @k % safeCols;
+      let r = @k / safeCols;
+      let ox = pad + c * (tw + gap);
+      let oy = pad + headerH + r * (th + labelH + gap);
+      let fb = renderScene(sceneFn(f, comp.fps));
+      let thumb = downsampleRgba(fb.pixels, fb.width, fb.height, tw, th);
+      blitRgbaRegion(sheetFb.pixels, fbW, fbH, thumb, tw, th, ox, oy);
+      k <- @k + 1
+    };
+
+    writeRgbaPng(outPath, sheetFb.pixels, fbW, fbH)
+  }
 }

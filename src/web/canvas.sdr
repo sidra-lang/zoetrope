@@ -10,9 +10,9 @@ use zoetrope.time.kernel.{clampInt, clampFloat, clampUnit}
 use zoetrope.scene.color.{Rgba, clampChannel}
 use zoetrope.scene.geom.{Point2, Rect2, Transform2D}
 use zoetrope.scene.node.{
-    Scene, SceneNode, NodeRect, NodeCircle, NodeLine, NodePath, NodeText, NodeRichText, NodeGroup,
-    FontFamily, TextAlign, AlignLeft, AlignCenter, AlignRight,
-    Stroke, Shadow, TextSpan
+  Scene, SceneNode, NodeRect, NodeCircle, NodeLine, NodePath, NodeText, NodeRichText, NodeGroup,
+  FontFamily, TextAlign, AlignLeft, AlignCenter, AlignRight,
+  Stroke, Shadow, TextSpan
 }
 use zoetrope.render.font.{fontFamilyCode, measureTextLine, utf8TakeChars, wrapTextLines}
 
@@ -21,51 +21,51 @@ use zoetrope.render.font.{fontFamilyCode, measureTextLine, utf8TakeChars, wrapTe
 // ============================================================================
 
 extern "js:__zoe.beginFrame" def jsBeginFrame(
-    w: Float, h: Float, bgR: Int32, bgG: Int32, bgB: Int32, bgA: Int32
+  w: Float, h: Float, bgR: Int32, bgG: Int32, bgB: Int32, bgA: Int32
 ): Void
 
 extern "js:__zoe.save" def jsSave(): Void
 extern "js:__zoe.restore" def jsRestore(): Void
 extern "js:__zoe.transform" def jsTransform(
-    a: Float, b: Float, c: Float, d: Float, e: Float, f: Float
+  a: Float, b: Float, c: Float, d: Float, e: Float, f: Float
 ): Void
 extern "js:__zoe.setAlpha" def jsSetAlpha(alpha: Float): Void
 extern "js:__zoe.clipRect" def jsClipRect(x: Float, y: Float, w: Float, h: Float): Void
 
 extern "js:__zoe.roundRect" def jsRoundRect(
-    x: Float, y: Float, w: Float, h: Float, r: Float,
-    fillR: Int32, fillG: Int32, fillB: Int32, fillA: Int32,
-    hasStroke: Int32, stR: Int32, stG: Int32, stB: Int32, stA: Int32, stW: Float,
-    hasShadow: Int32, shOx: Float, shOy: Float, shBlur: Float, shSpread: Float,
-    shR: Int32, shG: Int32, shB: Int32, shA: Int32
+  x: Float, y: Float, w: Float, h: Float, r: Float,
+  fillR: Int32, fillG: Int32, fillB: Int32, fillA: Int32,
+  hasStroke: Int32, stR: Int32, stG: Int32, stB: Int32, stA: Int32, stW: Float,
+  hasShadow: Int32, shOx: Float, shOy: Float, shBlur: Float, shSpread: Float,
+  shR: Int32, shG: Int32, shB: Int32, shA: Int32
 ): Void
 
 extern "js:__zoe.circle" def jsCircle(
-    cx: Float, cy: Float, r: Float,
-    fillR: Int32, fillG: Int32, fillB: Int32, fillA: Int32,
-    hasStroke: Int32, stR: Int32, stG: Int32, stB: Int32, stA: Int32, stW: Float,
-    hasShadow: Int32, shOx: Float, shOy: Float, shBlur: Float, shSpread: Float,
-    shR: Int32, shG: Int32, shB: Int32, shA: Int32
+  cx: Float, cy: Float, r: Float,
+  fillR: Int32, fillG: Int32, fillB: Int32, fillA: Int32,
+  hasStroke: Int32, stR: Int32, stG: Int32, stB: Int32, stA: Int32, stW: Float,
+  hasShadow: Int32, shOx: Float, shOy: Float, shBlur: Float, shSpread: Float,
+  shR: Int32, shG: Int32, shB: Int32, shA: Int32
 ): Void
 
 extern "js:__zoe.line" def jsLine(
-    x1: Float, y1: Float, x2: Float, y2: Float,
-    r: Int32, g: Int32, b: Int32, a: Int32, width: Float, dashed: Int32
+  x1: Float, y1: Float, x2: Float, y2: Float,
+  r: Int32, g: Int32, b: Int32, a: Int32, width: Float, dashed: Int32
 ): Void
 
 extern "js:__zoe.pathBegin" def jsPathBegin(): Void
 extern "js:__zoe.pathMoveTo" def jsPathMoveTo(x: Float, y: Float): Void
 extern "js:__zoe.pathLineTo" def jsPathLineTo(x: Float, y: Float): Void
 extern "js:__zoe.pathEnd" def jsPathEnd(
-    closed: Int32,
-    hasFill: Int32, fR: Int32, fG: Int32, fB: Int32, fA: Int32,
-    hasStroke: Int32, sR: Int32, sG: Int32, sB: Int32, sA: Int32, sW: Float
+  closed: Int32,
+  hasFill: Int32, fR: Int32, fG: Int32, fB: Int32, fA: Int32,
+  hasStroke: Int32, sR: Int32, sG: Int32, sB: Int32, sA: Int32, sW: Float
 ): Void
 
 extern "js:__zoe.drawText" def jsDrawText(
-    text: String, x: Float, y: Float,
-    family: Int32, size: Float, weight: Int32, tracking: Float,
-    r: Int32, g: Int32, b: Int32, a: Int32, align: Int32
+  text: String, x: Float, y: Float,
+  family: Int32, size: Float, weight: Int32, tracking: Float,
+  r: Int32, g: Int32, b: Int32, a: Int32, align: Int32
 ): Void
 
 // ============================================================================
@@ -74,133 +74,133 @@ extern "js:__zoe.drawText" def jsDrawText(
 
 /// Clamp an arbitrary frame index into `[0, durationFrames - 1]`.
 pub verified def webClampFrame(frame: Int, durationFrames: Int): Int
-    requires durationFrames >= 1 && durationFrames <= 1000000
-    ensures r -> r >= 0 && r < durationFrames
-        && (frame < 0 ==> r == 0)
-        && (frame >= durationFrames ==> r == durationFrames - 1)
-        && ((frame >= 0 && frame < durationFrames) ==> r == frame)
-= if (frame < 0) 0
+  requires durationFrames >= 1 && durationFrames <= 1000000
+  ensures r -> r >= 0 && r < durationFrames
+  && (frame < 0 ==> r == 0)
+  && (frame >= durationFrames ==> r == durationFrames - 1)
+  && ((frame >= 0 && frame < durationFrames) ==> r == frame)
+  = if (frame < 0) 0
   else if (frame >= durationFrames) durationFrames - 1
   else frame
 
 /// Verified mapping from elapsed playback milliseconds into `[0, durationFrames - 1]`.
 pub verified def webFrameFromTimeMs(timeMs: Int, fps: Int, durationFrames: Int, loop: Bool): Int
-    requires timeMs >= 0 && timeMs <= 1000000000
-    requires fps >= 1 && fps <= 240
-    requires durationFrames >= 1 && durationFrames <= 1000000
-    ensures f -> f >= 0 && f < durationFrames
+  requires timeMs >= 0 && timeMs <= 1000000000
+  requires fps >= 1 && fps <= 240
+  requires durationFrames >= 1 && durationFrames <= 1000000
+  ensures f -> f >= 0 && f < durationFrames
 = {
-    let raw = (timeMs * fps) / 1000;
-    if (loop) {
-        raw % durationFrames
-    } else if (raw >= durationFrames) {
-        durationFrames - 1
-    } else {
-        raw
-    }
+  let raw = (timeMs * fps) / 1000;
+  if (loop) {
+    raw % durationFrames
+  } else if (raw >= durationFrames) {
+    durationFrames - 1
+  } else {
+    raw
+  }
 }
 
 /// Verified HiDPI canvas backing-store pixel dimension (`1 .. maxDim`).
 pub verified def webBackingDim(cssPx: Int, dprMilli: Int, maxDim: Int): Int
-    requires cssPx >= 1 && cssPx <= 16384
-    requires dprMilli >= 500 && dprMilli <= 6000
-    requires maxDim >= 1 && maxDim <= 16384
-    ensures d -> d >= 1 && d <= maxDim
+  requires cssPx >= 1 && cssPx <= 16384
+  requires dprMilli >= 500 && dprMilli <= 6000
+  requires maxDim >= 1 && maxDim <= 16384
+  ensures d -> d >= 1 && d <= maxDim
 = {
-    let scaled = (cssPx * dprMilli + 500) / 1000;
-    if (scaled < 1) 1
-    else if (scaled > maxDim) maxDim
-    else scaled
+  let scaled = (cssPx * dprMilli + 500) / 1000;
+  if (scaled < 1) 1
+  else if (scaled > maxDim) maxDim
+  else scaled
 }
 
 /// Encode `TextAlign` into a compact wire code (`0=Left`, `1=Center`, `2=Right`).
 pub verified def webAlignCode(align: TextAlign): Int
-    ensures c -> c >= 0 && c <= 2
+  ensures c -> c >= 0 && c <= 2
 = match align {
-    AlignLeft -> 0,
-    AlignCenter -> 1,
-    AlignRight -> 2,
+  AlignLeft -> 0,
+  AlignCenter -> 1,
+  AlignRight -> 2,
 }
 
 /// 2x3 column-major affine matrix matching HTML5 Canvas `ctx.transform(a, b, c, d, e, f)`.
 pub data AffineMatrix2D {
-    a: Float,
-    b: Float,
-    c: Float,
-    d: Float,
-    e: Float,
-    f: Float,
+  a: Float,
+  b: Float,
+  c: Float,
+  d: Float,
+  e: Float,
+  f: Float,
 } : Eq
 
 /// Convert `Transform2D` to the exact Canvas 2D affine matrix equivalent to `applyTransformPoint`.
 pub def transformToMatrix(tr: Transform2D): AffineMatrix2D = {
-    let skX = if (tr.skewXDeg == 0.0) 0.0 else sin(tr.skewXDeg * pi() / 180.0);
-    let skY = if (tr.skewYDeg == 0.0) 0.0 else sin(tr.skewYDeg * pi() / 180.0);
-    let m00 = tr.sx;
-    let m01 = tr.sy * skX;
-    let m10 = tr.sx * skY;
-    let m11 = tr.sy;
-    let (cosR, sinR) = if (tr.rotDeg == 0.0) {
-        (1.0, 0.0)
-    } else {
-        let rad = tr.rotDeg * pi() / 180.0;
-        (cos(rad), sin(rad))
-    };
-    let a = m00 * cosR - m10 * sinR;
-    let b = m00 * sinR + m10 * cosR;
-    let c = m01 * cosR - m11 * sinR;
-    let d = m01 * sinR + m11 * cosR;
-    let e = (tr.anchorX + tr.tx) - (a * tr.anchorX + c * tr.anchorY);
-    let f = (tr.anchorY + tr.ty) - (b * tr.anchorX + d * tr.anchorY);
-    AffineMatrix2D {
-        a: if (isFinite(a)) a else 1.0,
-        b: if (isFinite(b)) b else 0.0,
-        c: if (isFinite(c)) c else 0.0,
-        d: if (isFinite(d)) d else 1.0,
-        e: if (isFinite(e)) e else 0.0,
-        f: if (isFinite(f)) f else 0.0,
-    }
+  let skX = if (tr.skewXDeg == 0.0) 0.0 else sin(tr.skewXDeg * pi() / 180.0);
+  let skY = if (tr.skewYDeg == 0.0) 0.0 else sin(tr.skewYDeg * pi() / 180.0);
+  let m00 = tr.sx;
+  let m01 = tr.sy * skX;
+  let m10 = tr.sx * skY;
+  let m11 = tr.sy;
+  let (cosR, sinR) = if (tr.rotDeg == 0.0) {
+    (1.0, 0.0)
+  } else {
+    let rad = tr.rotDeg * pi() / 180.0;
+    (cos(rad), sin(rad))
+  };
+  let a = m00 * cosR - m10 * sinR;
+  let b = m00 * sinR + m10 * cosR;
+  let c = m01 * cosR - m11 * sinR;
+  let d = m01 * sinR + m11 * cosR;
+  let e = (tr.anchorX + tr.tx) - (a * tr.anchorX + c * tr.anchorY);
+  let f = (tr.anchorY + tr.ty) - (b * tr.anchorX + d * tr.anchorY);
+  AffineMatrix2D {
+    a: if (isFinite(a)) a else 1.0,
+    b: if (isFinite(b)) b else 0.0,
+    c: if (isFinite(c)) c else 0.0,
+    d: if (isFinite(d)) d else 1.0,
+    e: if (isFinite(e)) e else 0.0,
+    f: if (isFinite(f)) f else 0.0,
+  }
 }
 
 def isIdentityTransform(tr: Transform2D): Bool =
-    abs(tr.tx) < 0.0001
-    && abs(tr.ty) < 0.0001
-    && abs(tr.sx - 1.0) < 0.0001
-    && abs(tr.sy - 1.0) < 0.0001
-    && abs(tr.rotDeg) < 0.0001
-    && abs(tr.skewXDeg) < 0.0001
-    && abs(tr.skewYDeg) < 0.0001
+  abs(tr.tx) < 0.0001
+  && abs(tr.ty) < 0.0001
+  && abs(tr.sx - 1.0) < 0.0001
+  && abs(tr.sy - 1.0) < 0.0001
+  && abs(tr.rotDeg) < 0.0001
+  && abs(tr.skewXDeg) < 0.0001
+  && abs(tr.skewYDeg) < 0.0001
 
 // ============================================================================
 // Pure-Sidra Text Substring Search (Exact Match with `render.raster`)
 // ============================================================================
 
 def findSubstringByte(haystack: String, needle: String): Int = {
-    let hn = strLen(haystack);
-    let nn = strLen(needle);
-    if (nn == 0 || nn > hn) {
-        -1
-    } else {
-        let i = cell 0;
-        let found = cell -1;
-        while (@i <= hn - nn) {
-            let j = cell 0;
-            let ok = cell true;
-            while (@j < nn) {
-                if (strByteAt(haystack, @i + @j) != strByteAt(needle, @j)) {
-                    ok <- false;
-                    break
-                };
-                j <- @j + 1
-            };
-            if (@ok) {
-                found <- @i;
-                break
-            };
-            i <- @i + 1
+  let hn = strLen(haystack);
+  let nn = strLen(needle);
+  if (nn == 0 || nn > hn) {
+    -1
+  } else {
+    let i = cell 0;
+    let found = cell -1;
+    while (@i <= hn - nn) {
+      let j = cell 0;
+      let ok = cell true;
+      while (@j < nn) {
+        if (strByteAt(haystack, @i + @j) != strByteAt(needle, @j)) {
+          ok <- false;
+          break
         };
-        @found
-    }
+        j <- @j + 1
+      };
+      if (@ok) {
+        found <- @i;
+        break
+      };
+      i <- @i + 1
+    };
+    @found
+  }
 }
 
 // ============================================================================
@@ -210,308 +210,308 @@ def findSubstringByte(haystack: String, needle: String): Int = {
 def toCh(v: Int): Int32 = intToI32(clampChannel(v))
 
 def renderSingleTextLineWeb(
-    line: String,
-    x: Float,
-    y: Float,
-    family: FontFamily,
-    size: Float,
-    weight: Int,
-    tracking: Float,
-    col: Rgba,
-    align: TextAlign,
-    hlWord: String,
-    hlColor: Rgba,
-    hlBg: Option Rgba
+  line: String,
+  x: Float,
+  y: Float,
+  family: FontFamily,
+  size: Float,
+  weight: Int,
+  tracking: Float,
+  col: Rgba,
+  align: TextAlign,
+  hlWord: String,
+  hlColor: Rgba,
+  hlBg: Option Rgba
 ): Void = {
-    if (strLen(line) == 0 || col.a <= 0) {
-        ()
+  if (strLen(line) == 0 || col.a <= 0) {
+    ()
+  } else {
+    let famCode = intToI32(fontFamilyCode(family));
+    let wt32 = intToI32(clampInt(weight, 100, 900));
+    let m = measureTextLine(line, family, size, weight, tracking);
+    let baseY = y + m.ascent;
+    let hlPos = if (strLen(hlWord) > 0) findSubstringByte(line, hlWord) else -1;
+    if (hlPos < 0) {
+      jsDrawText(
+        line, x, baseY, famCode, size, wt32, tracking,
+        toCh(col.r), toCh(col.g), toCh(col.b), toCh(col.a),
+        intToI32(webAlignCode(align))
+      )
     } else {
-        let famCode = intToI32(fontFamilyCode(family));
-        let wt32 = intToI32(clampInt(weight, 100, 900));
-        let m = measureTextLine(line, family, size, weight, tracking);
-        let baseY = y + m.ascent;
-        let hlPos = if (strLen(hlWord) > 0) findSubstringByte(line, hlWord) else -1;
-        if (hlPos < 0) {
-            jsDrawText(
-                line, x, baseY, famCode, size, wt32, tracking,
-                toCh(col.r), toCh(col.g), toCh(col.b), toCh(col.a),
-                intToI32(webAlignCode(align))
+      let startX = match align {
+        AlignLeft -> x,
+        AlignCenter -> x - m.width * 0.5,
+        AlignRight -> x - m.width,
+      };
+      let hlLen = strLen(hlWord);
+      let pre = strSlice(line, 0, hlPos);
+      let mid = strSlice(line, hlPos, hlPos + hlLen);
+      let post = strSlice(line, hlPos + hlLen, strLen(line));
+      let preM = measureTextLine(pre, family, size, weight, tracking);
+      let midM = measureTextLine(mid, family, size, weight, tracking);
+      let midX = startX + preM.width;
+      match hlBg {
+        Some(bg) ->
+          if (bg.a > 0) {
+            jsRoundRect(
+              midX - 6.0, y - 2.0, midM.width + 12.0, m.height + 4.0, 8.0,
+              toCh(bg.r), toCh(bg.g), toCh(bg.b), toCh(bg.a),
+              0i32, 0i32, 0i32, 0i32, 0i32, 0.0,
+              0i32, 0.0, 0.0, 0.0, 0.0, 0i32, 0i32, 0i32, 0i32
             )
-        } else {
-            let startX = match align {
-                AlignLeft -> x,
-                AlignCenter -> x - m.width * 0.5,
-                AlignRight -> x - m.width,
-            };
-            let hlLen = strLen(hlWord);
-            let pre = strSlice(line, 0, hlPos);
-            let mid = strSlice(line, hlPos, hlPos + hlLen);
-            let post = strSlice(line, hlPos + hlLen, strLen(line));
-            let preM = measureTextLine(pre, family, size, weight, tracking);
-            let midM = measureTextLine(mid, family, size, weight, tracking);
-            let midX = startX + preM.width;
-            match hlBg {
-                Some(bg) ->
-                    if (bg.a > 0) {
-                        jsRoundRect(
-                            midX - 6.0, y - 2.0, midM.width + 12.0, m.height + 4.0, 8.0,
-                            toCh(bg.r), toCh(bg.g), toCh(bg.b), toCh(bg.a),
-                            0i32, 0i32, 0i32, 0i32, 0i32, 0.0,
-                            0i32, 0.0, 0.0, 0.0, 0.0, 0i32, 0i32, 0i32, 0i32
-                        )
-                    },
-                None -> (),
-            };
-            if (strLen(pre) > 0) {
-                jsDrawText(
-                    pre, startX, baseY, famCode, size, wt32, tracking,
-                    toCh(col.r), toCh(col.g), toCh(col.b), toCh(col.a), 0i32
-                )
-            };
-            jsDrawText(
-                mid, midX, baseY, famCode, size, wt32, tracking,
-                toCh(hlColor.r), toCh(hlColor.g), toCh(hlColor.b), toCh(hlColor.a), 0i32
-            );
-            if (strLen(post) > 0) {
-                jsDrawText(
-                    post, midX + midM.width, baseY, famCode, size, wt32, tracking,
-                    toCh(col.r), toCh(col.g), toCh(col.b), toCh(col.a), 0i32
-                )
-            }
-        }
+          },
+        None -> (),
+      };
+      if (strLen(pre) > 0) {
+        jsDrawText(
+          pre, startX, baseY, famCode, size, wt32, tracking,
+          toCh(col.r), toCh(col.g), toCh(col.b), toCh(col.a), 0i32
+        )
+      };
+      jsDrawText(
+        mid, midX, baseY, famCode, size, wt32, tracking,
+        toCh(hlColor.r), toCh(hlColor.g), toCh(hlColor.b), toCh(hlColor.a), 0i32
+      );
+      if (strLen(post) > 0) {
+        jsDrawText(
+          post, midX + midM.width, baseY, famCode, size, wt32, tracking,
+          toCh(col.r), toCh(col.g), toCh(col.b), toCh(col.a), 0i32
+        )
+      }
     }
+  }
 }
 
 def renderNodeWeb(curOpacity: Float, node: SceneNode): Void = {
-    if (curOpacity <= 0.002) {
-        ()
-    } else {
-        match node {
-            NodeRect { id: _, x, y, w, h, radius, fill, stroke, shadow, inspectRole: _ } -> {
-                if (w > 0.1 && h > 0.1) {
-                    let (hasSt, stR, stG, stB, stA, stW) = match stroke {
-                        Some(s) -> (
-                            if (s.color.a > 0 && s.width > 0.0) 1i32 else 0i32,
-                            toCh(s.color.r), toCh(s.color.g), toCh(s.color.b), toCh(s.color.a),
-                            clampFloat(s.width, 0.5, 64.0)
-                        ),
-                        None -> (0i32, 0i32, 0i32, 0i32, 0i32, 0.0),
-                    };
-                    let (hasSh, shOx, shOy, shBlur, shSpread, shR, shG, shB, shA) = match shadow {
-                        Some(sh) -> (
-                            if (sh.color.a > 0) 1i32 else 0i32,
-                            sh.offsetX, sh.offsetY, clampFloat(sh.blur, 0.0, 160.0), sh.spread,
-                            toCh(sh.color.r), toCh(sh.color.g), toCh(sh.color.b), toCh(sh.color.a)
-                        ),
-                        None -> (0i32, 0.0, 0.0, 0.0, 0.0, 0i32, 0i32, 0i32, 0i32),
-                    };
-                    if (fill.a > 0 || hasSt != 0i32 || hasSh != 0i32) {
-                        let maxR = if (w < h) w * 0.5 else h * 0.5;
-                        let r = clampFloat(radius, 0.0, maxR);
-                        jsRoundRect(
-                            x, y, w, h, r,
-                            toCh(fill.r), toCh(fill.g), toCh(fill.b), toCh(fill.a),
-                            hasSt, stR, stG, stB, stA, stW,
-                            hasSh, shOx, shOy, shBlur, shSpread, shR, shG, shB, shA
-                        )
-                    }
-                }
-            },
-
-            NodeCircle { id: _, cx, cy, r, fill, stroke, shadow } -> {
-                if (r > 0.1) {
-                    let (hasSt, stR, stG, stB, stA, stW) = match stroke {
-                        Some(s) -> (
-                            if (s.color.a > 0 && s.width > 0.0) 1i32 else 0i32,
-                            toCh(s.color.r), toCh(s.color.g), toCh(s.color.b), toCh(s.color.a),
-                            clampFloat(s.width, 0.5, 64.0)
-                        ),
-                        None -> (0i32, 0i32, 0i32, 0i32, 0i32, 0.0),
-                    };
-                    let (hasSh, shOx, shOy, shBlur, shSpread, shR, shG, shB, shA) = match shadow {
-                        Some(sh) -> (
-                            if (sh.color.a > 0) 1i32 else 0i32,
-                            sh.offsetX, sh.offsetY, clampFloat(sh.blur, 0.0, 160.0), sh.spread,
-                            toCh(sh.color.r), toCh(sh.color.g), toCh(sh.color.b), toCh(sh.color.a)
-                        ),
-                        None -> (0i32, 0.0, 0.0, 0.0, 0.0, 0i32, 0i32, 0i32, 0i32),
-                    };
-                    if (fill.a > 0 || hasSt != 0i32 || hasSh != 0i32) {
-                        jsCircle(
-                            cx, cy, r,
-                            toCh(fill.r), toCh(fill.g), toCh(fill.b), toCh(fill.a),
-                            hasSt, stR, stG, stB, stA, stW,
-                            hasSh, shOx, shOy, shBlur, shSpread, shR, shG, shB, shA
-                        )
-                    }
-                }
-            },
-
-            NodeLine { id: _, x1, y1, x2, y2, color, width, dashed } -> {
-                if (color.a > 0 && width > 0.05) {
-                    jsLine(
-                        x1, y1, x2, y2,
-                        toCh(color.r), toCh(color.g), toCh(color.b), toCh(color.a),
-                        clampFloat(width, 0.5, 64.0),
-                        if (dashed) 1i32 else 0i32
-                    )
-                }
-            },
-
-            NodePath { id: _, points, closed, fill, stroke } -> {
-                let (hasFill, fR, fG, fB, fA) = match fill {
-                    Some(fc) -> (
-                        if (closed && fc.a > 0) 1i32 else 0i32,
-                        toCh(fc.r), toCh(fc.g), toCh(fc.b), toCh(fc.a)
-                    ),
-                    None -> (0i32, 0i32, 0i32, 0i32, 0i32),
-                };
-                let (hasSt, sR, sG, sB, sA, sW) = match stroke {
-                    Some(sk) -> (
-                        if (sk.color.a > 0 && sk.width > 0.0) 1i32 else 0i32,
-                        toCh(sk.color.r), toCh(sk.color.g), toCh(sk.color.b), toCh(sk.color.a),
-                        clampFloat(sk.width, 0.5, 64.0)
-                    ),
-                    None -> (0i32, 0i32, 0i32, 0i32, 0i32, 0.0),
-                };
-                if (hasFill != 0i32 || hasSt != 0i32) {
-                    match points {
-                        Nil -> (),
-                        Cons(p0, rest0) -> {
-                            jsPathBegin();
-                            jsPathMoveTo(p0.x, p0.y);
-                            let cur = cell rest0;
-                            while (true) {
-                                match @cur {
-                                    Nil -> break,
-                                    Cons(pt1, rest) -> {
-                                        jsPathLineTo(pt1.x, pt1.y);
-                                        cur <- rest
-                                    },
-                                }
-                            };
-                            jsPathEnd(
-                                if (closed) 1i32 else 0i32,
-                                hasFill, fR, fG, fB, fA,
-                                hasSt, sR, sG, sB, sA, sW
-                            )
-                        },
-                    }
-                }
-            },
-
-            NodeText {
-                id: _, x, y, maxWidth, maxHeight: _, text, family, size, weight, tracking,
-                lineHeight, color, align, revealChars, highlightWord, highlightColor, highlightBg
-            } -> {
-                let visible = if (revealChars < 0) text else utf8TakeChars(text, revealChars);
-                let effSize = clampFloat(size, 4.0, 400.0);
-                let lines = wrapTextLines(visible, maxWidth, family, effSize, weight, tracking);
-                let stepY = effSize * (if (lineHeight > 0.5) lineHeight else 1.32);
-                let cur = cell lines;
-                let li = cell 0;
-                while (true) {
-                    match @cur {
-                        Nil -> break,
-                        Cons(ln, rest) -> {
-                            renderSingleTextLineWeb(
-                                ln, x, y + intToFloat(@li) * stepY,
-                                family, effSize, weight, tracking, color, align,
-                                highlightWord, highlightColor, highlightBg
-                            );
-                            li <- @li + 1;
-                            cur <- rest
-                        },
-                    }
-                }
-            },
-
-            NodeRichText { id: _, x, y, spans, family, size, tracking, maxWidth: _ } -> {
-                let effSize = clampFloat(size, 4.0, 400.0);
-                let famCode = intToI32(fontFamilyCode(family));
-                let baseM = measureTextLine("Ag", family, effSize, 400, tracking);
-                let baseY = y + baseM.ascent;
-                let curX = cell x;
-                let cur = cell spans;
-                while (true) {
-                    match @cur {
-                        Nil -> break,
-                        Cons(sp, rest) -> {
-                            if (strLen(sp.text) > 0) {
-                                let sm = measureTextLine(sp.text, family, effSize, sp.weight, tracking);
-                                if (sp.color.a > 0) {
-                                    jsDrawText(
-                                        sp.text, @curX, baseY, famCode, effSize,
-                                        intToI32(clampInt(sp.weight, 100, 900)), tracking,
-                                        toCh(sp.color.r), toCh(sp.color.g), toCh(sp.color.b), toCh(sp.color.a),
-                                        0i32
-                                    )
-                                };
-                                curX <- @curX + sm.width
-                            };
-                            cur <- rest
-                        },
-                    }
-                }
-            },
-
-            NodeGroup { id: _, transform, opacity, clip, children } -> {
-                let nextOp = clampUnit(curOpacity * clampUnit(opacity));
-                if (nextOp > 0.002) {
-                    let hasTr = !isIdentityTransform(transform);
-                    let hasOp = abs(nextOp - curOpacity) > 0.0005;
-                    let hasClip = match clip { Some(_) -> true, None -> false };
-                    let needSave = hasTr || hasOp || hasClip;
-                    if (needSave) {
-                        jsSave();
-                        if (hasTr) {
-                            let m = transformToMatrix(transform);
-                            jsTransform(m.a, m.b, m.c, m.d, m.e, m.f)
-                        };
-                        if (hasOp) {
-                            jsSetAlpha(nextOp)
-                        };
-                        match clip {
-                            Some(cr) -> jsClipRect(cr.x, cr.y, cr.w, cr.h),
-                            None -> (),
-                        }
-                    };
-                    let cur = cell children;
-                    while (true) {
-                        match @cur {
-                            Nil -> break,
-                            Cons(ch, rest) -> {
-                                renderNodeWeb(nextOp, ch);
-                                cur <- rest
-                            },
-                        }
-                    };
-                    if (needSave) {
-                        jsRestore()
-                    }
-                }
-            },
+  if (curOpacity <= 0.002) {
+    ()
+  } else {
+    match node {
+      NodeRect { id: _, x, y, w, h, radius, fill, stroke, shadow, inspectRole: _ } -> {
+        if (w > 0.1 && h > 0.1) {
+          let (hasSt, stR, stG, stB, stA, stW) = match stroke {
+            Some(s) -> (
+              if (s.color.a > 0 && s.width > 0.0) 1i32 else 0i32,
+              toCh(s.color.r), toCh(s.color.g), toCh(s.color.b), toCh(s.color.a),
+              clampFloat(s.width, 0.5, 64.0)
+            ),
+            None -> (0i32, 0i32, 0i32, 0i32, 0i32, 0.0),
+          };
+          let (hasSh, shOx, shOy, shBlur, shSpread, shR, shG, shB, shA) = match shadow {
+            Some(sh) -> (
+              if (sh.color.a > 0) 1i32 else 0i32,
+              sh.offsetX, sh.offsetY, clampFloat(sh.blur, 0.0, 160.0), sh.spread,
+              toCh(sh.color.r), toCh(sh.color.g), toCh(sh.color.b), toCh(sh.color.a)
+            ),
+            None -> (0i32, 0.0, 0.0, 0.0, 0.0, 0i32, 0i32, 0i32, 0i32),
+          };
+          if (fill.a > 0 || hasSt != 0i32 || hasSh != 0i32) {
+            let maxR = if (w < h) w * 0.5 else h * 0.5;
+            let r = clampFloat(radius, 0.0, maxR);
+            jsRoundRect(
+              x, y, w, h, r,
+              toCh(fill.r), toCh(fill.g), toCh(fill.b), toCh(fill.a),
+              hasSt, stR, stG, stB, stA, stW,
+              hasSh, shOx, shOy, shBlur, shSpread, shR, shG, shB, shA
+            )
+          }
         }
+      },
+
+      NodeCircle { id: _, cx, cy, r, fill, stroke, shadow } -> {
+        if (r > 0.1) {
+          let (hasSt, stR, stG, stB, stA, stW) = match stroke {
+            Some(s) -> (
+              if (s.color.a > 0 && s.width > 0.0) 1i32 else 0i32,
+              toCh(s.color.r), toCh(s.color.g), toCh(s.color.b), toCh(s.color.a),
+              clampFloat(s.width, 0.5, 64.0)
+            ),
+            None -> (0i32, 0i32, 0i32, 0i32, 0i32, 0.0),
+          };
+          let (hasSh, shOx, shOy, shBlur, shSpread, shR, shG, shB, shA) = match shadow {
+            Some(sh) -> (
+              if (sh.color.a > 0) 1i32 else 0i32,
+              sh.offsetX, sh.offsetY, clampFloat(sh.blur, 0.0, 160.0), sh.spread,
+              toCh(sh.color.r), toCh(sh.color.g), toCh(sh.color.b), toCh(sh.color.a)
+            ),
+            None -> (0i32, 0.0, 0.0, 0.0, 0.0, 0i32, 0i32, 0i32, 0i32),
+          };
+          if (fill.a > 0 || hasSt != 0i32 || hasSh != 0i32) {
+            jsCircle(
+              cx, cy, r,
+              toCh(fill.r), toCh(fill.g), toCh(fill.b), toCh(fill.a),
+              hasSt, stR, stG, stB, stA, stW,
+              hasSh, shOx, shOy, shBlur, shSpread, shR, shG, shB, shA
+            )
+          }
+        }
+      },
+
+      NodeLine { id: _, x1, y1, x2, y2, color, width, dashed } -> {
+        if (color.a > 0 && width > 0.05) {
+          jsLine(
+            x1, y1, x2, y2,
+            toCh(color.r), toCh(color.g), toCh(color.b), toCh(color.a),
+            clampFloat(width, 0.5, 64.0),
+            if (dashed) 1i32 else 0i32
+          )
+        }
+      },
+
+      NodePath { id: _, points, closed, fill, stroke } -> {
+        let (hasFill, fR, fG, fB, fA) = match fill {
+          Some(fc) -> (
+            if (closed && fc.a > 0) 1i32 else 0i32,
+            toCh(fc.r), toCh(fc.g), toCh(fc.b), toCh(fc.a)
+          ),
+          None -> (0i32, 0i32, 0i32, 0i32, 0i32),
+        };
+        let (hasSt, sR, sG, sB, sA, sW) = match stroke {
+          Some(sk) -> (
+            if (sk.color.a > 0 && sk.width > 0.0) 1i32 else 0i32,
+            toCh(sk.color.r), toCh(sk.color.g), toCh(sk.color.b), toCh(sk.color.a),
+            clampFloat(sk.width, 0.5, 64.0)
+          ),
+          None -> (0i32, 0i32, 0i32, 0i32, 0i32, 0.0),
+        };
+        if (hasFill != 0i32 || hasSt != 0i32) {
+          match points {
+            Nil -> (),
+            Cons(p0, rest0) -> {
+              jsPathBegin();
+              jsPathMoveTo(p0.x, p0.y);
+              let cur = cell rest0;
+              while (true) {
+                match @cur {
+                  Nil -> break,
+                  Cons(pt1, rest) -> {
+                    jsPathLineTo(pt1.x, pt1.y);
+                    cur <- rest
+                  },
+                }
+              };
+              jsPathEnd(
+                if (closed) 1i32 else 0i32,
+                hasFill, fR, fG, fB, fA,
+                hasSt, sR, sG, sB, sA, sW
+              )
+            },
+          }
+        }
+      },
+
+      NodeText {
+        id: _, x, y, maxWidth, maxHeight: _, text, family, size, weight, tracking,
+        lineHeight, color, align, revealChars, highlightWord, highlightColor, highlightBg
+      } -> {
+        let visible = if (revealChars < 0) text else utf8TakeChars(text, revealChars);
+        let effSize = clampFloat(size, 4.0, 400.0);
+        let lines = wrapTextLines(visible, maxWidth, family, effSize, weight, tracking);
+        let stepY = effSize * (if (lineHeight > 0.5) lineHeight else 1.32);
+        let cur = cell lines;
+        let li = cell 0;
+        while (true) {
+          match @cur {
+            Nil -> break,
+            Cons(ln, rest) -> {
+              renderSingleTextLineWeb(
+                ln, x, y + intToFloat(@li) * stepY,
+                family, effSize, weight, tracking, color, align,
+                highlightWord, highlightColor, highlightBg
+              );
+              li <- @li + 1;
+              cur <- rest
+            },
+          }
+        }
+      },
+
+      NodeRichText { id: _, x, y, spans, family, size, tracking, maxWidth: _ } -> {
+        let effSize = clampFloat(size, 4.0, 400.0);
+        let famCode = intToI32(fontFamilyCode(family));
+        let baseM = measureTextLine("Ag", family, effSize, 400, tracking);
+        let baseY = y + baseM.ascent;
+        let curX = cell x;
+        let cur = cell spans;
+        while (true) {
+          match @cur {
+            Nil -> break,
+            Cons(sp, rest) -> {
+              if (strLen(sp.text) > 0) {
+                let sm = measureTextLine(sp.text, family, effSize, sp.weight, tracking);
+                if (sp.color.a > 0) {
+                  jsDrawText(
+                    sp.text, @curX, baseY, famCode, effSize,
+                    intToI32(clampInt(sp.weight, 100, 900)), tracking,
+                    toCh(sp.color.r), toCh(sp.color.g), toCh(sp.color.b), toCh(sp.color.a),
+                    0i32
+                  )
+                };
+                curX <- @curX + sm.width
+              };
+              cur <- rest
+            },
+          }
+        }
+      },
+
+      NodeGroup { id: _, transform, opacity, clip, children } -> {
+        let nextOp = clampUnit(curOpacity * clampUnit(opacity));
+        if (nextOp > 0.002) {
+          let hasTr = !isIdentityTransform(transform);
+          let hasOp = abs(nextOp - curOpacity) > 0.0005;
+          let hasClip = match clip { Some(_) -> true, None -> false };
+          let needSave = hasTr || hasOp || hasClip;
+          if (needSave) {
+            jsSave();
+            if (hasTr) {
+              let m = transformToMatrix(transform);
+              jsTransform(m.a, m.b, m.c, m.d, m.e, m.f)
+            };
+            if (hasOp) {
+              jsSetAlpha(nextOp)
+            };
+            match clip {
+              Some(cr) -> jsClipRect(cr.x, cr.y, cr.w, cr.h),
+              None -> (),
+            }
+          };
+          let cur = cell children;
+          while (true) {
+            match @cur {
+              Nil -> break,
+              Cons(ch, rest) -> {
+                renderNodeWeb(nextOp, ch);
+                cur <- rest
+              },
+            }
+          };
+          if (needSave) {
+            jsRestore()
+          }
+        }
+      },
     }
+  }
 }
 
 /// Render an evaluated `Scene` onto the active browser Canvas 2D context.
 pub def renderSceneToWebCanvas(scene: Scene): Void = {
-    let w = clampInt(scene.width, 16, 16384);
-    let h = clampInt(scene.height, 16, 16384);
-    jsBeginFrame(
-        intToFloat(w), intToFloat(h),
-        toCh(scene.background.r), toCh(scene.background.g),
-        toCh(scene.background.b), toCh(scene.background.a)
-    );
-    let cur = cell scene.nodes;
-    while (true) {
-        match @cur {
-            Nil -> break,
-            Cons(nd, rest) -> {
-                renderNodeWeb(1.0, nd);
-                cur <- rest
-            },
-        }
+  let w = clampInt(scene.width, 16, 16384);
+  let h = clampInt(scene.height, 16, 16384);
+  jsBeginFrame(
+    intToFloat(w), intToFloat(h),
+    toCh(scene.background.r), toCh(scene.background.g),
+    toCh(scene.background.b), toCh(scene.background.a)
+  );
+  let cur = cell scene.nodes;
+  while (true) {
+    match @cur {
+      Nil -> break,
+      Cons(nd, rest) -> {
+        renderNodeWeb(1.0, nd);
+        cur <- rest
+      },
     }
+  }
 }

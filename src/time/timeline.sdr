@@ -6,204 +6,204 @@ use std.control.len
 use std.math.{isFinite}
 use std.vec.{Vec, vecNew, vecPush, vecLen, vecAt, vecToList}
 use zoetrope.time.kernel.{
-    clampInt, clampFloat, clampUnit, interpolateProgress, lerpClamped,
-    sequenceIsActive, sequenceLocalFrame, seriesNextCursor, staggerStartFrame
+  clampInt, clampFloat, clampUnit, interpolateProgress, lerpClamped,
+  sequenceIsActive, sequenceLocalFrame, seriesNextCursor, staggerStartFrame
 }
 use zoetrope.time.easing.{Easing, EaseLinear, evalEasing}
 
 /// Composition metadata describing canvas geometry, frame rate, and duration.
 pub data Composition {
-    id: String,
-    width: Int,
-    height: Int,
-    fps: Int,
-    durationInFrames: Int,
+  id: String,
+  width: Int,
+  height: Int,
+  fps: Int,
+  durationInFrames: Int,
 } : Eq
 
 pub def composition(id: String, width: Int, height: Int, fps: Int, durationInFrames: Int): Composition =
-    Composition {
-        id: id,
-        width: clampInt(width, 16, 4096),
-        height: clampInt(height, 16, 4096),
-        fps: clampInt(fps, 1, 240),
-        durationInFrames: clampInt(durationInFrames, 1, 1000000),
-    }
+  Composition {
+    id: id,
+    width: clampInt(width, 16, 4096),
+    height: clampInt(height, 16, 4096),
+    fps: clampInt(fps, 1, 240),
+    durationInFrames: clampInt(durationInFrames, 1, 1000000),
+  }
 
 pub def compositionSeconds(c: Composition): Float =
-    intToFloat(c.durationInFrames) / intToFloat(c.fps)
+  intToFloat(c.durationInFrames) / intToFloat(c.fps)
 
 /// A localized timeline slice `[fromFrame, fromFrame + durationInFrames)`.
 pub data Sequence {
-    name: String,
-    fromFrame: Int,
-    durationInFrames: Int,
+  name: String,
+  fromFrame: Int,
+  durationInFrames: Int,
 } : Eq
 
 pub def sequence(name: String, fromFrame: Int, durationInFrames: Int): Sequence =
-    Sequence {
-        name: name,
-        fromFrame: clampInt(fromFrame, 0, 10000000),
-        durationInFrames: clampInt(durationInFrames, 1, 10000000),
-    }
+  Sequence {
+    name: name,
+    fromFrame: clampInt(fromFrame, 0, 10000000),
+    durationInFrames: clampInt(durationInFrames, 1, 10000000),
+  }
 
 /// Check if `globalFrame` falls inside `seq`.
 pub def seqActive(seq: Sequence, globalFrame: Int): Bool =
-    sequenceIsActive(globalFrame, seq.fromFrame, seq.durationInFrames)
+  sequenceIsActive(globalFrame, seq.fromFrame, seq.durationInFrames)
 
 /// Map `globalFrame` into `seq`'s local frame index `[0, durationInFrames - 1]`.
 pub def seqLocalFrame(seq: Sequence, globalFrame: Int): Int =
-    sequenceLocalFrame(globalFrame, seq.fromFrame, seq.durationInFrames)
+  sequenceLocalFrame(globalFrame, seq.fromFrame, seq.durationInFrames)
 
 /// Return `Some(localFrame)` when active, or `None` outside the sequence window.
 pub def seqFrameOpt(seq: Sequence, globalFrame: Int): Option Int =
-    if (seqActive(seq, globalFrame)) Some(seqLocalFrame(seq, globalFrame)) else None
+  if (seqActive(seq, globalFrame)) Some(seqLocalFrame(seq, globalFrame)) else None
 
 /// Return normalized `[0.0, 1.0]` progress across `seq`.
 pub def seqProgress(seq: Sequence, globalFrame: Int): Float =
-    if (seq.durationInFrames <= 1) {
-        if (globalFrame >= seq.fromFrame) 1.0 else 0.0
-    } else {
-        interpolateProgress(
-            intToFloat(globalFrame),
-            intToFloat(seq.fromFrame),
-            intToFloat(seq.fromFrame + seq.durationInFrames - 1)
-        )
-    }
+  if (seq.durationInFrames <= 1) {
+    if (globalFrame >= seq.fromFrame) 1.0 else 0.0
+  } else {
+    interpolateProgress(
+      intToFloat(globalFrame),
+      intToFloat(seq.fromFrame),
+      intToFloat(seq.fromFrame + seq.durationInFrames - 1)
+    )
+  }
 
 /// Sequential timeline builder (`Series`): chains segments back-to-back with optional overlap/gap offset.
 pub data SeriesItem {
-    name: String,
-    durationInFrames: Int,
-    offsetFrames: Int,
+  name: String,
+  durationInFrames: Int,
+  offsetFrames: Int,
 } : Eq
 
 pub data Series {
-    items: List Sequence,
-    totalFrames: Int,
+  items: List Sequence,
+  totalFrames: Int,
 } : Eq
 
 pub def seriesItem(name: String, durationInFrames: Int, offsetFrames: Int): SeriesItem =
-    SeriesItem {
-        name: name,
-        durationInFrames: clampInt(durationInFrames, 1, 10000000),
-        offsetFrames: clampInt(offsetFrames, -10000000, 10000000),
-    }
+  SeriesItem {
+    name: name,
+    durationInFrames: clampInt(durationInFrames, 1, 10000000),
+    offsetFrames: clampInt(offsetFrames, -10000000, 10000000),
+  }
 
 /// Resolve a list of `SeriesItem`s into concrete `Sequence` windows with overflow-free cursor math.
 pub def buildSeries(specs: List SeriesItem): Series = {
-    let out: Vec Sequence = vecNew();
-    let cursor = cell 0;
-    let maxEnd = cell 0;
-    let cur = cell specs;
-    while (true) {
-        match @cur {
-            Nil -> break,
-            Cons(it, rest) -> {
-                let start = seriesNextCursor(@cursor, 0, it.offsetFrames);
-                let dur = clampInt(it.durationInFrames, 1, 10000000);
-                let seq = Sequence {
-                    name: it.name,
-                    fromFrame: start,
-                    durationInFrames: dur,
-                };
-                vecPush(out, seq);
-                let nextC = seriesNextCursor(start, dur, 0);
-                cursor <- nextC;
-                if (nextC > @maxEnd) {
-                    maxEnd <- nextC
-                };
-                cur <- rest
-            },
-        }
-    };
-    Series {
-        items: vecToList(out),
-        totalFrames: @maxEnd,
+  let out: Vec Sequence = vecNew();
+  let cursor = cell 0;
+  let maxEnd = cell 0;
+  let cur = cell specs;
+  while (true) {
+    match @cur {
+      Nil -> break,
+      Cons(it, rest) -> {
+        let start = seriesNextCursor(@cursor, 0, it.offsetFrames);
+        let dur = clampInt(it.durationInFrames, 1, 10000000);
+        let seq = Sequence {
+          name: it.name,
+          fromFrame: start,
+          durationInFrames: dur,
+        };
+        vecPush(out, seq);
+        let nextC = seriesNextCursor(start, dur, 0);
+        cursor <- nextC;
+        if (nextC > @maxEnd) {
+          maxEnd <- nextC
+        };
+        cur <- rest
+      },
     }
+  };
+  Series {
+    items: vecToList(out),
+    totalFrames: @maxEnd,
+  }
 }
 
 /// Find a named `Sequence` inside a built `Series`.
 pub def seriesGet(s: Series, name: String): Option Sequence = {
-    let cur = cell s.items;
-    let found: Cell (Option Sequence) = cell None;
-    while (true) {
-        match @cur {
-            Nil -> break,
-            Cons(seq, rest) -> {
-                if (seq.name == name) {
-                    found <- Some(seq);
-                    break
-                };
-                cur <- rest
-            },
-        }
-    };
-    @found
+  let cur = cell s.items;
+  let found: Cell (Option Sequence) = cell None;
+  while (true) {
+    match @cur {
+      Nil -> break,
+      Cons(seq, rest) -> {
+        if (seq.name == name) {
+          found <- Some(seq);
+          break
+        };
+        cur <- rest
+      },
+    }
+  };
+  @found
 }
 
 /// Stagger helper: deterministic start frame for item `index` (`0, 1, 2, ...`).
 pub data Stagger {
-    baseFrame: Int,
-    stepFrames: Int,
-    durationInFrames: Int,
+  baseFrame: Int,
+  stepFrames: Int,
+  durationInFrames: Int,
 } : Eq
 
 pub def stagger(baseFrame: Int, stepFrames: Int, durationInFrames: Int): Stagger =
-    Stagger {
-        baseFrame: clampInt(baseFrame, 0, 10000000),
-        stepFrames: clampInt(stepFrames, 0, 10000),
-        durationInFrames: clampInt(durationInFrames, 1, 10000000),
-    }
+  Stagger {
+    baseFrame: clampInt(baseFrame, 0, 10000000),
+    stepFrames: clampInt(stepFrames, 0, 10000),
+    durationInFrames: clampInt(durationInFrames, 1, 10000000),
+  }
 
 pub def staggerFrame(st: Stagger, index: Int): Int =
-    staggerStartFrame(st.baseFrame, clampInt(index, 0, 10000), st.stepFrames)
+  staggerStartFrame(st.baseFrame, clampInt(index, 0, 10000), st.stepFrames)
 
 pub def staggerProgress(st: Stagger, index: Int, globalFrame: Int, easing: Easing): Float = {
-    let start = staggerFrame(st, index);
-    let p = interpolateProgress(
-        intToFloat(globalFrame),
-        intToFloat(start),
-        intToFloat(start + st.durationInFrames)
-    );
-    evalEasing(easing, p)
+  let start = staggerFrame(st, index);
+  let p = interpolateProgress(
+    intToFloat(globalFrame),
+    intToFloat(start),
+    intToFloat(start + st.durationInFrames)
+  );
+  evalEasing(easing, p)
 }
 
 /// Remotion-style clamped `interpolate`: maps `frame` from `[inStart, inEnd]` to
 /// `[outStart, outEnd]` with the given `Easing` curve.
 pub def interpolate(
-    frame: Float,
-    inStart: Float,
-    inEnd: Float,
-    outStart: Float,
-    outEnd: Float,
-    easing: Easing
+  frame: Float,
+  inStart: Float,
+  inEnd: Float,
+  outStart: Float,
+  outEnd: Float,
+  easing: Easing
 ): Float = {
-    let p = interpolateProgress(frame, inStart, inEnd);
-    let e = evalEasing(easing, p);
-    let safeA = clampFloat(outStart, -1000000.0, 1000000.0);
-    let safeB = clampFloat(outEnd, -1000000.0, 1000000.0);
-    // Allow slight EaseOutBack overshoot while staying finite and bounded.
-    let raw = safeA + (safeB - safeA) * e;
-    if (easing == EaseLinear) {
-        lerpClamped(safeA, safeB, p)
-    } else if (isFinite(raw)) {
-        raw
-    } else {
-        safeA
-    }
+  let p = interpolateProgress(frame, inStart, inEnd);
+  let e = evalEasing(easing, p);
+  let safeA = clampFloat(outStart, -1000000.0, 1000000.0);
+  let safeB = clampFloat(outEnd, -1000000.0, 1000000.0);
+  // Allow slight EaseOutBack overshoot while staying finite and bounded.
+  let raw = safeA + (safeB - safeA) * e;
+  if (easing == EaseLinear) {
+    lerpClamped(safeA, safeB, p)
+  } else if (isFinite(raw)) {
+    raw
+  } else {
+    safeA
+  }
 }
 
 /// Convenience integer-frame linear interpolation.
 pub def interpolateLinear(frame: Int, inStart: Int, inEnd: Int, outStart: Float, outEnd: Float): Float =
-    interpolate(intToFloat(frame), intToFloat(inStart), intToFloat(inEnd), outStart, outEnd, EaseLinear)
+  interpolate(intToFloat(frame), intToFloat(inStart), intToFloat(inEnd), outStart, outEnd, EaseLinear)
 
 /// Convenience integer-frame eased interpolation.
 pub def interpolateEased(
-    frame: Int,
-    inStart: Int,
-    inEnd: Int,
-    outStart: Float,
-    outEnd: Float,
-    easing: Easing
+  frame: Int,
+  inStart: Int,
+  inEnd: Int,
+  outStart: Float,
+  outEnd: Float,
+  easing: Easing
 ): Float =
-    interpolate(intToFloat(frame), intToFloat(inStart), intToFloat(inEnd), outStart, outEnd, easing)
+  interpolate(intToFloat(frame), intToFloat(inStart), intToFloat(inEnd), outStart, outEnd, easing)

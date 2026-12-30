@@ -10,105 +10,105 @@ use zoetrope.scene.node.{FontFamily, FontSans, FontMono, FontDisplay}
 use zoetrope.time.kernel.{clampInt}
 
 extern "zoe_font_measure" def c_zoe_font_measure(
-    text: String, family: Int32, size: Float, weight: Int32, tracking: Float, outMetrics: local Ptr
+  text: String, family: Int32, size: Float, weight: Int32, tracking: Float, outMetrics: local Ptr
 ): Int32
 
 extern "zoe_font_rasterize" def c_zoe_font_rasterize(
-    text: String, family: Int32, size: Float, weight: Int32, tracking: Float, outMeta: local Ptr
+  text: String, family: Int32, size: Float, weight: Int32, tracking: Float, outMeta: local Ptr
 ): Option Ptr
 
 extern "zoe_font_free" def c_zoe_font_free(ptr: Ptr): Void
 
 pub data TextMetrics {
-    width: Float,
-    ascent: Float,
-    descent: Float,
-    height: Float,
+  width: Float,
+  ascent: Float,
+  descent: Float,
+  height: Float,
 } : Eq
 
 pub data GlyphMask {
-    width: Int,
-    height: Int,
-    padX: Int,
-    baselineY: Int,
-    alpha: Bytes,
+  width: Int,
+  height: Int,
+  padX: Int,
+  baselineY: Int,
+  alpha: Bytes,
 }
 
 pub verified def fontFamilyCode(f: FontFamily): Int
-    ensures c -> c >= 0 && c <= 2
+  ensures c -> c >= 0 && c <= 2
 = match f {
-    FontSans -> 0,
-    FontMono -> 1,
-    FontDisplay -> 2,
+  FontSans -> 0,
+  FontMono -> 1,
+  FontDisplay -> 2,
 }
 
 /// Measure a single UTF-8 line using real platform font metrics (CoreText on macOS).
 pub def measureTextLine(
-    text: String,
-    family: FontFamily,
-    size: Float,
-    weight: Int,
-    tracking: Float
+  text: String,
+  family: FontFamily,
+  size: Float,
+  weight: Int,
+  tracking: Float
 ): TextMetrics = {
-    if (strLen(text) == 0) {
-        let asc = size * 0.78;
-        let desc = size * 0.22;
-        TextMetrics { width: 0.0, ascent: asc, descent: desc, height: asc + desc }
-    } else {
-        withStack(24, (buf) -> {
-            let _ = c_zoe_font_measure(
-                text,
-                intToI32(fontFamilyCode(family)),
-                size,
-                intToI32(clampInt(weight, 100, 900)),
-                tracking,
-                buf
-            );
-            let w = readF64Le(buf, 0);
-            let asc = readF64Le(buf, 8);
-            let desc = readF64Le(buf, 16);
-            TextMetrics { width: w, ascent: asc, descent: desc, height: asc + desc }
-        })
-    }
+  if (strLen(text) == 0) {
+    let asc = size * 0.78;
+    let desc = size * 0.22;
+    TextMetrics { width: 0.0, ascent: asc, descent: desc, height: asc + desc }
+  } else {
+    withStack(24, (buf) -> {
+      let _ = c_zoe_font_measure(
+        text,
+        intToI32(fontFamilyCode(family)),
+        size,
+        intToI32(clampInt(weight, 100, 900)),
+        tracking,
+        buf
+      );
+      let w = readF64Le(buf, 0);
+      let asc = readF64Le(buf, 8);
+      let desc = readF64Le(buf, 16);
+      TextMetrics { width: w, ascent: asc, descent: desc, height: asc + desc }
+    })
+  }
 }
 
 /// Rasterize a single UTF-8 line into an 8-bit grayscale alpha mask (`0..255` coverage).
 pub def rasterizeTextLine(
-    text: String,
-    family: FontFamily,
-    size: Float,
-    weight: Int,
-    tracking: Float
+  text: String,
+  family: FontFamily,
+  size: Float,
+  weight: Int,
+  tracking: Float
 ): GlyphMask = {
-    if (strLen(text) == 0) {
-        GlyphMask { width: 0, height: 0, padX: 0, baselineY: 0, alpha: bytesNew() }
-    } else {
-        withStack(16, (meta) -> {
-            match c_zoe_font_rasterize(
-                text,
-                intToI32(fontFamilyCode(family)),
-                size,
-                intToI32(clampInt(weight, 100, 900)),
-                tracking,
-                meta
-            ) {
-                None -> GlyphMask { width: 0, height: 0, padX: 0, baselineY: 0, alpha: bytesNew() },
-                Some(rawPtr) -> {
-                    let bw = readI32Le(meta, 0);
-                    let bh = readI32Le(meta, 4);
-                    let padX = readI32Le(meta, 8);
-                    let baseY = readI32Le(meta, 12);
-                    let n = bw * bh;
-                    let out = bytesNew();
-                    if (n > 0) {
-                        bytesPushPtr(out, rawPtr, n)
-                    };
-                    c_zoe_font_free(rawPtr);
-                    GlyphMask { width: bw, height: bh, padX: padX, baselineY: baseY, alpha: out }
-                },
-            }
-        })
-    }
+  if (strLen(text) == 0) {
+    GlyphMask { width: 0, height: 0, padX: 0, baselineY: 0, alpha: bytesNew() }
+  } else {
+    withStack(16, (meta) -> {
+      match c_zoe_font_rasterize(
+        text,
+        intToI32(fontFamilyCode(family)),
+        size,
+        intToI32(clampInt(weight, 100, 900)),
+        tracking,
+        meta
+      ) {
+        None -> GlyphMask { width: 0, height: 0, padX: 0, baselineY: 0, alpha: bytesNew() },
+        Some(rawPtr) -> {
+          let bw = readI32Le(meta, 0);
+          let bh = readI32Le(meta, 4);
+          let padX = readI32Le(meta, 8);
+          let baseY = readI32Le(meta, 12);
+          let n = bw * bh;
+          let out = bytesNew();
+          if (n > 0) {
+            bytesPushPtr(out, rawPtr, n)
+          };
+          c_zoe_font_free(rawPtr);
+          GlyphMask { width: bw, height: bh, padX: padX, baselineY: baseY, alpha: out }
+        },
+      }
+    })
+  }
 }
 
 // ============================================================================
@@ -117,8 +117,8 @@ pub def rasterizeTextLine(
 
 /// Return UTF-8 byte length of character starting with lead byte `b`.
 pub verified def utf8CharByteLen(b: Int): Int
-    requires b >= 0 && b <= 255
-    ensures n -> n >= 1 && n <= 4
+  requires b >= 0 && b <= 255
+  ensures n -> n >= 1 && n <= 4
 = if (b < 128) 1
   else if (b < 224) 2
   else if (b < 240) 3
@@ -126,145 +126,145 @@ pub verified def utf8CharByteLen(b: Int): Int
 
 /// Count UTF-8 code points in `s`.
 pub def utf8CharCount(s: String): Int = {
-    let n = strLen(s);
-    let i = cell 0;
-    let cnt = cell 0;
-    while (@i < n) {
-        let b = strByteAt(s, @i) & 255;
-        let step = utf8CharByteLen(b);
-        i <- @i + step;
-        cnt <- @cnt + 1
-    };
-    @cnt
+  let n = strLen(s);
+  let i = cell 0;
+  let cnt = cell 0;
+  while (@i < n) {
+    let b = strByteAt(s, @i) & 255;
+    let step = utf8CharByteLen(b);
+    i <- @i + step;
+    cnt <- @cnt + 1
+  };
+  @cnt
 }
 
 /// Slice the first `maxChars` UTF-8 code points from `s` (safe for ASCII + Chinese/CJK).
 pub def utf8TakeChars(s: String, maxChars: Int): String = {
-    if (maxChars <= 0) {
-        ""
-    } else {
-        let n = strLen(s);
-        let i = cell 0;
-        let cnt = cell 0;
-        while (@i < n && @cnt < maxChars) {
-            let b = strByteAt(s, @i) & 255;
-            let step = utf8CharByteLen(b);
-            let next = @i + step;
-            i <- if (next > n) n else next;
-            cnt <- @cnt + 1
-        };
-        if (@i >= n) s else strSlice(s, 0, @i)
-    }
+  if (maxChars <= 0) {
+    ""
+  } else {
+    let n = strLen(s);
+    let i = cell 0;
+    let cnt = cell 0;
+    while (@i < n && @cnt < maxChars) {
+      let b = strByteAt(s, @i) & 255;
+      let step = utf8CharByteLen(b);
+      let next = @i + step;
+      i <- if (next > n) n else next;
+      cnt <- @cnt + 1
+    };
+    if (@i >= n) s else strSlice(s, 0, @i)
+  }
 }
 
 /// Split string on explicit `'\n'` lines.
 pub def splitNewlines(s: String): List String = {
-    let out: Vec String = vecNew();
-    let n = strLen(s);
-    let start = cell 0;
-    let i = cell 0;
-    while (@i < n) {
-        if (strByteAt(s, @i) == 10) {
-            vecPush(out, strSlice(s, @start, @i));
-            start <- @i + 1
-        };
-        i <- @i + 1
+  let out: Vec String = vecNew();
+  let n = strLen(s);
+  let start = cell 0;
+  let i = cell 0;
+  while (@i < n) {
+    if (strByteAt(s, @i) == 10) {
+      vecPush(out, strSlice(s, @start, @i));
+      start <- @i + 1
     };
-    vecPush(out, strSlice(s, @start, n));
-    vecToList(out)
+    i <- @i + 1
+  };
+  vecPush(out, strSlice(s, @start, n));
+  vecToList(out)
 }
 
 /// Pure-Sidra greedy word/CJK-character wrapper using exact CoreText metrics.
 /// Respects explicit newlines and wraps smoothly when `maxWidth > 0.0`.
 pub def wrapTextLines(
-    text: String,
-    maxWidth: Float,
-    family: FontFamily,
-    size: Float,
-    weight: Int,
-    tracking: Float
+  text: String,
+  maxWidth: Float,
+  family: FontFamily,
+  size: Float,
+  weight: Int,
+  tracking: Float
 ): List String = {
-    let hardLines = splitNewlines(text);
-    if (maxWidth <= 0.0) {
-        hardLines
-    } else {
-        let out: Vec String = vecNew();
-        let curHard = cell hardLines;
-        while (true) {
-            match @curHard {
-                Nil -> break,
-                Cons(line, rest) -> {
-                    if (strLen(line) == 0) {
-                        vecPush(out, "")
-                    } else if (measureTextLine(line, family, size, weight, tracking).width <= maxWidth) {
-                        vecPush(out, line)
-                    } else {
-                        wrapSingleParagraph(out, line, maxWidth, family, size, weight, tracking)
-                    };
-                    curHard <- rest
-                },
-            }
-        };
-        vecToList(out)
-    }
+  let hardLines = splitNewlines(text);
+  if (maxWidth <= 0.0) {
+    hardLines
+  } else {
+    let out: Vec String = vecNew();
+    let curHard = cell hardLines;
+    while (true) {
+      match @curHard {
+        Nil -> break,
+        Cons(line, rest) -> {
+          if (strLen(line) == 0) {
+            vecPush(out, "")
+          } else if (measureTextLine(line, family, size, weight, tracking).width <= maxWidth) {
+            vecPush(out, line)
+          } else {
+            wrapSingleParagraph(out, line, maxWidth, family, size, weight, tracking)
+          };
+          curHard <- rest
+        },
+      }
+    };
+    vecToList(out)
+  }
 }
 
 def wrapSingleParagraph(
-    out: Vec String,
-    line: String,
-    maxWidth: Float,
-    family: FontFamily,
-    size: Float,
-    weight: Int,
-    tracking: Float
+  out: Vec String,
+  line: String,
+  maxWidth: Float,
+  family: FontFamily,
+  size: Float,
+  weight: Int,
+  tracking: Float
 ): Void = {
-    // Tokenize into words/spaces and individual CJK characters so both English & Chinese wrap cleanly.
-    let tokens: Vec String = vecNew();
-    let n = strLen(line);
-    let i = cell 0;
-    while (@i < n) {
-        let b = strByteAt(line, @i) & 255;
-        if (b >= 128) {
-            // Non-ASCII (e.g. CJK): emit individual code point token.
-            let step = utf8CharByteLen(b);
-            let end = if (@i + step > n) n else @i + step;
-            vecPush(tokens, strSlice(line, @i, end));
-            i <- end
-        } else if (b == 32) {
-            vecPush(tokens, " ");
-            i <- @i + 1
-        } else {
-            let start = @i;
-            while (@i < n) {
-                let c = strByteAt(line, @i) & 255;
-                if (c == 32 || c >= 128) break;
-                i <- @i + 1
-            };
-            vecPush(tokens, strSlice(line, start, @i))
-        }
-    };
-
-    let current = cell "";
-    let tn = vecLen(tokens);
-    let ti = cell 0;
-    while (@ti < tn) {
-        let tok = vecAt(tokens, @ti);
-        if (strLen(@current) == 0 && tok == " ") {
-            // Drop leading space on wrapped line.
-            ()
-        } else {
-            let cand = @current + tok;
-            let mw = measureTextLine(cand, family, size, weight, tracking).width;
-            if (mw <= maxWidth || strLen(@current) == 0) {
-                current <- cand
-            } else {
-                vecPush(out, @current);
-                current <- if (tok == " ") "" else tok
-            }
-        };
-        ti <- @ti + 1
-    };
-    if (strLen(@current) > 0) {
-        vecPush(out, @current)
+  // Tokenize into words/spaces and individual CJK characters so both English & Chinese wrap cleanly.
+  let tokens: Vec String = vecNew();
+  let n = strLen(line);
+  let i = cell 0;
+  while (@i < n) {
+    let b = strByteAt(line, @i) & 255;
+    if (b >= 128) {
+      // Non-ASCII (e.g. CJK): emit individual code point token.
+      let step = utf8CharByteLen(b);
+      let end = if (@i + step > n) n else @i + step;
+      vecPush(tokens, strSlice(line, @i, end));
+      i <- end
+    } else if (b == 32) {
+      vecPush(tokens, " ");
+      i <- @i + 1
+    } else {
+      let start = @i;
+      while (@i < n) {
+        let c = strByteAt(line, @i) & 255;
+        if (c == 32 || c >= 128) break;
+        i <- @i + 1
+      };
+      vecPush(tokens, strSlice(line, start, @i))
     }
+  };
+
+  let current = cell "";
+  let tn = vecLen(tokens);
+  let ti = cell 0;
+  while (@ti < tn) {
+    let tok = vecAt(tokens, @ti);
+    if (strLen(@current) == 0 && tok == " ") {
+      // Drop leading space on wrapped line.
+      ()
+    } else {
+      let cand = @current + tok;
+      let mw = measureTextLine(cand, family, size, weight, tracking).width;
+      if (mw <= maxWidth || strLen(@current) == 0) {
+        current <- cand
+      } else {
+        vecPush(out, @current);
+        current <- if (tok == " ") "" else tok
+      }
+    };
+    ti <- @ti + 1
+  };
+  if (strLen(@current) > 0) {
+    vecPush(out, @current)
+  }
 }

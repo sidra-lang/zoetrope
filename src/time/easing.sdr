@@ -5,79 +5,79 @@ use std.math.{isFinite, pow, sin, cos, pi, sqrt}
 use zoetrope.time.kernel.{clampUnit, clampFloat}
 
 pub data Easing {
-    EaseLinear,
-    EaseInQuad,
-    EaseOutQuad,
-    EaseInOutQuad,
-    EaseInCubic,
-    EaseOutCubic,
-    EaseInOutCubic,
-    EaseInQuart,
-    EaseOutQuart,
-    EaseInOutQuart,
-    EaseInQuint,
-    EaseOutQuint,
-    EaseInOutQuint,
-    EaseOutExpo,
-    EaseInOutExpo,
-    EaseOutBack,
-    EaseInOutSine,
-    EaseOutCirc,
+  EaseLinear,
+  EaseInQuad,
+  EaseOutQuad,
+  EaseInOutQuad,
+  EaseInCubic,
+  EaseOutCubic,
+  EaseInOutCubic,
+  EaseInQuart,
+  EaseOutQuart,
+  EaseInOutQuart,
+  EaseInQuint,
+  EaseOutQuint,
+  EaseInOutQuint,
+  EaseOutExpo,
+  EaseInOutExpo,
+  EaseOutBack,
+  EaseInOutSine,
+  EaseOutCirc,
 } : Eq
 
 /// Evaluate an easing curve at normalized progress `t` (clamped into `[0.0, 1.0]`).
 /// Endpoints are exact: `evalEasing(e, 0.0) == 0.0` and `evalEasing(e, 1.0) == 1.0`.
 pub def evalEasing(easing: Easing, rawT: Float): Float = {
-    let t = clampUnit(rawT);
-    if (t <= 0.0) {
-        0.0
-    } else if (t >= 1.0) {
-        1.0
-    } else {
-        let res = match easing {
-            EaseLinear -> t,
-            EaseInQuad -> t * t,
-            EaseOutQuad -> 1.0 - (1.0 - t) * (1.0 - t),
-            EaseInOutQuad ->
-                if (t < 0.5) 2.0 * t * t
-                else 1.0 - pow(-2.0 * t + 2.0, 2.0) / 2.0,
-            EaseInCubic -> t * t * t,
-            EaseOutCubic -> {
-                let u = 1.0 - t;
-                1.0 - u * u * u
-            },
-            EaseInOutCubic ->
-                if (t < 0.5) 4.0 * t * t * t
-                else 1.0 - pow(-2.0 * t + 2.0, 3.0) / 2.0,
-            EaseInQuart -> t * t * t * t,
-            EaseOutQuart -> {
-                let u = 1.0 - t;
-                1.0 - u * u * u * u
-            },
-            EaseInOutQuart ->
-                if (t < 0.5) 8.0 * t * t * t * t
-                else 1.0 - pow(-2.0 * t + 2.0, 4.0) / 2.0,
-            EaseInQuint -> t * t * t * t * t,
-            EaseOutQuint -> {
-                let u = 1.0 - t;
-                1.0 - u * u * u * u * u
-            },
-            EaseInOutQuint ->
-                if (t < 0.5) 16.0 * t * t * t * t * t
-                else 1.0 - pow(-2.0 * t + 2.0, 5.0) / 2.0,
-            EaseOutExpo -> 1.0 - pow(2.0, -10.0 * t),
-            EaseInOutExpo ->
-                if (t < 0.5) pow(2.0, 20.0 * t - 10.0) / 2.0
-                else (2.0 - pow(2.0, -20.0 * t + 10.0)) / 2.0,
-            EaseOutBack -> {
-                let c1 = 1.70158;
-                let c3 = c1 + 1.0;
-                let u = t - 1.0;
-                1.0 + c3 * u * u * u + c1 * u * u
-            },
-            EaseInOutSine -> -(cos(pi() * t) - 1.0) / 2.0,
-            EaseOutCirc -> sqrt(clampFloat(1.0 - (t - 1.0) * (t - 1.0), 0.0, 1.0)),
-        };
-        if (isFinite(res)) res else t
-    }
+  let t = clampUnit(rawT);
+  if (t <= 0.0) {
+    0.0
+  } else if (t >= 1.0) {
+    1.0
+  } else {
+    let res = match easing {
+      EaseLinear -> t,
+      EaseInQuad -> t * t,
+      EaseOutQuad -> 1.0 - (1.0 - t) * (1.0 - t),
+      EaseInOutQuad ->
+        if (t < 0.5) 2.0 * t * t
+        else 1.0 - pow(-2.0 * t + 2.0, 2.0) / 2.0,
+      EaseInCubic -> t * t * t,
+      EaseOutCubic -> {
+        let u = 1.0 - t;
+        1.0 - u * u * u
+      },
+      EaseInOutCubic ->
+        if (t < 0.5) 4.0 * t * t * t
+        else 1.0 - pow(-2.0 * t + 2.0, 3.0) / 2.0,
+      EaseInQuart -> t * t * t * t,
+      EaseOutQuart -> {
+        let u = 1.0 - t;
+        1.0 - u * u * u * u
+      },
+      EaseInOutQuart ->
+        if (t < 0.5) 8.0 * t * t * t * t
+        else 1.0 - pow(-2.0 * t + 2.0, 4.0) / 2.0,
+      EaseInQuint -> t * t * t * t * t,
+      EaseOutQuint -> {
+        let u = 1.0 - t;
+        1.0 - u * u * u * u * u
+      },
+      EaseInOutQuint ->
+        if (t < 0.5) 16.0 * t * t * t * t * t
+        else 1.0 - pow(-2.0 * t + 2.0, 5.0) / 2.0,
+      EaseOutExpo -> 1.0 - pow(2.0, -10.0 * t),
+      EaseInOutExpo ->
+        if (t < 0.5) pow(2.0, 20.0 * t - 10.0) / 2.0
+        else (2.0 - pow(2.0, -20.0 * t + 10.0)) / 2.0,
+      EaseOutBack -> {
+        let c1 = 1.70158;
+        let c3 = c1 + 1.0;
+        let u = t - 1.0;
+        1.0 + c3 * u * u * u + c1 * u * u
+      },
+      EaseInOutSine -> -(cos(pi() * t) - 1.0) / 2.0,
+      EaseOutCirc -> sqrt(clampFloat(1.0 - (t - 1.0) * (t - 1.0), 0.0, 1.0)),
+    };
+    if (isFinite(res)) res else t
+  }
 }
