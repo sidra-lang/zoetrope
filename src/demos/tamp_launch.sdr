@@ -1,21 +1,20 @@
-// Tamp 34s Close-Up Launch Film (`tamp-launch`, 1920x1080 @ 60fps, 2040 frames).
-// Calm 3-beat pacing per act (settle ~0.9s -> 1 clean action ~2.2-2.6s -> steady hold ~1.8-2.4s):
-//   Act 1 (0.0-6.0s,   f=0..360):     2.9 MB vs 1.0 GB terminal -> 681 ms instant open + gentle scroll
-//   Act 2 (6.0-12.0s,  f=360..720):   500 MB-2 GB minified JSON -> Cmd+Shift+F virtual format + tree -> select node
-//   Act 3 (12.0-17.5s, f=720..1050):  100,000+ cursors @ 120 Hz synchronized edit (deadline_ms)
-//   Act 4 (17.5-23.0s, f=1050..1380): 10 GB Live Filter (level=ERROR) -> in-place edit [acked] (15-22 GB/s)
-//   Act 5 (23.0-29.0s, f=1380..1740): Dual 512 MB (1 GB) side-by-side diff -> slow synced scroll (28 ms · 120 Hz)
-//   Act 6 (29.0-34.0s, f=1740..2040): Minimalist Keynote lockup (4+ sec steady hold)
-//
-// Engineered for instant readability in social feeds (500px desktop / 360px mobile) without fullscreen.
+// Tamp 38s High-Scale Close-Up Launch Film (`tamp-launch`, 1920x1080 @ 60fps, 2280 frames).
+// Features ultra-long inertial warp scrolling + giant minimalist kinetic callout headers
+// engineered so massive file/selection scale is unmistakable even at 500px / 360px feed widths:
+//   Act 1 (0.0-7.0s,   f=0..420):     2.9 MB binary vs 1.0 GB log -> warp scroll 1..8.42M lines (0..612 MB) -> 681 ms hold
+//   Act 2 (7.0-13.5s,  f=420..810):   500 MB single-line JSON -> Cmd+Shift+F -> warp scroll 1..12.48M lines -> select node
+//   Act 3 (13.5-20.0s, f=810..1200):  100,000+ cursors -> endless cursor warp scroll 1..64.8k lines -> sync type deadline_ms
+//   Act 4 (20.0-26.5s, f=1200..1590): 10 GB Live Filter -> scan scroll 0..6.8 GB (142.8M lines) -> edit [acked] (15-22 GB/s)
+//   Act 5 (26.5-33.0s, f=1590..1980): Dual 512 MB (1 GB) Diff -> synced warp scroll 1..5.24M lines -> hold (28 ms · 120 Hz)
+//   Act 6 (33.0-38.0s, f=1980..2280): Minimalist Keynote lockup (~4.3s steady hold)
 
 use std.option.{Option, Some, None}
 use std.math.{sin, floor}
 use std.vec.{Vec, vecNew, vecPush, vecToList}
 use std.show.{show}
 use zoetrope.time.kernel.{clampInt, clampFloat, clampUnit}
-use zoetrope.time.easing.{EaseLinear, EaseOutCubic, EaseInOutCubic, EaseOutQuad, EaseOutExpo}
-use zoetrope.time.spring.{springSnappy, springSmooth, springDelayed}
+use zoetrope.time.easing.{EaseLinear, EaseOutCubic, EaseInOutCubic, EaseOutExpo}
+use zoetrope.time.spring.{springSmooth, springDelayed}
 use zoetrope.time.timeline.{Composition, composition, interpolateEased}
 use zoetrope.scene.color.{Rgba, rgb, rgba, withAlpha, lerpColor}
 use zoetrope.scene.geom.{Point2, Rect2, Transform2D, pt, rect2, transformIdentity, transformTranslateScaleAt}
@@ -31,22 +30,22 @@ use zoetrope.render.font.{measureTextLine, utf8TakeChars}
 use zoetrope.audio.synth.{AudioCue, CueKeyClick, CueSpringPop, CueWhoosh, CueChime, CueNote}
 
 pub def tampLaunchComposition(): Composition =
-    composition("tamp-launch", 1920, 1080, 60, 2040)
+    composition("tamp-launch", 1920, 1080, 60, 2280)
 
-/// Dense keyframes covering all 6 acts, actions, and steady holds (24 frames for inspect + audit).
+/// Dense keyframes covering all 6 acts, mid-scroll bursts, actions, and steady holds (24 frames).
 pub def tampLaunchKeyframes(): List Int = [
-    // Act 1: 2.9 MB terminal (f=24..152) + 681 ms 1 GB log open & gentle scroll (f=192..320)
-    24, 72, 138, 196, 252, 318,
-    // Act 2: Minified JSON -> Cmd+Shift+F -> Pretty + Tree -> select [0] 8080 -> hold
-    400, 444, 486, 540, 610, 672,
-    // Act 3: 100,000+ cursors settle -> select -> typing -> steady hold
-    756, 796, 864, 960,
-    // Act 4: 10 GB Live Filter settle -> in-place edit [acked] -> steady hold
-    1090, 1188, 1296,
-    // Act 5: Dual 512 MB diff settle -> slow synced scroll -> steady hold
-    1420, 1530, 1656,
-    // Act 6: Minimalist Keynote lockup (steady hold)
-    1820, 1940
+    // Act 1: 2.9 MB terminal + 1 GB log settle / mid-warp / hold
+    30, 128, 174, 256, 368,
+    // Act 2: 500 MB minified JSON + virtual format mid-warp + selected node hold
+    452, 586, 680, 748,
+    // Act 3: 100,000+ cursors settle / mid-warp ocean of cursors / typing / hold
+    836, 938, 1046, 1140,
+    // Act 4: 10 GB Live Filter settle / mid-scan warp / edit [acked] / hold
+    1224, 1308, 1446, 1524,
+    // Act 5: Dual 512 MB diff settle / mid-warp synced diff / steady hold
+    1614, 1712, 1872,
+    // Act 6: Minimalist Keynote lockup
+    2060, 2180, 2240, 2270
 ]
 
 // ============================================================================
@@ -84,6 +83,7 @@ data TampTheme {
     winShadowA: Int,
     minimapBar: Rgba,
     minimapThumb: Rgba,
+    scrollTrack: Rgba,
     cursorFill: Rgba,
     cursorStroke: Rgba,
 }
@@ -101,38 +101,39 @@ def darkTheme(): TampTheme = TampTheme {
     inkMuted: rgb(164, 177, 198),
     inkDim: rgb(112, 126, 148),
     cobalt: rgb(98, 168, 255),
-    cobaltSoft: rgba(98, 168, 255, 42),
-    cobaltBorder: rgba(98, 168, 255, 132),
+    cobaltSoft: rgba(98, 168, 255, 44),
+    cobaltBorder: rgba(98, 168, 255, 138),
     emerald: rgb(68, 222, 160),
     emeraldSoft: rgba(68, 222, 160, 36),
-    emeraldBorder: rgba(68, 222, 160, 126),
+    emeraldBorder: rgba(68, 222, 160, 128),
     amber: rgb(252, 198, 92),
     amberSoft: rgba(252, 198, 92, 42),
-    amberBorder: rgba(252, 198, 92, 130),
+    amberBorder: rgba(252, 198, 92, 132),
     rose: rgb(252, 124, 124),
     roseSoft: rgba(252, 124, 124, 38),
-    roseBorder: rgba(252, 124, 124, 126),
+    roseBorder: rgba(252, 124, 124, 128),
     violet: rgb(186, 160, 255),
     rowActive: rgba(98, 168, 255, 32),
     diffAddBg: rgba(52, 211, 153, 30),
     diffRemBg: rgba(248, 113, 113, 32),
     winShadowA: 64,
-    minimapBar: rgba(164, 177, 198, 72),
+    minimapBar: rgba(164, 177, 198, 74),
     minimapThumb: rgba(255, 255, 255, 30),
+    scrollTrack: rgba(255, 255, 255, 16),
     cursorFill: rgb(252, 252, 254),
     cursorStroke: rgb(13, 16, 22),
 }
 
 // ============================================================================
-// Close-Up Layout Constants (Editor fills 96% width, 10-12 lines per screen)
+// Close-Up Layout Geometry (Dedicated 164px Big Kinetic Callout + Full Window)
 // ============================================================================
 
 def winX(): Float = 36.0
-def winY(): Float = 122.0
+def winY(): Float = 178.0
 def winW(): Float = 1848.0
-def winH(): Float = 924.0
-def titleH(): Float = 62.0
-def statusH(): Float = 56.0
+def winH(): Float = 874.0
+def titleH(): Float = 58.0
+def statusH(): Float = 54.0
 
 def actEnvelope(frame: Int, startF: Int, endF: Int, fadeIn: Int, fadeOut: Int): Float = {
     let fi = interpolateEased(frame, startF, startF + fadeIn, 0.0, 1.0, EaseOutCubic);
@@ -140,14 +141,9 @@ def actEnvelope(frame: Int, startF: Int, endF: Int, fadeIn: Int, fadeOut: Int): 
     clampUnit(fi * fo)
 }
 
-def wrapAct(
-    out: Vec SceneNode,
-    id: String,
-    op: Float,
-    kids: Vec SceneNode
-): Void = {
+def wrapAct(out: Vec SceneNode, id: String, op: Float, kids: Vec SceneNode): Void = {
     if (op > 0.01) {
-        let sc = 0.985 + 0.015 * op;
+        let sc = 0.988 + 0.012 * op;
         vecPush(out, groupNode(
             id,
             transformTranslateScaleAt(0.0, (1.0 - op) * 8.0, sc, sc, 960.0, 540.0),
@@ -183,102 +179,93 @@ def pushBadge(
     w
 }
 
-/// Bold editorial hero metric strip anchored directly above the close-up editor window.
-def pushHeroBar(
+/// Giant two-line Kinetic Callout Header right above the editor (zero code occlusion!).
+/// Includes live flying counter + slim racing progress track synced to inertial scroll.
+def pushKineticHeader(
     out: Vec SceneNode,
     id: String,
     th: TampTheme,
-    metric: String,
-    metricSize: Float,
-    metricCol: Rgba,
-    sub: String,
-    pillLabel: String,
-    pillBg: Rgba,
-    pillBorder: Rgba,
-    pillCol: Rgba,
-    pillDotCol: Option Rgba,
-    opacity: Float,
-    yShift: Float
+    headline: String,
+    headlineSize: Float,
+    headlineCol: Rgba,
+    subline: String,
+    subCol: Rgba,
+    counterText: String,
+    counterCol: Rgba,
+    statusText: String,
+    accentCol: Rgba,
+    progressFrac: Float
 ): Void = {
-    if (opacity <= 0.01) {
-        ()
-    } else {
-        let kids: Vec SceneNode = vecNew();
-        let leftX = 40.0;
-        let metricM = measureTextLine(metric, FontDisplay, metricSize, 700, -1.5);
-        let centerY = 60.0 + yShift;
-        let metricY = centerY - metricM.height * 0.52;
+    let leftX = 40.0;
+    let rightX = 1880.0;
 
-        vecPush(kids, NodeText {
-            id: id + ".metric",
-            x: leftX, y: metricY,
-            maxWidth: 0.0, maxHeight: 0.0,
-            text: metric,
-            family: FontDisplay, size: metricSize, weight: 700,
-            tracking: -1.5, lineHeight: 1.05,
-            color: metricCol, align: AlignLeft,
-            revealChars: -1, highlightWord: "", highlightColor: metricCol, highlightBg: None,
-        });
+    vecPush(out, NodeText {
+        id: id + ".hl",
+        x: leftX, y: 18.0,
+        maxWidth: 0.0, maxHeight: 0.0,
+        text: headline,
+        family: FontDisplay, size: headlineSize, weight: 700,
+        tracking: -1.0, lineHeight: 1.05,
+        color: headlineCol, align: AlignLeft,
+        revealChars: -1, highlightWord: "", highlightColor: headlineCol, highlightBg: None,
+    });
 
-        let sepX = leftX + metricM.width + 28.0;
-        vecPush(kids, lineNode(id + ".sep", sepX, centerY - 22.0, sepX, centerY + 22.0, th.divider, 2.0));
+    vecPush(out, textNode(
+        id + ".sub", leftX, 94.0, subline, FontMono, 27.0, 700, subCol, AlignLeft
+    ));
 
-        let subM = measureTextLine(sub, FontSans, 30.0, 500, 0.0);
-        let subY = centerY - subM.height * 0.5;
-        vecPush(kids, textNode(
-            id + ".sub", sepX + 28.0, subY, sub, FontSans, 30.0, 500, th.ink, AlignLeft
-        ));
+    // Giant right-aligned live counter (flies up through millions of lines / GB offsets!).
+    vecPush(out, NodeText {
+        id: id + ".cnt",
+        x: rightX, y: 20.0,
+        maxWidth: 0.0, maxHeight: 0.0,
+        text: counterText,
+        family: FontMono, size: 52.0, weight: 700,
+        tracking: -1.0, lineHeight: 1.05,
+        color: counterCol, align: AlignRight,
+        revealChars: -1, highlightWord: "", highlightColor: counterCol, highlightBg: None,
+    });
 
-        if (strLen(pillLabel) > 0) {
-            let pm = measureTextLine(pillLabel, FontMono, 23.0, 700, 0.0);
-            let hasDot = match pillDotCol { Some(_) -> true, None -> false };
-            let dotSpace = if (hasDot) 22.0 else 0.0;
-            let pillH = 48.0;
-            let padX = 20.0;
-            let pillW = pm.width + padX * 2.0 + dotSpace;
-            let px = 1880.0 - pillW;
-            let py = centerY - pillH * 0.5;
-            vecPush(kids, rectNode(
-                id + ".pbg", px, py, pillW, pillH, 24.0, pillBg, Some(hairline(pillBorder)), None
-            ));
-            match pillDotCol {
-                Some(dc) -> vecPush(kids, circleNode(id + ".pdot", px + padX + 5.0, centerY, 5.5, dc, None)),
-                None -> (),
-            };
-            vecPush(kids, textNode(
-                id + ".ptxt", px + padX + dotSpace, py + (pillH - pm.height) * 0.5 - 1.0,
-                pillLabel, FontMono, 23.0, 700, pillCol, AlignLeft
-            ))
-        };
+    vecPush(out, textNode(
+        id + ".stat", rightX, 96.0, statusText, FontMono, 25.0, 700, th.inkMuted, AlignRight
+    ));
 
-        vecPush(out, groupNode(id, transformIdentity(), opacity, None, vecToList(kids)))
-    }
+    // Ultra-crisp horizontal file-position progress bar directly above the editor window.
+    let barY = 158.0;
+    let barW = 1848.0;
+    vecPush(out, rectNode(id + ".ptrack", winX(), barY, barW, 6.0, 3.0, th.scrollTrack, None, None));
+    let pW = clampFloat(clampUnit(progressFrac) * barW, 18.0, barW);
+    vecPush(out, rectNode(id + ".pfill", winX(), barY, pW, 6.0, 3.0, accentCol, None, None))
+}
+
+/// Ultra-slim short scrollbar thumb on a full vertical track (conveys colossal file size instantly!).
+def pushSlimScrollbar(
+    out: Vec SceneNode,
+    prefix: String,
+    th: TampTheme,
+    sx: Float,
+    sy: Float,
+    sh: Float,
+    frac: Float,
+    accentCol: Rgba
+): Void = {
+    let tw = 8.0;
+    let thumbH = 30.0;
+    let ty = sy + 6.0 + clampUnit(frac) * (sh - thumbH - 12.0);
+    vecPush(out, rectNode(prefix + ".trk", sx, sy + 6.0, tw, sh - 12.0, 4.0, th.scrollTrack, None, None));
+    vecPush(out, rectNode(prefix + ".thb", sx, ty, tw, thumbH, 4.0, accentCol, None, None))
 }
 
 /// Crisp vector triangle chevron for Structured JSON tree (zero missing-glyph risk).
-def pushChevron(
-    out: Vec SceneNode,
-    id: String,
-    cx: Float,
-    cy: Float,
-    expanded: Bool,
-    col: Rgba
-): Void = {
+def pushChevron(out: Vec SceneNode, id: String, cx: Float, cy: Float, expanded: Bool, col: Rgba): Void = {
     let pts = if (expanded) {
         [pt(cx - 6.0, cy - 3.5), pt(cx + 6.0, cy - 3.5), pt(cx, cy + 4.5)]
     } else {
         [pt(cx - 3.5, cy - 6.0), pt(cx + 4.5, cy), pt(cx - 3.5, cy + 6.0)]
     };
-    vecPush(out, NodePath {
-        id: id,
-        points: pts,
-        closed: true,
-        fill: Some(col),
-        stroke: None,
-    })
+    vecPush(out, NodePath { id: id, points: pts, closed: true, fill: Some(col), stroke: None })
 }
 
-/// Crisp minimalist vector cursor arrow (scaled up for close-up legibility).
 def pushPointerCursor(out: Vec SceneNode, id: String, th: TampTheme, x: Float, y: Float, pressScale: Float): Void = {
     let s = clampFloat(pressScale, 0.80, 1.1) * 1.45;
     let pts = [
@@ -291,15 +278,11 @@ def pushPointerCursor(out: Vec SceneNode, id: String, th: TampTheme, x: Float, y
         pt(x + 15.6 * s, y + 14.5 * s),
     ];
     vecPush(out, NodePath {
-        id: id,
-        points: pts,
-        closed: true,
-        fill: Some(th.cursorFill),
-        stroke: Some(stroke(th.cursorStroke, 2.0)),
+        id: id, points: pts, closed: true,
+        fill: Some(th.cursorFill), stroke: Some(stroke(th.cursorStroke, 2.0)),
     })
 }
 
-/// Reusable Close-Up Tamp Editor Chrome (62px tabbar, 22px tabs, 24px-style mode pills, 56px status bar).
 def pushEditorChrome(
     out: Vec SceneNode,
     prefix: String,
@@ -309,7 +292,7 @@ def pushEditorChrome(
     tab2: String,
     activeTab: Int,
     showViewToggle: Bool,
-    activeViewMode: Int, // 0=Source, 1=Tree, 2=Split
+    activeViewMode: Int,
     statusLeftTag: String,
     statusLeftTagBg: Rgba,
     statusLeftTagCol: Rgba,
@@ -327,13 +310,9 @@ def pushEditorChrome(
     let sh = statusH();
 
     vecPush(out, rectCard(
-        prefix + ".shell",
-        wx, wy, ww, wh, 16.0,
-        th.winBg,
-        Some(hairline(th.border)),
-        Some(softShadow(16.0, 32.0, th.winShadowA))
+        prefix + ".shell", wx, wy, ww, wh, 16.0,
+        th.winBg, Some(hairline(th.border)), Some(softShadow(16.0, 32.0, th.winShadowA))
     ));
-
     vecPush(out, rectNode(prefix + ".tb_top", wx + 1.0, wy + 1.0, ww - 2.0, thH - 1.0, 15.0, th.chromeBg, None, None));
     vecPush(out, rectNode(prefix + ".tb_sq", wx + 1.0, wy + thH - 16.0, ww - 2.0, 16.0, 0.0, th.chromeBg, None, None));
     vecPush(out, lineNode(prefix + ".tb_div", wx + 1.0, wy + thH, wx + ww - 1.0, wy + thH, th.divider, 1.5));
@@ -358,7 +337,7 @@ def pushEditorChrome(
                 if (isAct) {
                     vecPush(out, rectNode(
                         prefix + ".tab_bg_" + show(@ti),
-                        @tx, wy + 8.0, tw, thH - 9.0, 9.0,
+                        @tx, wy + 7.0, tw, thH - 8.0, 9.0,
                         th.tabActiveBg, Some(hairline(th.divider)), None
                     ));
                     vecPush(out, lineNode(
@@ -370,9 +349,7 @@ def pushEditorChrome(
                 vecPush(out, textNode(
                     prefix + ".tab_t_" + show(@ti),
                     @tx + 22.0, wy + (thH - m.height) * 0.5, lbl, FontMono, fs,
-                    if (isAct) 700 else 500,
-                    if (isAct) th.ink else th.inkMuted,
-                    AlignLeft
+                    if (isAct) 700 else 500, if (isAct) th.ink else th.inkMuted, AlignLeft
                 ));
                 tx <- @tx + tw + 10.0;
                 ti <- @ti + 1;
@@ -387,7 +364,7 @@ def pushEditorChrome(
         let sw2 = 96.0;
         let segW = sw0 + sw1 + sw2 + 8.0;
         let segX = wx + ww - segW - 22.0;
-        let segY = wy + 10.0;
+        let segY = wy + 8.0;
         let segH = 42.0;
         vecPush(out, rectNode(prefix + ".seg_bg", segX, segY, segW, segH, 10.0, th.inputBg, Some(hairline(th.divider)), None));
         let segs = ["Source", "Tree", "Split"];
@@ -411,9 +388,7 @@ def pushEditorChrome(
                     vecPush(out, textNode(
                         prefix + ".seg_t_" + show(@si),
                         @sx + bw * 0.5, segY + (segH - sm.height) * 0.5 - 1.0, slbl, FontMono, 20.0,
-                        if (isSel) 700 else 500,
-                        if (isSel) th.cobalt else th.inkMuted,
-                        AlignCenter
+                        if (isSel) 700 else 500, if (isSel) th.cobalt else th.inkMuted, AlignCenter
                     ));
                     sx <- @sx + bw;
                     si <- @si + 1;
@@ -431,7 +406,7 @@ def pushEditorChrome(
     let lx = cell (wx + 22.0);
     if (strLen(statusLeftTag) > 0) {
         let bw = pushBadge(
-            out, prefix + ".sb_ltag", @lx, sbY + 9.0, 38.0, 16.0, 19.0,
+            out, prefix + ".sb_ltag", @lx, sbY + 8.0, 38.0, 16.0, 19.0,
             statusLeftTag, 21.0, 700, statusLeftTagBg, None, statusLeftTagCol
         );
         lx <- @lx + bw + 18.0
@@ -453,7 +428,7 @@ def pushEditorChrome(
         let hm = measureTextLine(statusRightHighlight, FontMono, 21.0, 700, 0.0);
         let bw = hm.width + 32.0;
         let _ = pushBadge(
-            out, prefix + ".sb_rhl", @rx - bw, sbY + 9.0, 38.0, 16.0, 19.0,
+            out, prefix + ".sb_rhl", @rx - bw, sbY + 8.0, 38.0, 16.0, 19.0,
             statusRightHighlight, 21.0, 700, statusRightHighlightBg, None, statusRightHighlightCol
         );
         ()
@@ -461,7 +436,7 @@ def pushEditorChrome(
 }
 
 // ============================================================================
-// Syntax Tokenizers (JSON & Logs)
+// Syntax Tokenizers & Deterministic Generators
 // ============================================================================
 
 def jsonLineSpans(line: String, th: TampTheme): List TextSpan = {
@@ -473,15 +448,11 @@ def jsonLineSpans(line: String, th: TampTheme): List TextSpan = {
         if (b == 34) {
             let start = @i;
             i <- @i + 1;
-            while (@i < n && strByteAt(line, @i) != 34) {
-                i <- @i + 1
-            };
+            while (@i < n && strByteAt(line, @i) != 34) { i <- @i + 1 };
             if (@i < n) i <- @i + 1;
             let tok = strSlice(line, start, @i);
             let k = cell @i;
-            while (@k < n && strByteAt(line, @k) == 32) {
-                k <- @k + 1
-            };
+            while (@k < n && strByteAt(line, @k) == 32) { k <- @k + 1 };
             let isKey = (@k < n) && (strByteAt(line, @k) == 58);
             vecPush(out, span(tok, if (isKey) th.cobalt else th.emerald, if (isKey) 600 else 500))
         } else if ((b >= 48 && b <= 57) || (b == 45 && (@i + 1) < n && strByteAt(line, @i + 1) >= 48 && strByteAt(line, @i + 1) <= 57)) {
@@ -515,30 +486,28 @@ def jsonLineSpans(line: String, th: TampTheme): List TextSpan = {
     vecToList(out)
 }
 
-def pushJsonLine(
-    out: Vec SceneNode,
-    id: String,
-    x: Float,
-    y: Float,
-    line: String,
-    fontSize: Float,
-    th: TampTheme
-): Void = {
+def pushJsonLine(out: Vec SceneNode, id: String, x: Float, y: Float, line: String, fontSize: Float, th: TampTheme): Void = {
     vecPush(out, NodeRichText {
-        id: id,
-        x: x,
-        y: y,
-        spans: jsonLineSpans(line, th),
-        family: FontMono,
-        size: fontSize,
-        tracking: 0.0,
-        maxWidth: 0.0,
+        id: id, x: x, y: y, spans: jsonLineSpans(line, th),
+        family: FontMono, size: fontSize, tracking: 0.0, maxWidth: 0.0,
     })
 }
 
 def absInt(n: Int): Int = if (n < 0) (0 - n) else n
 def pad2(n: Int): String = if (n < 10) "0" + show(n) else show(n)
 def pad3(n: Int): String = if (n < 10) "00" + show(n) else if (n < 100) "0" + show(n) else show(n)
+def pad6(n: Int): String = {
+    let s = show(absInt(n) % 1000000);
+    let len = strLen(s);
+    if (len == 1) "00000" + s
+    else if (len == 2) "0000" + s
+    else if (len == 3) "000" + s
+    else if (len == 4) "00" + s
+    else if (len == 5) "0" + s
+    else s
+}
+
+def formatGbTenths(tenths: Int): String = show(tenths / 10) + "." + show(tenths % 10) + " GB"
 
 def hexChar(v: Int): String = {
     let d = v & 15;
@@ -555,12 +524,13 @@ def detReqId(seed: Int): String = {
 }
 
 def logShortTime(idx: Int): String = {
-    let sec = 10 + ((idx / 7) % 49);
+    let sec = 10 + ((absInt(idx) / 7) % 49);
     let ms = (absInt(idx) * 137 + 41) % 1000;
     "18:42:" + pad2(sec) + "." + pad3(ms)
 }
 
-def pushMinimap(
+/// GPU minimap with ultra-slim synced scrollbar track right beside it.
+def pushMinimapWithBar(
     out: Vec SceneNode,
     prefix: String,
     th: TampTheme,
@@ -569,74 +539,65 @@ def pushMinimap(
     mw: Float,
     mh: Float,
     thumbFrac: Float,
-    thumbH: Float,
-    mode: Int,      // 0=normal log, 1=100k+ cursors cobalt dots, 2=live lens rose ticks, 3=diff red/green
-    pulseFrac: Float
+    mode: Int,      // 0=log, 1=100k+ cursors cobalt flood, 2=live lens rose ticks, 3=diff red/green
+    pulseFrac: Float,
+    accentCol: Rgba,
+    barShiftRows: Int
 ): Void = {
     vecPush(out, lineNode(prefix + ".div", mx, my, mx, my + mh, th.divider, 1.5));
-    let ty = my + clampUnit(thumbFrac) * (mh - thumbH);
-    vecPush(out, rectNode(
-        prefix + ".thumb",
-        mx + 4.0, ty, mw - 8.0, thumbH, 6.0,
-        th.minimapThumb, Some(hairline(th.divider)), None
-    ));
-
-    let step = 12.0;
-    let rows = floatToInt((mh - 28.0) / step);
+    let step = 11.0;
+    let rows = floatToInt((mh - 24.0) / step);
     let r = cell 0;
     while (@r < rows) {
-        let ry = my + 16.0 + intToFloat(@r) * step;
-        let hash = (@r * 37 + 13) % 19;
-        let indent = if ((@r % 5) == 0) 0.0 else if ((@r % 3) == 0) 8.0 else 14.0;
-        let barW = clampFloat(22.0 + intToFloat(hash) * 2.2, 18.0, mw - 22.0 - indent);
-        let col = if (mode == 2 && (@r % 4 == 1 || @r % 7 == 0)) {
-            withAlpha(th.rose, 0.85)
-        } else if (mode == 3 && (@r % 5 == 1)) {
-            withAlpha(th.rose, 0.80)
-        } else if (mode == 3 && (@r % 5 == 2)) {
-            withAlpha(th.emerald, 0.84)
+        let ry = my + 12.0 + intToFloat(@r) * step;
+        let idx = @r + barShiftRows;
+        let hash = (absInt(idx) * 37 + 13) % 19;
+        let indent = if ((absInt(idx) % 5) == 0) 0.0 else if ((absInt(idx) % 3) == 0) 8.0 else 14.0;
+        let barW = clampFloat(20.0 + intToFloat(hash) * 2.1, 16.0, mw - 34.0 - indent);
+        let col = if (mode == 2 && (absInt(idx) % 4 == 1 || absInt(idx) % 7 == 0)) {
+            withAlpha(th.rose, 0.88)
+        } else if (mode == 3 && (absInt(idx) % 5 == 1)) {
+            withAlpha(th.rose, 0.84)
+        } else if (mode == 3 && (absInt(idx) % 5 == 2)) {
+            withAlpha(th.emerald, 0.88)
         } else {
             th.minimapBar
         };
-        vecPush(out, rectNode(
-            prefix + ".b_" + show(@r),
-            mx + 10.0 + indent, ry, barW, 4.0, 2.0, col, None, None
-        ));
-        if (mode == 1 && (@r % 2 == 0)) {
-            let dotW = 7.0 + pulseFrac * 6.0;
-            let dotX = mx + 18.0 + intToFloat((@r * 17) % floatToInt(clampFloat(mw - 38.0, 12.0, 60.0)));
-            let dotA = 0.72 + 0.28 * pulseFrac;
-            vecPush(out, rectNode(
-                prefix + ".c_" + show(@r),
-                dotX, ry - 1.0, dotW, 6.0, 2.0, withAlpha(th.cobalt, dotA), None, None
-            ))
+        vecPush(out, rectNode(prefix + ".b_" + show(@r), mx + 10.0 + indent, ry, barW, 4.0, 2.0, col, None, None));
+        if (mode == 1) {
+            let dotW = 10.0 + pulseFrac * 6.0;
+            let dotX = mx + 14.0 + intToFloat((absInt(idx) * 19) % floatToInt(clampFloat(mw - 44.0, 12.0, 48.0)));
+            let dotA = 0.78 + 0.22 * pulseFrac;
+            vecPush(out, rectNode(prefix + ".c_" + show(@r), dotX, ry - 1.0, dotW, 6.0, 2.0, withAlpha(th.cobalt, dotA), None, None))
         };
         r <- @r + 1
-    }
+    };
+    // Ultra-slim short thumb racing along the entire track on the right edge!
+    pushSlimScrollbar(out, prefix + ".sb", th, mx + mw - 12.0, my, mh, thumbFrac, accentCol)
 }
 
 // ============================================================================
-// ACT 1 (0.0-6.0s, f=0..360): 2.9 MB vs 1.0 GB Terminal -> 681 ms Open & Scroll
+// ACT 1 (0.0-7.0s, f=0..420): 2.9 MB vs 1.0 GB -> Warp Scroll 8.42M Lines (681 ms)
 // ============================================================================
 
 def renderAct1Terminal(out: Vec SceneNode, th: TampTheme, frame: Int): Void = {
-    let op = actEnvelope(frame, 0, 168, 16, 16);
+    let op = actEnvelope(frame, 0, 156, 14, 14);
     if (op <= 0.01) {
         ()
     } else {
-        let tw = 1600.0;
-        let thH = 660.0;
+        let tw = 1620.0;
+        let thH = 680.0;
         let tx = (1920.0 - tw) * 0.5;
         let ty = 228.0;
-        let barH = 62.0;
+        let barH = 60.0;
 
         let kids: Vec SceneNode = vecNew();
-        pushHeroBar(
-            kids, "a1t.hero", th,
-            "2.9 MB", 68.0, th.cobalt,
-            "native binary  ·  1.4 MB download",
-            "v0.1.0", th.cobaltSoft, th.cobaltBorder, th.cobalt, None,
-            1.0, 0.0
+        pushKineticHeader(
+            kids, "a1t.hdr", th,
+            "2.9 MB NATIVE BINARY", 60.0, th.cobalt,
+            "1.4 MB DOWNLOAD  ·  OPENS 1.0 GB INSTANTLY", th.ink,
+            "v0.1.0", th.ink,
+            "macOS · Linux · Windows", th.cobalt, 1.0
         );
 
         vecPush(kids, rectCard(
@@ -652,83 +613,63 @@ def renderAct1Terminal(out: Vec SceneNode, th: TampTheme, frame: Int): Void = {
         vecPush(kids, circleNode("a1t.dy", tx + 53.0, dotY, 7.5, rgb(238, 186, 65), None));
         vecPush(kids, circleNode("a1t.dg", tx + 78.0, dotY, 7.5, rgb(86, 194, 96), None));
         let tm = measureTextLine("zsh — ~/logs", FontMono, 22.0, 500, 0.0);
-        vecPush(kids, textNode(
-            "a1t.title", tx + tw * 0.5, ty + (barH - tm.height) * 0.5,
-            "zsh — ~/logs", FontMono, 22.0, 500, th.inkMuted, AlignCenter
-        ));
+        vecPush(kids, textNode("a1t.title", tx + tw * 0.5, ty + (barH - tm.height) * 0.5, "zsh — ~/logs", FontMono, 22.0, 500, th.inkMuted, AlignCenter));
 
-        let fs = 34.0;
-        let px = tx + 62.0;
-        let y0 = ty + barH + 84.0;
-        let rowStep = 108.0;
+        let fs = 35.0;
+        let px = tx + 64.0;
+        let y0 = ty + barH + 88.0;
+        let rowStep = 112.0;
 
-        // Line 1: `$ ls -lh tamp prod.log` (f=16..46)
         let cmd1 = "ls -lh tamp prod.log";
-        let shown1 = clampInt((frame - 16) / 2 + 1, 0, strLen(cmd1));
-        if (frame >= 14) {
-            let v1 = if (frame < 16) "" else utf8TakeChars(cmd1, shown1);
+        let shown1 = clampInt((frame - 12) / 2 + 1, 0, strLen(cmd1));
+        if (frame >= 10) {
+            let v1 = if (frame < 12) "" else utf8TakeChars(cmd1, shown1);
             vecPush(kids, NodeRichText {
-                id: "a1t.l1",
-                x: px, y: y0,
+                id: "a1t.l1", x: px, y: y0,
                 spans: [span("$ ", th.cobalt, 700), span(v1, th.ink, 600)],
-                family: FontMono, size: fs, tracking: 0.0, maxWidth: tw - 124.0,
+                family: FontMono, size: fs, tracking: 0.0, maxWidth: tw - 128.0,
             });
-            if (frame < 56) {
+            if (frame < 52) {
                 let pm = measureTextLine("$ " + v1, FontMono, fs, 600, 0.0);
                 vecPush(kids, rectNode("a1t.cur1", px + pm.width + 6.0, y0 + 2.0, 16.0, fs * 1.05, 3.0, th.cobalt, None, None))
             }
         };
 
-        // Line 2 & 3 appear cleanly (f=58, f=64) and hold so viewer reads 2.9 MB vs 1.0 GB.
-        if (frame >= 58) {
+        if (frame >= 54) {
             let pre2 = "-rwxr-xr-x  ";
             let pm2 = measureTextLine(pre2, FontMono, fs, 500, 0.0);
             vecPush(kids, textNode("a1t.l2_pre", px, y0 + rowStep, pre2, FontMono, fs, 500, th.inkMuted, AlignLeft));
-            let bw2 = pushBadge(
-                kids, "a1t.l2_sz", px + pm2.width, y0 + rowStep - 10.0, 56.0, 18.0, 10.0,
-                "2.9 MB", fs, 700, th.cobaltSoft, Some(th.cobaltBorder), th.cobalt
-            );
+            let bw2 = pushBadge(kids, "a1t.l2_sz", px + pm2.width, y0 + rowStep - 10.0, 58.0, 18.0, 10.0, "2.9 MB", fs, 700, th.cobaltSoft, Some(th.cobaltBorder), th.cobalt);
             let fn2X = px + pm2.width + bw2 + 24.0;
             let fn2M = measureTextLine("tamp", FontMono, fs, 700, 0.0);
             vecPush(kids, textNode("a1t.l2_fn", fn2X, y0 + rowStep, "tamp", FontMono, fs, 700, th.ink, AlignLeft));
             vecPush(kids, textNode("a1t.l2_dl", fn2X + fn2M.width + 24.0, y0 + rowStep + 5.0, "(1.4 MB download)", FontMono, 26.0, 500, th.inkMuted, AlignLeft))
         };
 
-        if (frame >= 64) {
+        if (frame >= 60) {
             let pre3 = "-rw-r--r--  ";
             let pm3 = measureTextLine(pre3, FontMono, fs, 500, 0.0);
             vecPush(kids, textNode("a1t.l3_pre", px, y0 + rowStep * 2.0, pre3, FontMono, fs, 500, th.inkMuted, AlignLeft));
-            let bw3 = pushBadge(
-                kids, "a1t.l3_sz", px + pm3.width, y0 + rowStep * 2.0 - 10.0, 56.0, 18.0, 10.0,
-                "1.0 GB", fs, 700, th.amberSoft, Some(th.amberBorder), th.amber
-            );
+            let bw3 = pushBadge(kids, "a1t.l3_sz", px + pm3.width, y0 + rowStep * 2.0 - 10.0, 58.0, 18.0, 10.0, "1.0 GB", fs, 700, th.amberSoft, Some(th.amberBorder), th.amber);
             vecPush(kids, textNode("a1t.l3_fn", px + pm3.width + bw3 + 24.0, y0 + rowStep * 2.0, "prod.log", FontMono, fs, 700, th.ink, AlignLeft))
         };
 
-        // Line 4: `$ tamp prod.log` (f=98..134) + `Return` badge (f=134..168)
-        if (frame >= 94) {
+        if (frame >= 90) {
             let cmd2 = "tamp prod.log";
-            let shown2 = if (frame < 98) 0 else clampInt((frame - 98) / 3 + 1, 0, strLen(cmd2));
+            let shown2 = if (frame < 94) 0 else clampInt((frame - 94) / 2 + 1, 0, strLen(cmd2));
             let v2 = utf8TakeChars(cmd2, shown2);
-            let y4 = y0 + rowStep * 3.32;
+            let y4 = y0 + rowStep * 3.28;
             vecPush(kids, NodeRichText {
-                id: "a1t.l4",
-                x: px, y: y4,
+                id: "a1t.l4", x: px, y: y4,
                 spans: [span("$ ", th.cobalt, 700), span(v2, th.ink, 700)],
-                family: FontMono, size: fs, tracking: 0.0, maxWidth: tw - 124.0,
+                family: FontMono, size: fs, tracking: 0.0, maxWidth: tw - 128.0,
             });
             let m2 = measureTextLine("$ " + v2, FontMono, fs, 700, 0.0);
-            if (frame >= 134 || ((frame % 26) < 18)) {
-                vecPush(kids, rectNode(
-                    "a1t.cur2", px + m2.width + 8.0, y4 + 2.0, 16.0, fs * 1.05, 3.0,
-                    if (frame >= 134) th.emerald else th.cobalt, None, None
-                ))
+            if (frame >= 122 || ((frame % 26) < 18)) {
+                vecPush(kids, rectNode("a1t.cur2", px + m2.width + 8.0, y4 + 2.0, 16.0, fs * 1.05, 3.0, if (frame >= 122) th.emerald else th.cobalt, None, None))
             };
-            if (frame >= 134) {
-                let _ = pushBadge(
-                    kids, "a1t.ret", px + m2.width + 40.0, y4 - 6.0, 48.0, 18.0, 10.0,
-                    "Return", 24.0, 700, th.emeraldSoft, Some(th.emeraldBorder), th.emerald
-                );
+            if (frame >= 122) {
+                let _ = pushBadge(kids, "a1t.ret", px + m2.width + 40.0, y4 - 6.0, 50.0, 18.0, 10.0, "Return", 24.0, 700, th.emeraldSoft, Some(th.emeraldBorder), th.emerald);
                 ()
             }
         };
@@ -738,17 +679,19 @@ def renderAct1Terminal(out: Vec SceneNode, th: TampTheme, frame: Int): Void = {
 }
 
 def renderAct1Editor(out: Vec SceneNode, th: TampTheme, frame: Int): Void = {
-    let op = actEnvelope(frame, 168, 360, 16, 16);
+    let op = actEnvelope(frame, 156, 420, 14, 16);
     if (op <= 0.01) {
         ()
     } else {
-        // Gentle, unhurried 6-row scroll (f=216..288), then steady hold reading 681 ms · +1.96 MB RAM!
-        let scrollT = interpolateEased(frame, 216, 288, 0.0, 1.0, EaseInOutCubic);
-        let rowH = 68.0;
-        let visualRowsFloat = scrollT * 6.0;
+        // Ultra-long inertial warp scroll (f=190..318): LN 1 -> 8,420,104 | 0 MB -> 612 MB | 150 rows!
+        let warpT = interpolateEased(frame, 190, 318, 0.0, 1.0, EaseInOutCubic);
+        let rowH = 66.0;
+        let visualRowsFloat = warpT * 150.0;
         let baseRow = floatToInt(floor(visualRowsFloat));
         let fracPx = (visualRowsFloat - intToFloat(baseRow)) * rowH;
-        let lineBase = 1 + floatToInt(scrollT * 2400000.0);
+        let lineBase = 1 + floatToInt(warpT * 8420103.0);
+        let offsetMb = floatToInt(warpT * 612.0);
+        let thumbFrac = warpT * 0.61;
 
         let wx = winX();
         let wy = winY();
@@ -756,48 +699,46 @@ def renderAct1Editor(out: Vec SceneNode, th: TampTheme, frame: Int): Void = {
         let wh = winH();
         let bodyY = wy + titleH();
         let bodyH = wh - titleH() - statusH();
-        let mmW = 104.0;
+        let mmW = 112.0;
         let codeW = ww - mmW;
-        let gutterX = wx + 174.0;
+        let gutterX = wx + 184.0;
 
         let kids: Vec SceneNode = vecNew();
-
-        pushHeroBar(
-            kids, "a1e.hero", th,
-            "681 ms", 66.0, th.emerald,
-            "1 GB cold open  ·  +1.96 MB RAM  ·  46 µs edit",
-            "120 Hz GPU", th.cobaltSoft, th.cobaltBorder, th.cobalt, None,
-            1.0, 0.0
+        pushKineticHeader(
+            kids, "a1e.hdr", th,
+            "1.0 GB LOG · 14M+ LINES", 58.0, th.ink,
+            "OPENED IN 681 ms  ·  +1.96 MB RAM  ·  46 µs edit", th.emerald,
+            "LN " + formatIntCommas(lineBase + 4), th.cobalt,
+            show(offsetMb) + " MB / 1.0 GB  ·  120 Hz GPU", th.emerald, thumbFrac
         );
 
         pushEditorChrome(
             kids, "a1e", th,
             "prod.log", "dump.min.json", "events.json", 0,
             false, 0,
-            "READ", th.cobaltSoft, th.cobalt, "1 GB  ·  +1.96 MB RAM",
+            "READ", th.cobaltSoft, th.cobalt, "1.0 GB  ·  " + show(offsetMb) + " MB offset  ·  +1.96 MB RAM",
             "681 ms", th.emeraldSoft, th.emerald,
-            "46 µs edit  ·  120 Hz GPU"
+            "46 µs edit  ·  14M+ lines"
         );
 
         let vpNodes: Vec SceneNode = vecNew();
-        let numVis = 13;
+        let numVis = 12;
         let r = cell 0;
         while (@r < numVis) {
-            let ry = bodyY + 18.0 + intToFloat(@r) * rowH - fracPx;
+            let ry = bodyY + 14.0 + intToFloat(@r) * rowH - fracPx;
             let rowIdx = baseRow + @r;
             let dispLine = lineBase + @r;
             let isActive = @r == 4;
             let isErr = (rowIdx % 5) == 1;
             let isWarn = (rowIdx % 4) == 3 && !isErr;
             if (isActive) {
-                vecPush(vpNodes, rectNode("a1e.actbg", wx + 2.0, ry - 12.0, codeW - 4.0, rowH - 6.0, 0.0, th.rowActive, None, None));
-                vecPush(vpNodes, rectNode("a1e.actbar", wx + 2.0, ry - 12.0, 4.0, rowH - 6.0, 0.0, th.cobalt, None, None))
+                vecPush(vpNodes, rectNode("a1e.actbg", wx + 2.0, ry - 10.0, codeW - 4.0, rowH - 6.0, 0.0, th.rowActive, None, None));
+                vecPush(vpNodes, rectNode("a1e.actbar", wx + 2.0, ry - 10.0, 4.0, rowH - 6.0, 0.0, th.cobalt, None, None))
             } else if (isErr) {
-                vecPush(vpNodes, rectNode("a1e.errbg_" + show(@r), wx + 2.0, ry - 12.0, codeW - 4.0, rowH - 6.0, 0.0, withAlpha(th.rose, 0.11), None, None))
+                vecPush(vpNodes, rectNode("a1e.errbg_" + show(@r), wx + 2.0, ry - 10.0, codeW - 4.0, rowH - 6.0, 0.0, withAlpha(th.rose, 0.11), None, None))
             };
             vecPush(vpNodes, textNode(
-                "a1e.ln_" + show(@r),
-                gutterX - 18.0, ry + 5.0, formatIntCommas(dispLine),
+                "a1e.ln_" + show(@r), gutterX - 18.0, ry + 5.0, formatIntCommas(dispLine),
                 FontMono, 22.0, if (isActive) 700 else 500, if (isActive) th.cobalt else th.inkDim, AlignRight
             ));
             let lvlStr = if (isErr) "ERROR " else if (isWarn) "WARN  " else "INFO  ";
@@ -806,9 +747,7 @@ def renderAct1Editor(out: Vec SceneNode, th: TampTheme, frame: Int): Void = {
             let req = "req=" + detReqId(rowIdx + 7);
             let lat = if (isErr) "timeout=2100ms" else if (isWarn) "latency=48.2ms" else "latency=1." + show((rowIdx * 7) % 9) + "ms  ok";
             vecPush(vpNodes, NodeRichText {
-                id: "a1e.row_" + show(@r),
-                x: gutterX + 22.0,
-                y: ry + 2.0,
+                id: "a1e.row_" + show(@r), x: gutterX + 22.0, y: ry + 2.0,
                 spans: [
                     span(logShortTime(rowIdx) + "  ", th.inkMuted, 500),
                     span(lvlStr, lvlCol, 700),
@@ -820,21 +759,16 @@ def renderAct1Editor(out: Vec SceneNode, th: TampTheme, frame: Int): Void = {
             });
             r <- @r + 1
         };
-        vecPush(kids, groupNode(
-            "a1e.vp", transformIdentity(), 1.0,
-            Some(rect2(wx + 2.0, bodyY + 1.0, codeW - 3.0, bodyH - 2.0)),
-            vecToList(vpNodes)
-        ));
-
+        vecPush(kids, groupNode("a1e.vp", transformIdentity(), 1.0, Some(rect2(wx + 2.0, bodyY + 1.0, codeW - 3.0, bodyH - 2.0)), vecToList(vpNodes)));
         vecPush(kids, lineNode("a1e.gdiv", gutterX, bodyY, gutterX, bodyY + bodyH, th.divider, 1.5));
-        pushMinimap(kids, "a1e.mm", th, wx + codeW, bodyY, mmW, bodyH, scrollT * 0.48, 110.0, 0, 0.0);
+        pushMinimapWithBar(kids, "a1e.mm", th, wx + codeW, bodyY, mmW, bodyH, thumbFrac, 0, 0.0, th.emerald, baseRow / 2);
 
         wrapAct(out, "act1.editor", op, kids)
     }
 }
 
 // ============================================================================
-// ACT 2 (6.0-12.0s, f=360..720): Minified JSON -> Virtual Format + Tree -> Select Node
+// ACT 2 (7.0-13.5s, f=420..810): 500 MB Single-Line JSON -> Warp 12.48M Lines -> Select
 // ============================================================================
 
 def prettyJsonLines(): List String = [
@@ -871,42 +805,30 @@ def pushTreeRow(
     selected: Bool
 ): Void = {
     let ry = rowY0 + intToFloat(idx) * tStep;
-    let indent = intToFloat(depth) * 32.0;
+    let indent = intToFloat(depth) * 30.0;
     let x = baseX + indent;
     if (selected) {
-        vecPush(treeNodes, rectNode(
-            "a2t.sel_" + show(idx), tx + 16.0, ry - 10.0, treeW - 32.0, tStep - 6.0, 8.0,
-            th.cobaltSoft, Some(hairline(th.cobaltBorder)), None
-        ));
-        vecPush(treeNodes, rectNode(
-            "a2t.selbar_" + show(idx), tx + 16.0, ry - 10.0, 4.0, tStep - 6.0, 2.0,
-            th.cobalt, None, None
-        ))
+        vecPush(treeNodes, rectNode("a2t.sel_" + show(idx), tx + 16.0, ry - 9.0, treeW - 32.0, tStep - 6.0, 8.0, th.cobaltSoft, Some(hairline(th.cobaltBorder)), None));
+        vecPush(treeNodes, rectNode("a2t.selbar_" + show(idx), tx + 16.0, ry - 9.0, 4.0, tStep - 6.0, 2.0, th.cobalt, None, None))
     };
     if (chevronKind == 1) {
         pushChevron(treeNodes, "a2t.chv_" + show(idx), x + 8.0, ry + 15.0, true, if (selected) th.cobalt else th.inkMuted)
     } else if (chevronKind == 2) {
         pushChevron(treeNodes, "a2t.chv_" + show(idx), x + 8.0, ry + 15.0, false, th.inkDim)
     };
-    let textX = x + 26.0;
     vecPush(treeNodes, NodeRichText {
-        id: "a2t.r_" + show(idx),
-        x: textX,
-        y: ry + 2.0,
+        id: "a2t.r_" + show(idx), x: x + 26.0, y: ry + 2.0,
         spans: [
             span(keyLbl + "  ", if (selected) th.cobalt else th.ink, if (selected) 700 else 600),
             span(valLbl, valCol, 500),
         ],
-        family: FontMono, size: 25.0, tracking: 0.0, maxWidth: 0.0,
+        family: FontMono, size: 24.0, tracking: 0.0, maxWidth: 0.0,
     });
-    vecPush(treeNodes, textNode(
-        "a2t.l_" + show(idx), tx + treeW - 26.0, ry + 5.0, lnLbl,
-        FontMono, 21.0, 500, if (selected) th.cobalt else th.inkDim, AlignRight
-    ))
+    vecPush(treeNodes, textNode("a2t.l_" + show(idx), tx + treeW - 28.0, ry + 5.0, lnLbl, FontMono, 20.0, 500, if (selected) th.cobalt else th.inkDim, AlignRight))
 }
 
 def renderAct2(out: Vec SceneNode, th: TampTheme, frame: Int): Void = {
-    let op = actEnvelope(frame, 360, 720, 16, 16);
+    let op = actEnvelope(frame, 420, 810, 16, 16);
     if (op <= 0.01) {
         ()
     } else {
@@ -917,57 +839,51 @@ def renderAct2(out: Vec SceneNode, th: TampTheme, frame: Int): Void = {
         let bodyY = wy + titleH();
         let bodyH = wh - titleH() - statusH();
 
-        // 3-beat calm timing:
-        //   360..436: Settle on 1-line minified JSON
-        //   436..450: Cmd+Shift+F highlights
-        //   450..500: Smooth expand into Virtual Pretty-Print + collapsible tree
-        //   506..560: Pointer glides gently to [0] 8080 and selects it at f=560
-        //   560..704: 2.4s rock-steady result hold
-        let keyFlash = frame >= 436;
-        let isFormatted = frame >= 450;
-        let splitOpen = interpolateEased(frame, 450, 500, 0.0, 1.0, EaseOutCubic);
-        let portClicked = frame >= 560;
+        // 420..476: settle on single-line 500 MB JSON
+        // 476..522: Cmd+Shift+F expands into Virtual Pretty-Print + Split Tree
+        // 522..648: Ultra-long warp scroll across LN 1 -> 12,480,312 (flying node IDs!)
+        // 648..690: Crisp halt & pointer selects [0] 8080 at f=690
+        // 690..794: 1.73s steady hold
+        let keyFlash = frame >= 468;
+        let isFormatted = frame >= 476;
+        let splitOpen = interpolateEased(frame, 476, 518, 0.0, 1.0, EaseOutCubic);
+        let warpT = interpolateEased(frame, 522, 648, 0.0, 1.0, EaseInOutCubic);
+        let isWarping = frame >= 522 && frame < 648;
+        let portClicked = frame >= 690;
 
-        let treeW = 796.0 * splitOpen;
+        let lineBase = 1 + floatToInt(warpT * 12480312.0);
+        let nodeBase = 1 + floatToInt(warpT * 3120078.0);
+        let thumbFrac = warpT * 0.72;
+
+        let treeW = 790.0 * splitOpen;
         let leftW = ww - treeW;
-        let hlLine = if (portClicked) 6 else 0;
+        let hlLineIdx = 5;
 
         let kids: Vec SceneNode = vecNew();
-
-        if (!isFormatted) {
-            pushHeroBar(
-                kids, "a2.hero", th,
-                "500 MB–2 GB", 58.0, th.amber,
-                "minified JSON  ·  single line",
-                if (keyFlash) "Cmd+Shift+F" else "1 line",
-                if (keyFlash) th.cobaltSoft else th.amberSoft,
-                if (keyFlash) th.cobaltBorder else th.amberBorder,
-                if (keyFlash) th.cobalt else th.amber,
-                None, 1.0, 0.0
-            )
-        } else {
-            pushHeroBar(
-                kids, "a2.hero", th,
-                "Instant", 66.0, th.cobalt,
-                if (portClicked) "selected: root.cluster.ports[0]" else "virtual pretty-print & collapsible tree",
-                "Cmd+Shift+F", th.cobaltSoft, th.cobaltBorder, th.cobalt, None,
-                1.0, 0.0
-            )
-        };
+        pushKineticHeader(
+            kids, "a2.hdr", th,
+            "500 MB SINGLE-LINE JSON", 56.0, th.amber,
+            "VIRTUAL PRETTY-PRINT  ·  12M+ LINES", th.cobalt,
+            if (!isFormatted) "LINE 1" else "LN " + formatIntCommas(lineBase), th.ink,
+            if (!isFormatted) (if (keyFlash) "Cmd+Shift+F" else "500 MB–2 GB minified")
+            else if (portClicked) "selected: root.cluster.ports[0]"
+            else "node #" + formatIntCommas(nodeBase),
+            th.cobalt, if (!isFormatted) 0.02 else thumbFrac
+        );
 
         pushEditorChrome(
             kids, "a2", th,
             "prod.log", "dump.min.json", "events.json", 1,
             true, if (isFormatted) 2 else 0,
             "JSON", th.cobaltSoft, th.cobalt, "dump.min.json",
-            if (isFormatted) "Virtual Format" else "Minified",
+            if (isFormatted) "12M+ virtual lines" else "Minified",
             if (isFormatted) th.cobaltSoft else th.amberSoft,
             if (isFormatted) th.cobalt else th.amber,
             if (isFormatted) "500 MB–2 GB  ·  Split" else "500 MB–2 GB  ·  1 line"
         );
 
         let leftNodes: Vec SceneNode = vecNew();
-        let gutterX = wx + 86.0;
+        let gutterX = wx + 168.0;
         vecPush(leftNodes, lineNode("a2.gdiv", gutterX, bodyY, gutterX, bodyY + bodyH, th.divider, 1.5));
 
         if (!isFormatted) {
@@ -977,45 +893,66 @@ def renderAct2(out: Vec SceneNode, th: TampTheme, frame: Int): Void = {
             vecPush(leftNodes, textNode("a2.raw_ln", gutterX - 18.0, y1 + 4.0, "1", FontMono, 24.0, 700, th.amber, AlignRight));
             let raw1 = "{\"export\":\"snap-26\",\"cluster\":{\"region\":\"us-east-1\",\"ports\":[8080,8443,9090],\"workers\":16,\"timeout_ms\":1500}}";
             pushJsonLine(leftNodes, "a2.raw_code", gutterX + 24.0, y1 + 1.0, raw1, 30.0, th);
-
-            let callY = bodyY + 188.0;
             let _ = pushBadge(
-                leftNodes, "a2.raw_badge", gutterX + 24.0, callY, 58.0, 26.0, 12.0,
-                "500 MB–2 GB on Line 1   ·   Cmd+Shift+F for Virtual Pretty-Print",
+                leftNodes, "a2.raw_badge", gutterX + 24.0, bodyY + 188.0, 58.0, 26.0, 12.0,
+                "500 MB on Line 1   ·   Cmd+Shift+F for Virtual Pretty-Print",
                 25.0, 600, th.chromeBg, Some(th.border), th.ink
             );
             ()
+        } else if (isWarping) {
+            // High-speed virtual formatted JSON stream flying across 12.48M lines!
+            let rowH = 60.0;
+            let visualFloat = warpT * 165.0;
+            let bRow = floatToInt(floor(visualFloat));
+            let fracPx = (visualFloat - intToFloat(bRow)) * rowH;
+            let r = cell 0;
+            while (@r < 14) {
+                let ry = bodyY + 12.0 + intToFloat(@r) * rowH - fracPx;
+                let rowIdx = bRow + @r;
+                let objIdx = (rowIdx / 4) + nodeBase;
+                let dispLine = lineBase + @r;
+                let slot = rowIdx % 4;
+                let jsonTxt = if (slot == 0) {
+                    "  { \"id\": \"node-" + pad6(objIdx) + "\","
+                } else if (slot == 1) {
+                    "    \"region\": \"eu-central-1\","
+                } else if (slot == 2) {
+                    "    \"port\": " + show(8080 + (rowIdx % 3) * 363) + ", \"ok\": true"
+                } else {
+                    "  },"
+                };
+                vecPush(leftNodes, textNode("a2.wln_" + show(@r), gutterX - 18.0, ry + 5.0, formatIntCommas(dispLine), FontMono, 20.0, 500, th.inkDim, AlignRight));
+                pushJsonLine(leftNodes, "a2.wc_" + show(@r), gutterX + 20.0, ry + 2.0, jsonTxt, 26.0, th);
+                r <- @r + 1
+            }
         } else {
             let lines = prettyJsonLines();
-            let rowH = 59.0;
+            let rowH = 56.0;
             let cur = cell lines;
-            let li = cell 1;
+            let li = cell 0;
             while (true) {
                 match @cur {
                     Nil -> break,
                     Cons(ln, rest) -> {
-                        let ry = bodyY + 24.0 + intToFloat(@li - 1) * rowH;
-                        let isHl = @li == hlLine;
+                        let ry = bodyY + 16.0 + intToFloat(@li) * rowH;
+                        let isHl = portClicked && (@li == hlLineIdx);
                         if (isHl) {
-                            vecPush(leftNodes, rectNode("a2.hl_row", wx + 2.0, ry - 10.0, leftW - 4.0, rowH - 4.0, 0.0, th.rowActive, None, None));
-                            vecPush(leftNodes, rectNode("a2.hl_bar", wx + 2.0, ry - 10.0, 4.0, rowH - 4.0, 0.0, th.cobalt, None, None))
+                            vecPush(leftNodes, rectNode("a2.hl_row", wx + 2.0, ry - 9.0, leftW - 4.0, rowH - 4.0, 0.0, th.rowActive, None, None));
+                            vecPush(leftNodes, rectNode("a2.hl_bar", wx + 2.0, ry - 9.0, 4.0, rowH - 4.0, 0.0, th.cobalt, None, None))
                         };
+                        let dispLn = if (warpT > 0.5) (12480300 + @li) else (@li + 1);
                         vecPush(leftNodes, textNode(
-                            "a2.ln_" + show(@li), gutterX - 18.0, ry + 5.0, show(@li),
-                            FontMono, 22.0, if (isHl) 700 else 500, if (isHl) th.cobalt else th.inkDim, AlignRight
+                            "a2.ln_" + show(@li), gutterX - 18.0, ry + 5.0, formatIntCommas(dispLn),
+                            FontMono, 20.0, if (isHl) 700 else 500, if (isHl) th.cobalt else th.inkDim, AlignRight
                         ));
-                        pushJsonLine(leftNodes, "a2.c_" + show(@li), gutterX + 24.0, ry + 2.0, ln, 29.0, th);
+                        pushJsonLine(leftNodes, "a2.c_" + show(@li), gutterX + 22.0, ry + 2.0, ln, 28.0, th);
                         li <- @li + 1;
                         cur <- rest
                     },
                 }
             }
         };
-        vecPush(kids, groupNode(
-            "a2.left_vp", transformIdentity(), 1.0,
-            Some(rect2(wx + 1.0, bodyY + 1.0, leftW - 1.0, bodyH - 2.0)),
-            vecToList(leftNodes)
-        ));
+        vecPush(kids, groupNode("a2.left_vp", transformIdentity(), 1.0, Some(rect2(wx + 1.0, bodyY + 1.0, leftW - 1.0, bodyH - 2.0)), vecToList(leftNodes)));
 
         if (treeW > 12.0) {
             let tx = wx + leftW;
@@ -1023,52 +960,57 @@ def renderAct2(out: Vec SceneNode, th: TampTheme, frame: Int): Void = {
             vecPush(treeNodes, rectNode("a2t.bg", tx, bodyY, treeW, bodyH, 0.0, th.chromeBg, None, None));
             vecPush(treeNodes, lineNode("a2t.div", tx, bodyY, tx, bodyY + bodyH, th.divider, 1.5));
 
-            // Breadcrumb bar at top of tree pane (clean & focused — no distracting typing).
             let inpX = tx + 24.0;
-            let bcY = bodyY + 26.0;
-            let bcText = if (portClicked) "root.cluster.ports[0]" else "root.cluster";
-            vecPush(treeNodes, textNode(
-                "a2t.bc", inpX + 4.0, bcY, bcText, FontMono, 23.0, 700,
-                if (portClicked) th.cobalt else th.inkMuted, AlignLeft
-            ));
-            vecPush(treeNodes, textNode("a2t.hdr_r", tx + treeW - 26.0, bcY + 2.0, "Line", FontMono, 21.0, 500, th.inkDim, AlignRight));
-            vecPush(treeNodes, lineNode("a2t.bc_div", tx + 1.0, bcY + 46.0, tx + treeW - 1.0, bcY + 46.0, th.divider, 1.5));
+            let bcY = bodyY + 22.0;
+            let bcText = if (portClicked) "root.cluster.ports[0]" else if (isWarping) "root.nodes[" + formatIntCommas(nodeBase) + "]" else "root.cluster";
+            vecPush(treeNodes, textNode("a2t.bc", inpX + 4.0, bcY, bcText, FontMono, 22.0, 700, if (portClicked || isWarping) th.cobalt else th.inkMuted, AlignLeft));
+            vecPush(treeNodes, textNode("a2t.hdr_r", tx + treeW - 28.0, bcY + 2.0, "Line", FontMono, 20.0, 500, th.inkDim, AlignRight));
+            vecPush(treeNodes, lineNode("a2t.bc_div", tx + 1.0, bcY + 42.0, tx + treeW - 1.0, bcY + 42.0, th.divider, 1.5));
 
-            let rowY0 = bcY + 72.0;
-            let tStep = 64.0;
+            let rowY0 = bcY + 62.0;
+            let tStep = 60.0;
             let baseX = inpX + 4.0;
 
-            let g0x = baseX + 8.0;
-            vecPush(treeNodes, lineNode("a2t.g0", g0x, rowY0 + 36.0, g0x, rowY0 + 9.0 * tStep + 18.0, th.guideLine, 1.5));
-            let g1x = baseX + 32.0 + 8.0;
-            vecPush(treeNodes, lineNode("a2t.g1", g1x, rowY0 + 2.0 * tStep + 36.0, g1x, rowY0 + 8.0 * tStep + 18.0, th.guideLine, 1.5));
-            let g2x = baseX + 64.0 + 8.0;
-            vecPush(treeNodes, lineNode("a2t.g2", g2x, rowY0 + 4.0 * tStep + 36.0, g2x, rowY0 + 7.0 * tStep + 18.0, th.guideLine, 1.5));
+            if (isWarping) {
+                let r = cell 0;
+                while (@r < 10) {
+                    let nId = nodeBase + @r;
+                    pushTreeRow(treeNodes, th, tx, treeW, baseX, rowY0, tStep, @r, 0, 2, "node-" + pad6(nId), "{4}", th.inkDim, formatIntCommas(lineBase + @r * 4), @r == 3);
+                    r <- @r + 1
+                }
+            } else {
+                let g0x = baseX + 8.0;
+                vecPush(treeNodes, lineNode("a2t.g0", g0x, rowY0 + 34.0, g0x, rowY0 + 9.0 * tStep + 18.0, th.guideLine, 1.5));
+                let g1x = baseX + 30.0 + 8.0;
+                vecPush(treeNodes, lineNode("a2t.g1", g1x, rowY0 + 2.0 * tStep + 34.0, g1x, rowY0 + 8.0 * tStep + 18.0, th.guideLine, 1.5));
+                let g2x = baseX + 60.0 + 8.0;
+                vecPush(treeNodes, lineNode("a2t.g2", g2x, rowY0 + 4.0 * tStep + 34.0, g2x, rowY0 + 7.0 * tStep + 18.0, th.guideLine, 1.5));
 
-            pushTreeRow(treeNodes, th, tx, treeW, baseX, rowY0, tStep, 0, 0, 1, "root", "{2}", th.inkDim, "L1", false);
-            pushTreeRow(treeNodes, th, tx, treeW, baseX, rowY0, tStep, 1, 1, 0, "export", "\"snap-26\"", th.emerald, "L2", false);
-            pushTreeRow(treeNodes, th, tx, treeW, baseX, rowY0, tStep, 2, 1, 1, "cluster", "{4}", th.inkDim, "L3", false);
-            pushTreeRow(treeNodes, th, tx, treeW, baseX, rowY0, tStep, 3, 2, 0, "region", "\"us-east-1\"", th.emerald, "L4", false);
-            pushTreeRow(treeNodes, th, tx, treeW, baseX, rowY0, tStep, 4, 2, 1, "ports", "[3]", th.inkDim, "L5", false);
-            pushTreeRow(treeNodes, th, tx, treeW, baseX, rowY0, tStep, 5, 3, 0, "[0]", "8080", th.amber, "L6", portClicked);
-            pushTreeRow(treeNodes, th, tx, treeW, baseX, rowY0, tStep, 6, 3, 0, "[1]", "8443", th.amber, "L7", false);
-            pushTreeRow(treeNodes, th, tx, treeW, baseX, rowY0, tStep, 7, 3, 0, "[2]", "9090", th.amber, "L8", false);
-            pushTreeRow(treeNodes, th, tx, treeW, baseX, rowY0, tStep, 8, 2, 0, "workers", "16", th.amber, "L10", false);
-            pushTreeRow(treeNodes, th, tx, treeW, baseX, rowY0, tStep, 9, 2, 0, "timeout_ms", "1500", th.amber, "L11", false);
+                let lOff = if (warpT > 0.5) 12480300 else 1;
+                pushTreeRow(treeNodes, th, tx, treeW, baseX, rowY0, tStep, 0, 0, 1, "root", "{2}", th.inkDim, formatIntCommas(lOff), false);
+                pushTreeRow(treeNodes, th, tx, treeW, baseX, rowY0, tStep, 1, 1, 0, "export", "\"snap-26\"", th.emerald, formatIntCommas(lOff + 1), false);
+                pushTreeRow(treeNodes, th, tx, treeW, baseX, rowY0, tStep, 2, 1, 1, "cluster", "{4}", th.inkDim, formatIntCommas(lOff + 2), false);
+                pushTreeRow(treeNodes, th, tx, treeW, baseX, rowY0, tStep, 3, 2, 0, "region", "\"us-east-1\"", th.emerald, formatIntCommas(lOff + 3), false);
+                pushTreeRow(treeNodes, th, tx, treeW, baseX, rowY0, tStep, 4, 2, 1, "ports", "[3]", th.inkDim, formatIntCommas(lOff + 4), false);
+                pushTreeRow(treeNodes, th, tx, treeW, baseX, rowY0, tStep, 5, 3, 0, "[0]", "8080", th.amber, formatIntCommas(lOff + 5), portClicked);
+                pushTreeRow(treeNodes, th, tx, treeW, baseX, rowY0, tStep, 6, 3, 0, "[1]", "8443", th.amber, formatIntCommas(lOff + 6), false);
+                pushTreeRow(treeNodes, th, tx, treeW, baseX, rowY0, tStep, 7, 3, 0, "[2]", "9090", th.amber, formatIntCommas(lOff + 7), false);
+                pushTreeRow(treeNodes, th, tx, treeW, baseX, rowY0, tStep, 8, 2, 0, "workers", "16", th.amber, formatIntCommas(lOff + 9), false);
+                pushTreeRow(treeNodes, th, tx, treeW, baseX, rowY0, tStep, 9, 2, 0, "timeout_ms", "1500", th.amber, formatIntCommas(lOff + 10), false)
+            };
 
-            vecPush(kids, groupNode(
-                "a2.tree_vp", transformIdentity(), 1.0,
-                Some(rect2(tx, bodyY + 1.0, treeW - 1.0, bodyH - 2.0)),
-                vecToList(treeNodes)
-            ));
+            // Ultra-slim scrollbar along right edge of Tree pane showing colossal 500 MB JSON depth!
+            pushSlimScrollbar(treeNodes, "a2t.sb", th, tx + treeW - 14.0, bodyY + 66.0, bodyH - 72.0, thumbFrac, th.cobalt);
 
-            if (frame >= 506 && frame <= 616) {
-                let clickX = baseX + 204.0;
+            vecPush(kids, groupNode("a2.tree_vp", transformIdentity(), 1.0, Some(rect2(tx, bodyY + 1.0, treeW - 1.0, bodyH - 2.0)), vecToList(treeNodes)));
+
+            if (frame >= 654 && frame <= 740) {
+                let clickX = baseX + 196.0;
                 let clickY = rowY0 + 5.0 * tStep + 16.0;
-                let t = interpolateEased(frame, 506, 554, 0.0, 1.0, EaseInOutCubic);
-                let cx = tx + 490.0 + (clickX - (tx + 490.0)) * t;
-                let cy = bodyY + 540.0 + (clickY - (bodyY + 540.0)) * t;
-                let sc = if (frame >= 558 && frame <= 566) 0.86 else 1.0;
+                let t = interpolateEased(frame, 654, 686, 0.0, 1.0, EaseInOutCubic);
+                let cx = tx + 460.0 + (clickX - (tx + 460.0)) * t;
+                let cy = bodyY + 500.0 + (clickY - (bodyY + 500.0)) * t;
+                let sc = if (frame >= 688 && frame <= 696) 0.86 else 1.0;
                 pushPointerCursor(kids, "a2.ptr", th, cx, cy, sc)
             }
         };
@@ -1078,26 +1020,11 @@ def renderAct2(out: Vec SceneNode, th: TampTheme, frame: Int): Void = {
 }
 
 // ============================================================================
-// ACT 3 (12.0-17.5s, f=720..1050): 100,000+ Cursors @ 120 Hz Synchronized Edit
+// ACT 3 (13.5-20.0s, f=810..1200): 100,000+ Cursors Warp Scroll -> Sync Edit
 // ============================================================================
 
-def pushAct3StaticRow(
-    vpNodes: Vec SceneNode,
-    th: TampTheme,
-    gutterX: Float,
-    bodyY: Float,
-    rowH: Float,
-    codeX: Float,
-    ln: Int,
-    txt: String
-): Void = {
-    let ry = bodyY + 24.0 + intToFloat(ln - 1) * rowH;
-    vecPush(vpNodes, textNode("a3.ln_" + show(ln), gutterX - 18.0, ry + 5.0, show(ln), FontMono, 22.0, 500, th.inkDim, AlignRight));
-    pushJsonLine(vpNodes, "a3.c_" + show(ln), codeX, ry + 2.0, txt, 29.0, th)
-}
-
 def renderAct3(out: Vec SceneNode, th: TampTheme, frame: Int): Void = {
-    let op = actEnvelope(frame, 720, 1050, 16, 16);
+    let op = actEnvelope(frame, 810, 1200, 16, 16);
     if (op <= 0.01) {
         ()
     } else {
@@ -1107,38 +1034,46 @@ def renderAct3(out: Vec SceneNode, th: TampTheme, frame: Int): Void = {
         let wh = winH();
         let bodyY = wy + titleH();
         let bodyH = wh - titleH() - statusH();
-        let mmW = 112.0;
+        let mmW = 114.0;
         let codeW = ww - mmW;
-        let gutterX = wx + 86.0;
-        let codeX = gutterX + 24.0;
+        let gutterX = wx + 148.0;
+        let codeX = gutterX + 22.0;
 
-        // Focused 3-beat multi-cursor showcase:
-        //   720..784: Settle on events.json with "timeout"
-        //   784..810: Cmd+Shift+L selects 100,000+ occurrences (pause to see selections lock on)
-        //   810..931: Calm synchronized typing of "deadline_ms" (11 chars @ 11 frames/char!)
-        //   931..1034: 1.72s steady result hold
-        let multiSelected = frame >= 784;
-        let typingMulti = frame >= 810;
-        let typedChars = if (frame < 810) 0 else clampInt((frame - 810) / 11 + 1, 0, 11);
+        // 810..858: settle on events.json
+        // 858..880: Cmd+Shift+L locks 100,000+ cursors across the entire file
+        // 880..996: Endless ocean of cursors warp-scrolls from LN 1 -> 64,812 (135 rows!)
+        // 996..1095: Brake dead-stop -> synchronously types "deadline_ms" (11 chars @ 9f/char!)
+        // 1095..1184: 1.48s steady result hold
+        let multiSelected = frame >= 858;
+        let warpT = interpolateEased(frame, 880, 996, 0.0, 1.0, EaseInOutCubic);
+        let typingMulti = frame >= 996;
+        let typedChars = if (frame < 996) 0 else clampInt((frame - 996) / 9 + 1, 0, 11);
         let keyWord = if (!typingMulti) "timeout" else utf8TakeChars("deadline_ms", typedChars);
 
-        let keyTick = if (frame >= 810 && frame <= 931) {
-            let local = (frame - 810) % 11;
-            1.0 - intToFloat(local) / 11.0
+        let rowH = 66.0;
+        let visualFloat = warpT * 135.0;
+        let baseRow = floatToInt(floor(visualFloat));
+        let fracPx = (visualFloat - intToFloat(baseRow)) * rowH;
+        let lineBase = 1 + floatToInt(warpT * 64812.0);
+        let thumbFrac = warpT * 0.65;
+
+        let keyTick = if (frame >= 996 && frame <= 1095) {
+            let local = (frame - 996) % 9;
+            1.0 - intToFloat(local) / 9.0
         } else if (multiSelected) {
-            0.45 + 0.25 * sin(intToFloat(frame) * 0.16)
+            0.45 + 0.35 * sin(intToFloat(frame) * 0.20)
         } else {
             0.0
         };
 
         let kids: Vec SceneNode = vecNew();
-
-        pushHeroBar(
-            kids, "a3.hero", th,
-            "100,000+", 66.0, th.cobalt,
-            "cursors  ·  120 Hz  ·  Vim  ·  GPU minimap",
-            "Cmd+Shift+L", th.cobaltSoft, th.cobaltBorder, th.cobalt, None,
-            1.0, 0.0
+        pushKineticHeader(
+            kids, "a3.hdr", th,
+            "100,000+ CURSORS", 62.0, th.cobalt,
+            "EVERY MATCH  ·  120 HZ SYNC EDIT", th.ink,
+            "LN " + formatIntCommas(lineBase), th.ink,
+            if (multiSelected) "100,000+ cursors selected" else "Cmd+Shift+L select all",
+            th.cobalt, if (multiSelected) (0.04 + thumbFrac) else 0.02
         );
 
         pushEditorChrome(
@@ -1147,82 +1082,62 @@ def renderAct3(out: Vec SceneNode, th: TampTheme, frame: Int): Void = {
             false, 0,
             if (multiSelected) "MULTI" else "NORMAL",
             th.cobaltSoft, th.cobalt, "events.json",
-            if (multiSelected) "100,000+ cursors · 120 Hz" else "120 Hz GPU",
+            if (multiSelected) "100,000+ cursors selected" else "120 Hz GPU",
             th.cobaltSoft, th.cobalt,
-            "VIM  ·  GPU Map"
+            "120 Hz  ·  GPU Map"
         );
 
         let vpNodes: Vec SceneNode = vecNew();
         vecPush(vpNodes, lineNode("a3.gdiv", gutterX, bodyY, gutterX, bodyY + bodyH, th.divider, 1.5));
-        let rowH = 68.0;
 
-        pushAct3StaticRow(vpNodes, th, gutterX, bodyY, rowH, codeX, 1, "{");
-        pushAct3StaticRow(vpNodes, th, gutterX, bodyY, rowH, codeX, 2, "  \"region\": \"us-east-1\",");
-        pushAct3StaticRow(vpNodes, th, gutterX, bodyY, rowH, codeX, 3, "  \"events\": [");
+        // 12 dense event rows flying past — EVERY SINGLE ROW holds an active cursor!
+        let r = cell 0;
+        while (@r < 12) {
+            let ry = bodyY + 14.0 + intToFloat(@r) * rowH - fracPx;
+            let rowIdx = baseRow + @r;
+            let evtNum = 1 + floatToInt(warpT * 102400.0) + @r;
+            let dispLine = lineBase + @r;
+            let toMs = 600 + ((rowIdx * 350) % 2400);
+            vecPush(vpNodes, textNode(
+                "a3.ln_" + show(@r), gutterX - 18.0, ry + 5.0, formatIntCommas(dispLine),
+                FontMono, 21.0, if (multiSelected) 700 else 500, if (multiSelected) th.cobalt else th.inkDim, AlignRight
+            ));
+            let pre = "  { \"id\": \"evt-" + pad6(evtNum) + "\", \"";
+            let post = "\": " + show(toMs) + " },";
+            let preM = measureTextLine(pre, FontMono, 28.0, 500, 0.0);
+            let kwM = measureTextLine(keyWord, FontMono, 28.0, 600, 0.0);
 
-        let timeouts = [1200, 2400, 800, 3000, 600, 1500, 950];
-        let curTo = cell timeouts;
-        let ei = cell 0;
-        while (true) {
-            match @curTo {
-                Nil -> break,
-                Cons(toMs, restTo) -> {
-                    let lnNum = 4 + @ei;
-                    let ry = bodyY + 24.0 + intToFloat(lnNum - 1) * rowH;
-                    vecPush(vpNodes, textNode(
-                        "a3.ln_" + show(lnNum), gutterX - 18.0, ry + 5.0, show(lnNum),
-                        FontMono, 22.0, if (multiSelected) 700 else 500, if (multiSelected) th.cobalt else th.inkDim, AlignRight
-                    ));
-                    let pre = "    { \"id\": \"evt-0" + show(@ei + 1) + "\", \"";
-                    let tailComma = if (@ei < 6) " }," else " }";
-                    let post = "\": " + show(toMs) + tailComma;
-                    let preM = measureTextLine(pre, FontMono, 29.0, 500, 0.0);
-                    let kwM = measureTextLine(keyWord, FontMono, 29.0, 600, 0.0);
-
-                    if (multiSelected) {
-                        vecPush(vpNodes, rectNode(
-                            "a3.mhl_" + show(@ei),
-                            codeX + preM.width - 4.0, ry - 4.0, kwM.width + 8.0, 42.0, 6.0,
-                            th.cobaltSoft, Some(hairline(th.cobaltBorder)), None
-                        ))
-                    };
-                    pushJsonLine(vpNodes, "a3.c_" + show(lnNum), codeX, ry + 2.0, pre + keyWord + post, 29.0, th);
-                    if (multiSelected) {
-                        vecPush(vpNodes, rectNode(
-                            "a3.mcur_" + show(@ei),
-                            codeX + preM.width + kwM.width + 2.0, ry - 4.0, 4.0, 42.0, 2.0,
-                            th.cobalt, None, None
-                        ))
-                    };
-                    ei <- @ei + 1;
-                    curTo <- restTo
-                },
-            }
+            if (multiSelected) {
+                vecPush(vpNodes, rectNode(
+                    "a3.mhl_" + show(@r),
+                    codeX + preM.width - 4.0, ry - 4.0, kwM.width + 8.0, 40.0, 6.0,
+                    th.cobaltSoft, Some(hairline(th.cobaltBorder)), None
+                ))
+            };
+            pushJsonLine(vpNodes, "a3.c_" + show(@r), codeX, ry + 2.0, pre + keyWord + post, 28.0, th);
+            if (multiSelected) {
+                vecPush(vpNodes, rectNode(
+                    "a3.mcur_" + show(@r),
+                    codeX + preM.width + kwM.width + 2.0, ry - 4.0, 4.0, 40.0, 2.0,
+                    th.cobalt, None, None
+                ))
+            };
+            r <- @r + 1
         };
 
-        pushAct3StaticRow(vpNodes, th, gutterX, bodyY, rowH, codeX, 11, "  ]");
-
-        vecPush(kids, groupNode(
-            "a3.vp", transformIdentity(), 1.0,
-            Some(rect2(wx + 1.0, bodyY + 1.0, codeW - 2.0, bodyH - 2.0)),
-            vecToList(vpNodes)
-        ));
-
-        pushMinimap(
-            kids, "a3.mm", th, wx + codeW, bodyY, mmW, bodyH,
-            0.18, 128.0, if (multiSelected) 1 else 0, keyTick
-        );
+        vecPush(kids, groupNode("a3.vp", transformIdentity(), 1.0, Some(rect2(wx + 1.0, bodyY + 1.0, codeW - 2.0, bodyH - 2.0)), vecToList(vpNodes)));
+        pushMinimapWithBar(kids, "a3.mm", th, wx + codeW, bodyY, mmW, bodyH, thumbFrac, if (multiSelected) 1 else 0, keyTick, th.cobalt, baseRow);
 
         wrapAct(out, "act3.multicursor", op, kids)
     }
 }
 
 // ============================================================================
-// ACT 4 (17.5-23.0s, f=1050..1380): 10 GB Live Filter & tail -f -> Edit In Place
+// ACT 4 (20.0-26.5s, f=1200..1590): 10 GB Live Filter Scan -> In-Place Edit
 // ============================================================================
 
 def renderAct4Lens(out: Vec SceneNode, th: TampTheme, frame: Int): Void = {
-    let op = actEnvelope(frame, 1050, 1380, 16, 16);
+    let op = actEnvelope(frame, 1200, 1590, 16, 16);
     if (op <= 0.01) {
         ()
     } else {
@@ -1231,32 +1146,38 @@ def renderAct4Lens(out: Vec SceneNode, th: TampTheme, frame: Int): Void = {
         let ww = winW();
         let wh = winH();
         let bodyY = wy + titleH();
-        let lensH = 60.0;
+        let lensH = 56.0;
         let codeY = bodyY + lensH;
         let codeH = wh - titleH() - lensH - statusH();
-        let mmW = 104.0;
+        let mmW = 112.0;
         let codeW = ww - mmW;
-        let gutterX = wx + 186.0;
-        let rowH = 68.0;
+        let gutterX = wx + 206.0;
+        let rowH = 64.0;
 
-        // 3-beat calm timing:
-        //   1050..1122: Settle on filtered 10 GB ERROR stream (line 1,058,199 centered)
-        //   1122..1146: Highlight locks on line 1,058,199, pill switches LENS -> INSERT
-        //   1146..1242: Calmly types " [acked]" (8 chars @ 12 frames/char = 1.6s!)
-        //   1242..1364: 2.03s steady hold reading retry=3 [acked] & 15-22 GB/s
-        let editActive = frame >= 1122;
-        let ackChars = if (frame < 1146) 0 else clampInt((frame - 1146) / 12 + 1, 0, 8);
+        // 1200..1244: settle on 10 GB file (0.0 GB)
+        // 1244..1372: ultra-long high-speed scan scroll (0.0 GB -> 6.8 GB, LN 1 -> 142,810,199, matches 0 -> 14,208!)
+        // 1372..1478: crisp brake onto 142,810,199 -> types " [acked]" (8 chars @ 10f/char!)
+        // 1478..1574: 1.6s steady hold reading 15-22 GB/s ZERO-COPY SCAN
+        let warpT = interpolateEased(frame, 1244, 1372, 0.0, 1.0, EaseInOutCubic);
+        let gbTenths = floatToInt(warpT * 68.0);
+        let matchesCount = floatToInt(warpT * 14208.0);
+        let lineBase = 1 + floatToInt(warpT * 142810195.0);
+        let visualFloat = warpT * 148.0;
+        let baseRow = floatToInt(floor(visualFloat));
+        let fracPx = (visualFloat - intToFloat(baseRow)) * rowH;
+
+        let editActive = frame >= 1372;
+        let ackChars = if (frame < 1398) 0 else clampInt((frame - 1398) / 10 + 1, 0, 8);
         let ackSuffix = utf8TakeChars(" [acked]", ackChars);
         let tailPulse = 0.60 + 0.40 * sin(intToFloat(frame) * 0.16);
 
         let kids: Vec SceneNode = vecNew();
-
-        pushHeroBar(
-            kids, "a4l.hero", th,
-            "15–22 GB/s", 60.0, th.rose,
-            "10 GB live filter  ·  edit matches in place",
-            "tail -f", th.emeraldSoft, th.emeraldBorder, th.emerald,
-            Some(withAlpha(th.emerald, tailPulse)), 1.0, 0.0
+        pushKineticHeader(
+            kids, "a4l.hdr", th,
+            "10 GB FILE · LIVE FILTER", 56.0, th.rose,
+            "15–22 GB/s ZERO-COPY SCAN", th.emerald,
+            formatGbTenths(gbTenths) + " / 10 GB", th.ink,
+            formatIntCommas(matchesCount) + " ERRORS  ·  tail -f", th.rose, warpT * 0.68
         );
 
         pushEditorChrome(
@@ -1266,56 +1187,47 @@ def renderAct4Lens(out: Vec SceneNode, th: TampTheme, frame: Int): Void = {
             if (editActive) "INSERT" else "LENS",
             if (editActive) th.emeraldSoft else th.roseSoft,
             if (editActive) th.emerald else th.rose,
-            "prod.log  (Live Filter Lens)",
+            "LN " + formatIntCommas(lineBase + 4) + "  ·  " + formatGbTenths(gbTenths) + " scanned",
             "15–22 GB/s", th.roseSoft, th.rose,
             "10 GB  ·  tail -f"
         );
 
         vecPush(kids, rectNode("a4l.bar", wx + 1.0, bodyY, ww - 2.0, lensH, 0.0, th.chromeBg, None, None));
         vecPush(kids, lineNode("a4l.bdiv", wx + 1.0, codeY, wx + ww - 1.0, codeY, th.divider, 1.5));
-        let bw = pushBadge(
-            kids, "a4l.ltag", wx + 20.0, bodyY + 11.0, 38.0, 14.0, 9.0,
-            "LIVE LENS", 20.0, 700, th.roseSoft, None, th.rose
-        );
+        let bw = pushBadge(kids, "a4l.ltag", wx + 20.0, bodyY + 9.0, 38.0, 14.0, 9.0, "LIVE LENS", 20.0, 700, th.roseSoft, None, th.rose);
         let fBoxX = wx + 20.0 + bw + 16.0;
-        vecPush(kids, rectNode("a4l.finp", fBoxX, bodyY + 9.0, 260.0, 42.0, 8.0, th.inputBg, Some(hairline(th.divider)), None));
-        vecPush(kids, textNode("a4l.ftxt", fBoxX + 16.0, bodyY + 17.0, "level=ERROR", FontMono, 22.0, 700, th.ink, AlignLeft));
-        vecPush(kids, textNode(
-            "a4l.fstat", fBoxX + 286.0, bodyY + 17.0, "10 GB  ·  live stream",
-            FontMono, 21.0, 500, th.inkMuted, AlignLeft
-        ));
+        vecPush(kids, rectNode("a4l.finp", fBoxX, bodyY + 7.0, 260.0, 42.0, 8.0, th.inputBg, Some(hairline(th.divider)), None));
+        vecPush(kids, textNode("a4l.ftxt", fBoxX + 16.0, bodyY + 15.0, "level=ERROR", FontMono, 22.0, 700, th.ink, AlignLeft));
+        vecPush(kids, textNode("a4l.fstat", fBoxX + 286.0, bodyY + 15.0, formatIntCommas(matchesCount) + " matches", FontMono, 21.0, 600, th.inkMuted, AlignLeft));
         let erLabel = "Edit In Place · tail -f";
         let erM = measureTextLine(erLabel, FontMono, 21.0, 600, 0.0);
         vecPush(kids, circleNode("a4l.edot", wx + ww - 24.0 - erM.width - 18.0, bodyY + lensH * 0.5, 6.0, withAlpha(th.emerald, tailPulse), None));
-        vecPush(kids, textNode(
-            "a4l.eright", wx + ww - 24.0, bodyY + 17.0, erLabel,
-            FontMono, 21.0, 600, th.ink, AlignRight
-        ));
+        vecPush(kids, textNode("a4l.eright", wx + ww - 24.0, bodyY + 15.0, erLabel, FontMono, 21.0, 600, th.ink, AlignRight));
 
         let vpNodes: Vec SceneNode = vecNew();
-        let visRows = 12;
         let r = cell 0;
-        while (@r < visRows) {
-            let ry = codeY + 18.0 + intToFloat(@r) * rowH;
-            let origLine = if (@r == 4) {
-                1058199
+        while (@r < 12) {
+            let ry = codeY + 12.0 + intToFloat(@r) * rowH - fracPx;
+            let rowIdx = baseRow + @r;
+            let origLine = if (@r == 4 && editActive) {
+                142810199
             } else {
-                1058199 + (@r - 4) * 357 + (((@r * 113) % 97) - 48)
+                lineBase + @r * 357 + (((rowIdx * 113) % 97) - 48)
             };
             let isTarget = @r == 4 && editActive;
             if (isTarget) {
-                vecPush(vpNodes, rectNode("a4l.thl", wx + 2.0, ry - 12.0, codeW - 4.0, rowH - 6.0, 0.0, th.rowActive, None, None));
-                vecPush(vpNodes, rectNode("a4l.tbar", wx + 2.0, ry - 12.0, 4.0, rowH - 6.0, 0.0, th.cobalt, None, None))
+                vecPush(vpNodes, rectNode("a4l.thl", wx + 2.0, ry - 10.0, codeW - 4.0, rowH - 6.0, 0.0, th.rowActive, None, None));
+                vecPush(vpNodes, rectNode("a4l.tbar", wx + 2.0, ry - 10.0, 4.0, rowH - 6.0, 0.0, th.cobalt, None, None))
             };
             vecPush(vpNodes, textNode(
                 "a4l.ln_" + show(@r), gutterX - 18.0, ry + 5.0, formatIntCommas(origLine),
-                FontMono, 22.0, if (isTarget) 700 else 500, if (isTarget) th.cobalt else th.inkDim, AlignRight
+                FontMono, 21.0, if (isTarget) 700 else 500, if (isTarget) th.cobalt else th.inkDim, AlignRight
             ));
-            let seed = @r + 40;
-            let shard = if (@r == 4) "shard-04" else "shard-" + pad2((absInt(seed * 3) % 12) + 1);
-            let req = if (@r == 4) "req=90542a" else "req=" + detReqId(seed + 11);
-            let retStr = if (@r == 4) "retry=3" else "retry=" + show((absInt(seed) % 3) + 1);
-            let tailSpans = if (@r == 4 && strLen(ackSuffix) > 0) {
+            let seed = rowIdx + 40;
+            let shard = if (isTarget) "shard-04" else "shard-" + pad2((absInt(seed * 3) % 12) + 1);
+            let req = if (isTarget) "req=90542a" else "req=" + detReqId(seed + 11);
+            let retStr = if (isTarget) "retry=3" else "retry=" + show((absInt(seed) % 3) + 1);
+            let tailSpans = if (isTarget && strLen(ackSuffix) > 0) {
                 [
                     span(logShortTime(seed) + "  ", th.inkMuted, 500),
                     span("ERROR  ", th.rose, 700),
@@ -1334,37 +1246,29 @@ def renderAct4Lens(out: Vec SceneNode, th: TampTheme, frame: Int): Void = {
                 ]
             };
             vecPush(vpNodes, NodeRichText {
-                id: "a4l.row_" + show(@r),
-                x: gutterX + 22.0, y: ry + 2.0,
-                spans: tailSpans,
-                family: FontMono, size: 28.0, tracking: 0.0, maxWidth: 0.0,
+                id: "a4l.row_" + show(@r), x: gutterX + 22.0, y: ry + 2.0,
+                spans: tailSpans, family: FontMono, size: 28.0, tracking: 0.0, maxWidth: 0.0,
             });
             if (isTarget) {
                 let fullTxt = logShortTime(seed) + "  ERROR  " + shard + "  " + req + "  " + retStr + ackSuffix;
                 let fm = measureTextLine(fullTxt, FontMono, 28.0, 600, 0.0);
-                if (frame >= 1146 || ((frame % 26) < 16)) {
-                    vecPush(vpNodes, rectNode(
-                        "a4l.cur", gutterX + 22.0 + fm.width + 4.0, ry - 3.0, 4.0, 38.0, 2.0, th.emerald, None, None
-                    ))
+                if (frame >= 1398 || ((frame % 26) < 16)) {
+                    vecPush(vpNodes, rectNode("a4l.cur", gutterX + 22.0 + fm.width + 4.0, ry - 3.0, 4.0, 38.0, 2.0, th.emerald, None, None))
                 }
             };
             r <- @r + 1
         };
 
-        vecPush(kids, groupNode(
-            "a4l.vp", transformIdentity(), 1.0,
-            Some(rect2(wx + 2.0, codeY + 1.0, codeW - 3.0, codeH - 2.0)),
-            vecToList(vpNodes)
-        ));
+        vecPush(kids, groupNode("a4l.vp", transformIdentity(), 1.0, Some(rect2(wx + 2.0, codeY + 1.0, codeW - 3.0, codeH - 2.0)), vecToList(vpNodes)));
         vecPush(kids, lineNode("a4l.gdiv", gutterX, codeY, gutterX, codeY + codeH, th.divider, 1.5));
-        pushMinimap(kids, "a4l.mm", th, wx + codeW, codeY, mmW, codeH, 0.44, 108.0, 2, 0.0);
+        pushMinimapWithBar(kids, "a4l.mm", th, wx + codeW, codeY, mmW, codeH, warpT * 0.68, 2, 0.0, th.rose, baseRow);
 
         wrapAct(out, "act4.lens", op, kids)
     }
 }
 
 // ============================================================================
-// ACT 5 (23.0-29.0s, f=1380..1740): Dual 512 MB (1 GB) Diff -> Gentle Scroll -> Hold
+// ACT 5 (26.5-33.0s, f=1590..1980): Dual 512 MB (1 GB) Diff Warp Scroll 5.24M Lines
 // ============================================================================
 
 data DiffRow {
@@ -1372,61 +1276,56 @@ data DiffRow {
     lnR: String,
     codeL: String,
     codeR: String,
-    kind: Int, // 0=same, 1=modified(rem+add), 2=add-only
+    kind: Int,
 }
 
-def diffRows(): List DiffRow = [
-    DiffRow { lnL: "1",  lnR: "1",  codeL: "{",                        codeR: "{",                        kind: 0 },
-    DiffRow { lnL: "2",  lnR: "2",  codeL: "  \"release\": \"v2.1\",", codeR: "  \"release\": \"v2.2\",", kind: 1 },
-    DiffRow { lnL: "3",  lnR: "3",  codeL: "  \"cluster\": {",         codeR: "  \"cluster\": {",         kind: 0 },
-    DiffRow { lnL: "4",  lnR: "4",  codeL: "    \"workers\": 16,",     codeR: "    \"workers\": 32,",     kind: 1 },
-    DiffRow { lnL: "5",  lnR: "5",  codeL: "    \"max_conn\": 4096,",  codeR: "    \"max_conn\": 16384,", kind: 1 },
-    DiffRow { lnL: "6",  lnR: "6",  codeL: "    \"tls_min\": \"1.3\"", codeR: "    \"tls_min\": \"1.3\"", kind: 0 },
-    DiffRow { lnL: "7",  lnR: "7",  codeL: "  },",                     codeR: "  },",                     kind: 0 },
-    DiffRow { lnL: "8",  lnR: "8",  codeL: "  \"cache\": {",           codeR: "  \"cache\": {",           kind: 0 },
-    DiffRow { lnL: "9",  lnR: "9",  codeL: "    \"evict\": \"fifo\",", codeR: "    \"evict\": \"lfu\",",  kind: 1 },
-    DiffRow { lnL: "10", lnR: "10", codeL: "    \"size_mb\": 4096",    codeR: "    \"size_mb\": 8192",    kind: 1 },
-    DiffRow { lnL: "11", lnR: "11", codeL: "  },",                     codeR: "  },",                     kind: 0 },
-    DiffRow { lnL: "12", lnR: "12", codeL: "  \"limits\": {",          codeR: "  \"limits\": {",          kind: 0 },
-    DiffRow { lnL: "13", lnR: "13", codeL: "    \"rate\": 25000,",     codeR: "    \"rate\": 120000,",    kind: 1 },
-    DiffRow { lnL: "",   lnR: "14", codeL: "",                         codeR: "    \"hedge_ms\": 12,",    kind: 2 },
-    DiffRow { lnL: "14", lnR: "15", codeL: "    \"timeout_ms\": 1500", codeR: "    \"timeout_ms\": 1500", kind: 0 },
-    DiffRow { lnL: "15", lnR: "16", codeL: "  }",                      codeR: "  }",                      kind: 0 },
-    DiffRow { lnL: "16", lnR: "17", codeL: "}",                        codeR: "}",                        kind: 0 }
+def steadyDiffRows(): List DiffRow = [
+    DiffRow { lnL: "5240180", lnR: "5240180", codeL: "  \"release\": \"v2.1\",", codeR: "  \"release\": \"v2.2\",", kind: 1 },
+    DiffRow { lnL: "5240181", lnR: "5240181", codeL: "  \"cluster\": {",         codeR: "  \"cluster\": {",         kind: 0 },
+    DiffRow { lnL: "5240182", lnR: "5240182", codeL: "    \"workers\": 16,",     codeR: "    \"workers\": 32,",     kind: 1 },
+    DiffRow { lnL: "5240183", lnR: "5240183", codeL: "    \"max_conn\": 4096,",  codeR: "    \"max_conn\": 16384,", kind: 1 },
+    DiffRow { lnL: "5240184", lnR: "5240184", codeL: "    \"tls_min\": \"1.3\"", codeR: "    \"tls_min\": \"1.3\"", kind: 0 },
+    DiffRow { lnL: "5240185", lnR: "5240185", codeL: "  \"cache\": {",           codeR: "  \"cache\": {",           kind: 0 },
+    DiffRow { lnL: "5240186", lnR: "5240186", codeL: "    \"evict\": \"fifo\",", codeR: "    \"evict\": \"lfu\",",  kind: 1 },
+    DiffRow { lnL: "5240187", lnR: "5240187", codeL: "    \"size_mb\": 4096",    codeR: "    \"size_mb\": 8192",    kind: 1 },
+    DiffRow { lnL: "",        lnR: "5240188", codeL: "",                         codeR: "    \"hedge_ms\": 12,",    kind: 2 },
+    DiffRow { lnL: "5240188", lnR: "5240189", codeL: "    \"timeout_ms\": 1500", codeR: "    \"timeout_ms\": 1500", kind: 0 },
+    DiffRow { lnL: "5240189", lnR: "5240190", codeL: "  }",                      codeR: "  }",                      kind: 0 }
 ]
 
 def renderAct5Diff(out: Vec SceneNode, th: TampTheme, frame: Int): Void = {
-    let op = actEnvelope(frame, 1380, 1740, 16, 18);
+    let op = actEnvelope(frame, 1590, 1980, 16, 18);
     if (op <= 0.01) {
         ()
     } else {
-        // 3-beat calm timing:
-        //   1380..1456: Settle on top of dual 512 MB diff
-        //   1456..1596: Slow 2.33s synced scroll revealing cache/limits/hedge_ms hunks
-        //   1596..1722: 2.1s rock-steady hold reading 28 ms · 120 Hz · < 0.5 ms
-        let scrollT = interpolateEased(frame, 1456, 1596, 0.0, 1.0, EaseInOutCubic);
+        // 1590..1636: settle on dual 512 MB diff (LN 1)
+        // 1636..1786: ultra-long synced warp scroll across 5,240,180+ lines (160 visual rows!)
+        // 1786..1962: crisp halt onto crystal-clear release/cluster/cache/hedge_ms block (~2.9s hold!)
+        let warpT = interpolateEased(frame, 1636, 1786, 0.0, 1.0, EaseInOutCubic);
+        let isWarping = frame >= 1636 && frame < 1786;
+        let lineBase = 1 + floatToInt(warpT * 5240179.0);
+        let thumbFrac = warpT * 0.74;
 
         let wx = winX();
         let wy = winY();
         let ww = winW();
         let wh = winH();
         let bodyY = wy + titleH();
-        let subH = 54.0;
+        let subH = 52.0;
         let codeY = bodyY + subH;
         let codeH = wh - titleH() - subH - statusH();
-        let mmW = 76.0;
+        let mmW = 92.0;
         let diffW = ww - mmW;
         let paneW = diffW * 0.5;
         let midX = wx + paneW;
 
         let kids: Vec SceneNode = vecNew();
-
-        pushHeroBar(
-            kids, "a5d.hero", th,
-            "28 ms", 66.0, th.cobalt,
-            "1 GB diff (2 × 512 MB)  ·  120 Hz  ·  < 0.5 ms",
-            "2 × 512 MB", th.cobaltSoft, th.cobaltBorder, th.cobalt, None,
-            1.0, 0.0
+        pushKineticHeader(
+            kids, "a5d.hdr", th,
+            "DUAL 512 MB (1 GB) DIFF", 56.0, th.ink,
+            "28 ms  ·  120 HZ SYNC SCROLL  ·  < 0.5 ms", th.emerald,
+            "LN " + formatIntCommas(lineBase), th.cobalt,
+            "120 Hz synced scroll", th.cobalt, thumbFrac
         );
 
         pushEditorChrome(
@@ -1442,70 +1341,103 @@ def renderAct5Diff(out: Vec SceneNode, th: TampTheme, frame: Int): Void = {
         vecPush(kids, lineNode("a5d.sub_div", wx + 1.0, codeY, wx + diffW, codeY, th.divider, 1.5));
         vecPush(kids, lineNode("a5d.mid_div", midX, bodyY, midX, bodyY + subH + codeH, th.divider, 1.5));
 
-        vecPush(kids, textNode("a5d.fh_l", wx + 22.0, bodyY + 14.0, "v2.1.json  (512 MB)", FontMono, 22.0, 700, th.ink, AlignLeft));
-        vecPush(kids, textNode("a5d.st_l", midX - 22.0, bodyY + 14.0, "-14,820", FontMono, 22.0, 700, th.rose, AlignRight));
-        vecPush(kids, textNode("a5d.fh_r", midX + 22.0, bodyY + 14.0, "v2.2.json  (512 MB)", FontMono, 22.0, 700, th.ink, AlignLeft));
-        vecPush(kids, textNode("a5d.st_r", wx + diffW - 22.0, bodyY + 14.0, "+18,402", FontMono, 22.0, 700, th.emerald, AlignRight));
+        vecPush(kids, textNode("a5d.fh_l", wx + 22.0, bodyY + 13.0, "v2.1.json  (512 MB)", FontMono, 22.0, 700, th.ink, AlignLeft));
+        vecPush(kids, textNode("a5d.st_l", midX - 22.0, bodyY + 13.0, "-14,820", FontMono, 22.0, 700, th.rose, AlignRight));
+        vecPush(kids, textNode("a5d.fh_r", midX + 22.0, bodyY + 13.0, "v2.2.json  (512 MB)", FontMono, 22.0, 700, th.ink, AlignLeft));
+        vecPush(kids, textNode("a5d.st_r", wx + diffW - 22.0, bodyY + 13.0, "+18,402", FontMono, 22.0, 700, th.emerald, AlignRight));
 
         let vpNodes: Vec SceneNode = vecNew();
-        let rowH = 66.0;
-        let scrollPx = scrollT * 396.0; // smoothly glides from line 1 down to line 17!
-        let cur = cell diffRows();
-        let idx = cell 0;
-        while (true) {
-            match @cur {
-                Nil -> break,
-                Cons(dr, rest) -> {
-                    let ry = codeY + 18.0 + intToFloat(@idx) * rowH - scrollPx;
-                    if (dr.kind == 1) {
-                        vecPush(vpNodes, rectNode("a5d.rl_" + show(@idx), wx + 2.0, ry - 10.0, paneW - 3.0, rowH - 4.0, 0.0, th.diffRemBg, None, None));
-                        vecPush(vpNodes, rectNode("a5d.rr_" + show(@idx), midX + 1.0, ry - 10.0, paneW - 2.0, rowH - 4.0, 0.0, th.diffAddBg, None, None))
-                    } else if (dr.kind == 2) {
-                        vecPush(vpNodes, rectNode("a5d.rr_" + show(@idx), midX + 1.0, ry - 10.0, paneW - 2.0, rowH - 4.0, 0.0, th.diffAddBg, None, None))
-                    };
-                    if (strLen(dr.lnL) > 0) {
-                        vecPush(vpNodes, textNode("a5d.lln_" + show(@idx), wx + 58.0, ry + 5.0, dr.lnL, FontMono, 20.0, 500, th.inkDim, AlignRight))
-                    };
-                    if (dr.kind == 1) {
-                        vecPush(vpNodes, textNode("a5d.lm_" + show(@idx), wx + 72.0, ry + 2.0, "-", FontMono, 25.0, 700, th.rose, AlignLeft))
-                    };
-                    if (strLen(dr.codeL) > 0) {
-                        pushJsonLine(vpNodes, "a5d.lc_" + show(@idx), wx + 100.0, ry + 2.0, dr.codeL, 26.0, th)
-                    };
-                    if (strLen(dr.lnR) > 0) {
-                        vecPush(vpNodes, textNode("a5d.rln_" + show(@idx), midX + 58.0, ry + 5.0, dr.lnR, FontMono, 20.0, 500, th.inkDim, AlignRight))
-                    };
-                    if (dr.kind == 1 || dr.kind == 2) {
-                        vecPush(vpNodes, textNode("a5d.rm_" + show(@idx), midX + 72.0, ry + 2.0, "+", FontMono, 25.0, 700, th.emerald, AlignLeft))
-                    };
-                    if (strLen(dr.codeR) > 0) {
-                        pushJsonLine(vpNodes, "a5d.rc_" + show(@idx), midX + 100.0, ry + 2.0, dr.codeR, 26.0, th)
-                    };
-                    idx <- @idx + 1;
-                    cur <- rest
-                },
-            }
+        let rowH = 62.0;
+
+        if (isWarping) {
+            let visualFloat = warpT * 160.0;
+            let bRow = floatToInt(floor(visualFloat));
+            let fracPx = (visualFloat - intToFloat(bRow)) * rowH;
+            let r = cell 0;
+            while (@r < 12) {
+                let ry = codeY + 12.0 + intToFloat(@r) * rowH - fracPx;
+                let rowIdx = bRow + @r;
+                let dispLn = lineBase + @r;
+                let h = rowIdx % 5;
+                let kind = if (h == 1 || h == 2) 1 else if (h == 4) 2 else 0;
+                let codeL = if (kind == 2) "" else if (h == 1) "  \"rate\": " + show(20000 + (rowIdx % 7) * 5000) + "," else if (h == 2) "  \"workers\": " + show(8 + (rowIdx % 4) * 8) + "," else "  \"tls_min\": \"1.3\",";
+                let codeR = if (h == 1) "  \"rate\": " + show(90000 + (rowIdx % 7) * 10000) + "," else if (h == 2) "  \"workers\": " + show(32 + (rowIdx % 4) * 16) + "," else if (kind == 2) "  \"hedge_ms\": 12," else "  \"tls_min\": \"1.3\",";
+                if (kind == 1) {
+                    vecPush(vpNodes, rectNode("a5d.wrl_" + show(@r), wx + 2.0, ry - 9.0, paneW - 3.0, rowH - 4.0, 0.0, th.diffRemBg, None, None));
+                    vecPush(vpNodes, rectNode("a5d.wrr_" + show(@r), midX + 1.0, ry - 9.0, paneW - 2.0, rowH - 4.0, 0.0, th.diffAddBg, None, None))
+                } else if (kind == 2) {
+                    vecPush(vpNodes, rectNode("a5d.wrr_" + show(@r), midX + 1.0, ry - 9.0, paneW - 2.0, rowH - 4.0, 0.0, th.diffAddBg, None, None))
+                };
+                if (strLen(codeL) > 0) {
+                    vecPush(vpNodes, textNode("a5d.wlln_" + show(@r), wx + 132.0, ry + 5.0, formatIntCommas(dispLn), FontMono, 19.0, 500, th.inkDim, AlignRight));
+                    if (kind == 1) vecPush(vpNodes, textNode("a5d.wlm_" + show(@r), wx + 144.0, ry + 2.0, "-", FontMono, 24.0, 700, th.rose, AlignLeft));
+                    pushJsonLine(vpNodes, "a5d.wlc_" + show(@r), wx + 168.0, ry + 2.0, codeL, 25.0, th)
+                };
+                vecPush(vpNodes, textNode("a5d.wrln_" + show(@r), midX + 132.0, ry + 5.0, formatIntCommas(dispLn), FontMono, 19.0, 500, th.inkDim, AlignRight));
+                if (kind == 1 || kind == 2) vecPush(vpNodes, textNode("a5d.wrm_" + show(@r), midX + 144.0, ry + 2.0, "+", FontMono, 24.0, 700, th.emerald, AlignLeft));
+                pushJsonLine(vpNodes, "a5d.wrc_" + show(@r), midX + 168.0, ry + 2.0, codeR, 25.0, th);
+                r <- @r + 1
+            };
+            // Synced ultra-slim scrollbar divider on the left pane too!
+            pushSlimScrollbar(vpNodes, "a5d.lsb", th, midX - 12.0, codeY, codeH, thumbFrac, th.cobalt)
+        } else {
+            let cur = cell steadyDiffRows();
+            let idx = cell 0;
+            while (true) {
+                match @cur {
+                    Nil -> break,
+                    Cons(dr, rest) -> {
+                        let ry = codeY + 18.0 + intToFloat(@idx) * rowH;
+                        if (dr.kind == 1) {
+                            vecPush(vpNodes, rectNode("a5d.rl_" + show(@idx), wx + 2.0, ry - 9.0, paneW - 3.0, rowH - 4.0, 0.0, th.diffRemBg, None, None));
+                            vecPush(vpNodes, rectNode("a5d.rr_" + show(@idx), midX + 1.0, ry - 9.0, paneW - 2.0, rowH - 4.0, 0.0, th.diffAddBg, None, None))
+                        } else if (dr.kind == 2) {
+                            vecPush(vpNodes, rectNode("a5d.rr_" + show(@idx), midX + 1.0, ry - 9.0, paneW - 2.0, rowH - 4.0, 0.0, th.diffAddBg, None, None))
+                        };
+                        if (strLen(dr.lnL) > 0) {
+                            let dispL = if (warpT < 0.5) show(@idx + 1) else formatIntCommas(5240180 + @idx);
+                            vecPush(vpNodes, textNode("a5d.lln_" + show(@idx), wx + 132.0, ry + 5.0, dispL, FontMono, 19.0, 500, th.inkDim, AlignRight))
+                        };
+                        if (dr.kind == 1) {
+                            vecPush(vpNodes, textNode("a5d.lm_" + show(@idx), wx + 144.0, ry + 2.0, "-", FontMono, 24.0, 700, th.rose, AlignLeft))
+                        };
+                        if (strLen(dr.codeL) > 0) {
+                            pushJsonLine(vpNodes, "a5d.lc_" + show(@idx), wx + 168.0, ry + 2.0, dr.codeL, 25.0, th)
+                        };
+                        if (strLen(dr.lnR) > 0) {
+                            let dispR = if (warpT < 0.5) show(@idx + 1) else formatIntCommas(5240180 + @idx);
+                            vecPush(vpNodes, textNode("a5d.rln_" + show(@idx), midX + 132.0, ry + 5.0, dispR, FontMono, 19.0, 500, th.inkDim, AlignRight))
+                        };
+                        if (dr.kind == 1 || dr.kind == 2) {
+                            vecPush(vpNodes, textNode("a5d.rm_" + show(@idx), midX + 144.0, ry + 2.0, "+", FontMono, 24.0, 700, th.emerald, AlignLeft))
+                        };
+                        if (strLen(dr.codeR) > 0) {
+                            pushJsonLine(vpNodes, "a5d.rc_" + show(@idx), midX + 168.0, ry + 2.0, dr.codeR, 25.0, th)
+                        };
+                        idx <- @idx + 1;
+                        cur <- rest
+                    },
+                }
+            };
+            pushSlimScrollbar(vpNodes, "a5d.lsb", th, midX - 12.0, codeY, codeH, thumbFrac, th.cobalt)
         };
-        vecPush(kids, groupNode(
-            "a5d.vp", transformIdentity(), 1.0,
-            Some(rect2(wx + 2.0, codeY + 1.0, diffW - 3.0, codeH - 2.0)),
-            vecToList(vpNodes)
-        ));
-        pushMinimap(kids, "a5d.mm", th, wx + diffW, bodyY, mmW, subH + codeH, 0.10 + scrollT * 0.62, 120.0, 3, 0.0);
+
+        vecPush(kids, groupNode("a5d.vp", transformIdentity(), 1.0, Some(rect2(wx + 2.0, codeY + 1.0, diffW - 3.0, codeH - 2.0)), vecToList(vpNodes)));
+        pushMinimapWithBar(kids, "a5d.mm", th, wx + diffW, bodyY, mmW, subH + codeH, thumbFrac, 3, 0.0, th.emerald, floatToInt(warpT * 160.0));
 
         wrapAct(out, "act5.diff", op, kids)
     }
 }
 
 // ============================================================================
-// ACT 6 (29.0-34.0s, f=1740..2040): Minimalist Keynote Lockup (~4.3s steady hold)
+// ACT 6 (33.0-38.0s, f=1980..2280): Minimalist Keynote Lockup (~4.3s steady hold)
 // ============================================================================
 
 def renderAct6Lockup(out: Vec SceneNode, frame: Int, fps: Int): Void = {
-    let spTitle = clampUnit(springDelayed(frame, 1746, fps, springSmooth()));
-    let spLine = interpolateEased(frame, 1756, 1784, 0.0, 1.0, EaseOutExpo);
-    let spSpecs = clampUnit(springDelayed(frame, 1762, fps, springSmooth()));
-    let spSub = clampUnit(springDelayed(frame, 1772, fps, springSmooth()));
+    let spTitle = clampUnit(springDelayed(frame, 1986, fps, springSmooth()));
+    let spLine = interpolateEased(frame, 1996, 2024, 0.0, 1.0, EaseOutExpo);
+    let spSpecs = clampUnit(springDelayed(frame, 2002, fps, springSmooth()));
+    let spSub = clampUnit(springDelayed(frame, 2012, fps, springSmooth()));
 
     let ink = rgb(15, 23, 42);
     let midInk = rgb(30, 41, 59);
@@ -1517,44 +1449,29 @@ def renderAct6Lockup(out: Vec SceneNode, frame: Int, fps: Int): Void = {
         vecPush(out, groupNode(
             "a6.wordmark_g", transformIdentity(), spTitle, None,
             [NodeText {
-                id: "a6.wordmark",
-                x: 960.0, y: ty,
-                maxWidth: 0.0, maxHeight: 0.0,
-                text: "Tamp",
-                family: FontDisplay, size: 172.0, weight: 700,
-                tracking: -5.0, lineHeight: 1.05,
-                color: ink, align: AlignCenter,
+                id: "a6.wordmark", x: 960.0, y: ty, maxWidth: 0.0, maxHeight: 0.0,
+                text: "Tamp", family: FontDisplay, size: 172.0, weight: 700,
+                tracking: -5.0, lineHeight: 1.05, color: ink, align: AlignCenter,
                 revealChars: -1, highlightWord: "", highlightColor: ink, highlightBg: None,
             }]
         ))
     };
-
     if (spLine > 0.01) {
         let halfW = 420.0 * spLine;
         vecPush(out, lineNode("a6.hairline", 960.0 - halfW, 534.0, 960.0 + halfW, 534.0, hairCol, 2.0))
     };
-
     if (spSpecs > 0.01) {
         let sy = 576.0 + (1.0 - spSpecs) * 12.0;
         vecPush(out, groupNode(
             "a6.specs_g", transformIdentity(), spSpecs, None,
-            [textNode(
-                "a6.specs", 960.0, sy,
-                "2.9 MB · 10 GB Files · 100k+ Cursors · 120 Hz GPU",
-                FontMono, 38.0, 600, midInk, AlignCenter
-            )]
+            [textNode("a6.specs", 960.0, sy, "2.9 MB · 10 GB Files · 100k+ Cursors · 120 Hz GPU", FontMono, 38.0, 600, midInk, AlignCenter)]
         ))
     };
-
     if (spSub > 0.01) {
         let subY = 656.0 + (1.0 - spSub) * 10.0;
         vecPush(out, groupNode(
             "a6.sub_g", transformIdentity(), spSub, None,
-            [textNode(
-                "a6.sub", 960.0, subY,
-                "macOS / Linux / Windows · Open Source",
-                FontSans, 32.0, 500, mutedInk, AlignCenter
-            )]
+            [textNode("a6.sub", 960.0, subY, "macOS / Linux / Windows · Open Source", FontSans, 32.0, 500, mutedInk, AlignCenter)]
         ))
     }
 }
@@ -1567,30 +1484,29 @@ def pushKeyCue(cues: Vec AudioCue, fr: Int, vol: Float, pitch: Float): Void =
     vecPush(cues, CueKeyClick { frame: fr, volume: vol, pitch: pitch })
 
 pub def tampLaunchScene(frame: Int, fps: Int): Scene = {
-    let f = clampInt(frame, 0, 2039);
+    let f = clampInt(frame, 0, 2279);
     let safeFps = clampInt(fps, 1, 240);
     let dark = darkTheme();
     let nodes: Vec SceneNode = vecNew();
 
-    // Clean background transition to crisp studio white #FAFAFA entering Act 6.
-    let bg = if (f >= 1726) {
-        let t = interpolateEased(f, 1726, 1756, 0.0, 1.0, EaseOutCubic);
+    let bg = if (f >= 1966) {
+        let t = interpolateEased(f, 1966, 1996, 0.0, 1.0, EaseOutCubic);
         lerpColor(dark.backdrop, rgb(250, 250, 250), t)
     } else {
         dark.backdrop
     };
 
-    if (f < 168) {
+    if (f < 156) {
         renderAct1Terminal(nodes, dark, f)
-    } else if (f < 360) {
+    } else if (f < 420) {
         renderAct1Editor(nodes, dark, f)
-    } else if (f < 720) {
+    } else if (f < 810) {
         renderAct2(nodes, dark, f)
-    } else if (f < 1050) {
+    } else if (f < 1200) {
         renderAct3(nodes, dark, f)
-    } else if (f < 1380) {
+    } else if (f < 1590) {
         renderAct4Lens(nodes, dark, f)
-    } else if (f < 1740) {
+    } else if (f < 1980) {
         renderAct5Diff(nodes, dark, f)
     } else {
         renderAct6Lockup(nodes, f, safeFps)
@@ -1602,58 +1518,47 @@ pub def tampLaunchScene(frame: Int, fps: Int): Scene = {
 pub def tampLaunchAudioCues(): List AudioCue = {
     let cues: Vec AudioCue = vecNew();
 
-    // Act 1A: typing `ls -lh tamp prod.log` (f=16..46) & `tamp prod.log` (f=98..130) + open pop.
+    // Act 1A: terminal typing + Return pop
     let i1 = cell 0;
-    while (@i1 < 10) {
-        pushKeyCue(cues, 16 + @i1 * 3, 0.22, 0.96 + intToFloat(@i1 % 3) * 0.05);
-        i1 <- @i1 + 1
-    };
-    vecPush(cues, CueSpringPop { frame: 58, volume: 0.24, freqHz: 460.0 });
+    while (@i1 < 10) { pushKeyCue(cues, 12 + @i1 * 3, 0.22, 0.96 + intToFloat(@i1 % 3) * 0.05); i1 <- @i1 + 1 };
+    vecPush(cues, CueSpringPop { frame: 54, volume: 0.24, freqHz: 460.0 });
     let i2 = cell 0;
-    while (@i2 < 11) {
-        pushKeyCue(cues, 98 + @i2 * 3, 0.24, 0.94 + intToFloat(@i2 % 4) * 0.04);
-        i2 <- @i2 + 1
-    };
-    vecPush(cues, CueSpringPop { frame: 134, volume: 0.34, freqHz: 540.0 });
-    // Act 1B: instant open chime + calm scroll whoosh.
-    vecPush(cues, CueWhoosh { frame: 168, durationFrames: 18, volume: 0.26 });
-    vecPush(cues, CueNote { frame: 176, volume: 0.24, freqHz: 659.25, durationMs: 220 });
-    vecPush(cues, CueWhoosh { frame: 218, durationFrames: 48, volume: 0.18 });
+    while (@i2 < 11) { pushKeyCue(cues, 94 + @i2 * 2, 0.24, 0.94 + intToFloat(@i2 % 4) * 0.04); i2 <- @i2 + 1 };
+    vecPush(cues, CueSpringPop { frame: 122, volume: 0.34, freqHz: 540.0 });
 
-    // Act 2: Cmd+Shift+F -> virtual format + split tree -> click [0] 8080.
-    vecPush(cues, CueKeyClick { frame: 446, volume: 0.32, pitch: 1.12 });
-    vecPush(cues, CueWhoosh { frame: 452, durationFrames: 26, volume: 0.28 });
-    vecPush(cues, CueSpringPop { frame: 458, volume: 0.26, freqHz: 520.0 });
-    pushKeyCue(cues, 560, 0.30, 1.15);
-    vecPush(cues, CueNote { frame: 562, volume: 0.22, freqHz: 587.33, durationMs: 180 });
+    // Act 1B: open + long warp scroll swoosh + brake note
+    vecPush(cues, CueNote { frame: 164, volume: 0.22, freqHz: 659.25, durationMs: 200 });
+    vecPush(cues, CueWhoosh { frame: 196, durationFrames: 96, volume: 0.32 });
+    vecPush(cues, CueSpringPop { frame: 318, volume: 0.24, freqHz: 520.0 });
 
-    // Act 3: Cmd+Shift+L 100k+ cursors + 11 calm synchronized key clicks (11f apart).
-    vecPush(cues, CueSpringPop { frame: 784, volume: 0.36, freqHz: 620.0 });
-    vecPush(cues, CueWhoosh { frame: 786, durationFrames: 18, volume: 0.22 });
+    // Act 2: Cmd+Shift+F + long warp scroll + click [0] 8080
+    vecPush(cues, CueKeyClick { frame: 472, volume: 0.32, pitch: 1.12 });
+    vecPush(cues, CueWhoosh { frame: 478, durationFrames: 26, volume: 0.26 });
+    vecPush(cues, CueWhoosh { frame: 526, durationFrames: 98, volume: 0.32 });
+    pushKeyCue(cues, 690, 0.30, 1.15);
+    vecPush(cues, CueNote { frame: 692, volume: 0.22, freqHz: 587.33, durationMs: 180 });
+
+    // Act 3: Cmd+Shift+L + cursor warp scroll + 11 synchronized key clicks
+    vecPush(cues, CueSpringPop { frame: 858, volume: 0.36, freqHz: 620.0 });
+    vecPush(cues, CueWhoosh { frame: 884, durationFrames: 92, volume: 0.34 });
     let i3 = cell 0;
-    while (@i3 < 11) {
-        pushKeyCue(cues, 810 + @i3 * 11, 0.28, 0.96 + intToFloat(@i3) * 0.024);
-        i3 <- @i3 + 1
-    };
-    vecPush(cues, CueNote { frame: 934, volume: 0.22, freqHz: 523.25, durationMs: 200 });
+    while (@i3 < 11) { pushKeyCue(cues, 996 + @i3 * 9, 0.28, 0.96 + intToFloat(@i3) * 0.024); i3 <- @i3 + 1 };
+    vecPush(cues, CueNote { frame: 1098, volume: 0.22, freqHz: 523.25, durationMs: 200 });
 
-    // Act 4: Live Filter Lens focus + 8 calm in-place edit key clicks (12f apart).
-    vecPush(cues, CueWhoosh { frame: 1052, durationFrames: 20, volume: 0.22 });
-    vecPush(cues, CueSpringPop { frame: 1122, volume: 0.26, freqHz: 500.0 });
+    // Act 4: 10 GB scan warp scroll + in-place edit [acked]
+    vecPush(cues, CueWhoosh { frame: 1248, durationFrames: 104, volume: 0.34 });
+    vecPush(cues, CueSpringPop { frame: 1372, volume: 0.26, freqHz: 500.0 });
     let i4 = cell 0;
-    while (@i4 < 8) {
-        pushKeyCue(cues, 1146 + @i4 * 12, 0.25, 1.00 + intToFloat(@i4 % 3) * 0.04);
-        i4 <- @i4 + 1
-    };
-    vecPush(cues, CueNote { frame: 1244, volume: 0.22, freqHz: 659.25, durationMs: 220 });
+    while (@i4 < 8) { pushKeyCue(cues, 1398 + @i4 * 10, 0.25, 1.00 + intToFloat(@i4 % 3) * 0.04); i4 <- @i4 + 1 };
+    vecPush(cues, CueNote { frame: 1480, volume: 0.22, freqHz: 659.25, durationMs: 220 });
 
-    // Act 5: Dual 512 MB diff gentle scroll whoosh.
-    vecPush(cues, CueWhoosh { frame: 1382, durationFrames: 20, volume: 0.22 });
-    vecPush(cues, CueWhoosh { frame: 1456, durationFrames: 68, volume: 0.26 });
-    vecPush(cues, CueNote { frame: 1598, volume: 0.22, freqHz: 783.99, durationMs: 260 });
+    // Act 5: Dual 512 MB diff synced warp scroll
+    vecPush(cues, CueWhoosh { frame: 1640, durationFrames: 120, volume: 0.34 });
+    vecPush(cues, CueSpringPop { frame: 1786, volume: 0.24, freqHz: 560.0 });
+    vecPush(cues, CueNote { frame: 1790, volume: 0.22, freqHz: 783.99, durationMs: 260 });
 
-    // Act 6: Minimalist Keynote lockup closing chime.
-    vecPush(cues, CueChime { frame: 1754, volume: 0.42 });
+    // Act 6: closing chime
+    vecPush(cues, CueChime { frame: 1994, volume: 0.42 });
 
     vecToList(cues)
 }
