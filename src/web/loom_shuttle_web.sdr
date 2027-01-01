@@ -19,7 +19,9 @@ pub def compositionDurationFrames(): Int32 = intToI32(loomShuttleWeaveCompositio
 pub def frameFromTimeMs(timeMs: Int32, loopFlag: Int32): Int32 = {
   let comp = loomShuttleWeaveComposition();
   let safeMs = clampInt(i32ToInt(timeMs), 0, 1000000000);
-  intToI32(webFrameFromTimeMs(safeMs, comp.fps, comp.durationInFrames, loopFlag != 0i32))
+  let safeFps = clampInt(comp.fps, 1, 240);
+  let safeDur = clampInt(comp.durationInFrames, 1, 1000000);
+  intToI32(webFrameFromTimeMs(safeMs, safeFps, safeDur, loopFlag != 0i32))
 }
 
 pub def backingDim(cssPx: Int32, dprMilli: Int32, maxDim: Int32): Int32 = {
@@ -33,7 +35,9 @@ pub def backingDim(cssPx: Int32, dprMilli: Int32, maxDim: Int32): Int32 = {
 /// `theme`: `0` = Light Studio-Paper (canonical film), `1` = Dark Studio-Paper.
 pub def renderFrame(frame: Int32, theme: Int32): Void = {
   let comp = loomShuttleWeaveComposition();
-  let f = webClampFrame(i32ToInt(frame), comp.durationInFrames);
-  let sc = loomShuttleWeaveSceneThemed(f, comp.fps, theme != 0i32);
+  let safeFps = clampInt(comp.fps, 1, 240);
+  let safeDur = clampInt(comp.durationInFrames, 1, 1000000);
+  let f = webClampFrame(i32ToInt(frame), safeDur);
+  let sc = loomShuttleWeaveSceneThemed(f, safeFps, theme != 0i32);
   renderSceneToWebCanvas(sc)
 }

@@ -1,13 +1,10 @@
 // AI-Native Visual Self-Introspection Engine (`zoetrope.inspect.inspect`).
-// Automatically evaluates scenes at specified keyframes, measures exact text & card
-// world-space AABBs using real CoreText metrics, runs verified overlap / overflow /
-// out-of-bounds detectors, audits rendered pixel luma for blank/black frames, and
-// emits a compact structured JSON diagnostic report + optional Contact Sheet PNG.
+// Closed `IssueCode` & `BoxKind` ADTs (zero magic strings), exact CoreText metrics,
+// verified overlap/overflow/out-of-bounds detectors, and structured JSON serialization.
 
 use std.option.{Option, Some, None}
-use std.result.{Result, Ok, Err}
 use std.vec.{Vec, vecNew, vecPush, vecLen, vecAt, vecToList}
-use std.bytes.{bytesLen, bytesGet, bytesWithPtr}
+use std.bytes.{bytesWithPtr}
 use std.math.{abs, floor, ceil}
 use std.show.{show}
 use sys.ffi.{byteAt}
@@ -15,14 +12,14 @@ use zoetrope.time.kernel.{clampInt, clampFloat, clampUnit}
 use zoetrope.time.timeline.{Composition}
 use zoetrope.scene.color.{Rgba, clampChannel}
 use zoetrope.scene.geom.{
-  Point2, Rect2, Transform2D, pt, rect2,
+  Point, Bounds, Transform, pt, bounds,
   applyTransformPoint, intervalClipLo, intervalClipHi,
   aabbIntersects, aabbOverlapArea,
-  aabbOutOfCanvas, textOverflowsContainer, rectToIntBounds
+  aabbOutOfCanvas, textOverflowsContainer, boundsToIntRect
 }
 use zoetrope.scene.node.{
-  Scene, SceneNode, NodeRect, NodeCircle, NodeLine, NodePath, NodeText, NodeRichText, NodeGroup,
-  TextAlign, AlignLeft, AlignCenter, AlignRight, TextSpan
+  Scene, SceneNode, Rect, Text, RichText, Group,
+  Left, Center, Right, Card, Full, Chars
 }
 use zoetrope.render.font.{measureTextLine, utf8TakeChars, wrapTextLines}
 use zoetrope.render.raster.{FrameBuffer, renderScene}
@@ -33,8 +30,27 @@ pub data IssueSeverity {
   SevWarn,
 } : Eq
 
+/// Closed diagnostic issue taxonomy (zero bare strings).
+pub data IssueCode {
+  TextOverflow,
+  TextOverlap,
+  CardOverlap,
+  OutOfBounds,
+  BlankFrame,
+  AllBlackFrame,
+} : Eq
+
+pub def issueCodeName(c: IssueCode): String = match c {
+  TextOverflow -> "text_overflow",
+  TextOverlap -> "text_overlap",
+  CardOverlap -> "card_overlap",
+  OutOfBounds -> "out_of_bounds",
+  BlankFrame -> "blank_frame",
+  AllBlackFrame -> "all_black_frame",
+}
+
 pub data VisualIssue {
-  code: String, // "text_overflow" | "text_overlap" | "card_overlap" | "out_of_bounds" | "text_clipped" | "blank_frame" | "all_black_frame"
+  code: IssueCode,
   severity: IssueSeverity,
   nodeId: String,
   otherId: String,
@@ -43,9 +59,9 @@ pub data VisualIssue {
 
 pub data FrameDiagnostic {
   frame: Int,
-  timeSec10: Int, // tenths of a second (e.g. 25 == 2.5s)
+  timeSec10: Int,
   nodeCount: Int,
-  nonBgPermille: Int, // 0..1000 (e.g. 284 == 28.4%)
+  nonBgPermille: Int,
   minLuma: Int,
   maxLuma: Int,
   meanLuma: Int,
@@ -64,9 +80,14 @@ pub data InspectionReport {
   frames: List FrameDiagnostic,
 }
 
+data BoxKind {
+  BoxText,
+  BoxCard,
+} : Eq
+
 data MeasuredBox {
   id: String,
-  kind: String, // "text" | "card"
+  kind: BoxKind,
   groupId: String,
   x1: Int,
   y1: Int,
@@ -86,32 +107,24 @@ data InspectState {
   anchorY: Float,
   opacity: Float,
   groupId: String,
-  clip: Option Rect2,
+  clip: Option Bounds,
 }
 
 def rootInspectState(): InspectState = InspectState {
-  tx: 0.0,
-  ty: 0.0,
-  sx: 1.0,
-  sy: 1.0,
-  rotDeg: 0.0,
-  skewXDeg: 0.0,
-  skewYDeg: 0.0,
-  anchorX: 0.0,
-  anchorY: 0.0,
-  opacity: 1.0,
-  groupId: "root",
-  clip: None,
+  tx: 0.0, ty: 0.0, sx: 1.0, sy: 1.0,
+  rotDeg: 0.0, skewXDeg: 0.0, skewYDeg: 0.0,
+  anchorX: 0.0, anchorY: 0.0, opacity: 1.0,
+  groupId: "root", clip: None,
 }
 
-def mapPt(st: InspectState, x: Float, y: Float): Point2 =
+def mapPt(st: InspectState, x: Float, y: Float): Point =
   if (abs(st.rotDeg) < 0.001 && abs(st.skewXDeg) < 0.001 && abs(st.skewYDeg) < 0.001) {
-    Point2 {
+    Point {
       x: (x - st.anchorX) * st.sx + st.anchorX + st.tx,
       y: (y - st.anchorY) * st.sy + st.anchorY + st.ty,
     }
   } else {
-    applyTransformPoint(Transform2D {
+    applyTransformPoint(Transform {
       tx: st.tx, ty: st.ty, sx: st.sx, sy: st.sy,
       rotDeg: st.rotDeg, skewXDeg: st.skewXDeg, skewYDeg: st.skewYDeg,
       anchorX: st.anchorX, anchorY: st.anchorY,
@@ -119,7 +132,7 @@ def mapPt(st: InspectState, x: Float, y: Float): Point2 =
   }
 
 def clipBoundsToOpt(
-  x1: Int, y1: Int, x2: Int, y2: Int, clipOpt: Option Rect2
+  x1: Int, y1: Int, x2: Int, y2: Int, clipOpt: Option Bounds
 ): (Int, Int, Int, Int, Bool) =
   match clipOpt {
     None -> (x1, y1, x2, y2, x1 < x2 && y1 < y2),
@@ -140,7 +153,7 @@ def clipBoundsToOpt(
     },
   }
 
-def intersectClipOpt(parentClip: Option Rect2, childRect: Rect2): Option Rect2 =
+def intersectClipOpt(parentClip: Option Bounds, childRect: Bounds): Option Bounds =
   match parentClip {
     None -> Some(childRect),
     Some(pr) -> {
@@ -152,7 +165,7 @@ def intersectClipOpt(parentClip: Option Rect2, childRect: Rect2): Option Rect2 =
       let chY1 = childRect.y + childRect.h;
       let x1 = if (prX1 < chX1) prX1 else chX1;
       let y1 = if (prY1 < chY1) prY1 else chY1;
-      Some(rect2(x0, y0, if (x1 > x0) x1 - x0 else 0.0, if (y1 > y0) y1 - y0 else 0.0))
+      Some(bounds(x0, y0, if (x1 > x0) x1 - x0 else 0.0, if (y1 > y0) y1 - y0 else 0.0))
     },
   }
 
@@ -170,28 +183,28 @@ def collectNode(
   } else {
     nodeCount <- @nodeCount + 1;
     match node {
-      NodeRect { id, x, y, w, h, radius: _, fill: _, stroke: _, shadow: _, inspectRole } -> {
-        if (inspectRole == "card" && w > 1.0 && h > 1.0) {
-          let p0 = mapPt(st, x, y);
-          let p1 = mapPt(st, x + w, y + h);
-          let r = rect2(
+      Rect(d) -> {
+        if (d.role == Card && d.w > 1.0 && d.h > 1.0) {
+          let p0 = mapPt(st, d.x, d.y);
+          let p1 = mapPt(st, d.x + d.w, d.y + d.h);
+          let r = bounds(
             if (p0.x < p1.x) p0.x else p1.x,
             if (p0.y < p1.y) p0.y else p1.y,
             abs(p1.x - p0.x),
             abs(p1.y - p0.y)
           );
-          let (x1, y1, x2, y2) = rectToIntBounds(r);
+          let (x1, y1, x2, y2) = boundsToIntRect(r);
           let (vx1, vy1, vx2, vy2, vis) = clipBoundsToOpt(x1, y1, x2, y2, st.clip);
           if (vis) {
             vecPush(boxes, MeasuredBox {
-              id: id, kind: "card", groupId: st.groupId,
+              id: d.id, kind: BoxCard, groupId: st.groupId,
               x1: vx1, y1: vy1, x2: vx2, y2: vy2
             });
             if (st.opacity >= 0.45 && aabbOutOfCanvas(vx1, vy1, vx2, vy2, canvasW, canvasH, 4)) {
               vecPush(issues, VisualIssue {
-                code: "out_of_bounds",
+                code: OutOfBounds,
                 severity: SevWarn,
-                nodeId: id,
+                nodeId: d.id,
                 otherId: "",
                 detail: "card bounds [" + show(vx1) + "," + show(vy1) + ".." + show(vx2) + "," + show(vy2)
                   + "] exceed canvas " + show(canvasW) + "x" + show(canvasH),
@@ -201,75 +214,70 @@ def collectNode(
         }
       },
 
-      NodeText {
-        id, x, y, maxWidth, maxHeight, text, family, size, weight, tracking,
-        lineHeight, color: _, align, revealChars, highlightWord: _, highlightColor: _, highlightBg: _
-      } -> {
-        let visible = if (revealChars < 0) text else utf8TakeChars(text, revealChars);
+      Text(d) -> {
+        let visible = match d.reveal {
+          Full -> d.text,
+          Chars(n) -> utf8TakeChars(d.text, n),
+        };
         if (strLen(visible) > 0) {
           let sc = (abs(st.sx) + abs(st.sy)) * 0.5;
-          let effSize = clampFloat(size * sc, 4.0, 400.0);
-          let effTrack = tracking * sc;
-          let effMaxW = if (maxWidth > 0.0) maxWidth * abs(st.sx) else 0.0;
-          let effMaxH = if (maxHeight > 0.0) maxHeight * abs(st.sy) else 0.0;
-          let lines = wrapTextLines(visible, effMaxW, family, effSize, weight, effTrack);
-          let stepY = effSize * (if (lineHeight > 0.5) lineHeight else 1.32);
+          let effSize = clampFloat(d.size * sc, 4.0, 400.0);
+          let effTrack = d.tracking * sc;
+          let effMaxWOpt = match d.maxWidth {
+            Some(mw) if (mw > 0.0) -> Some(mw * abs(st.sx)),
+            _ -> None,
+          };
+          let effMaxW = match effMaxWOpt { Some(w) -> w, None -> 0.0 };
+          let effMaxH = match d.maxHeight {
+            Some(mh) if (mh > 0.0) -> mh * abs(st.sy),
+            _ -> 0.0,
+          };
+          let lines = wrapTextLines(visible, effMaxWOpt, d.family, effSize, d.weight, effTrack);
+          let stepY = effSize * (if (d.lineHeight > 0.5) d.lineHeight else 1.32);
 
           let widest = cell 0.0;
           let lineCnt = cell 0;
-          let cur = cell lines;
-          boundary loopDone {
-            for () {
-              match @cur {
-                Nil -> exit loopDone,
-                Cons(ln, rest) -> {
-                  let m = measureTextLine(ln, family, effSize, weight, effTrack);
-                  if (m.width > @widest) widest <- m.width;
-                  lineCnt <- @lineCnt + 1;
-                  cur <- rest
-                },
-              };
-              continue()
-            }
+          for ln in lines {
+            let m = measureTextLine(ln, d.family, effSize, d.weight, effTrack);
+            if (m.width > @widest) widest <- m.width;
+            lineCnt <- @lineCnt + 1
           };
           let totalH = if (@lineCnt <= 0) 0.0
             else intToFloat(@lineCnt - 1) * stepY + effSize * 1.15;
-          let origin = mapPt(st, x, y);
-          let bx = match align {
-            AlignLeft -> origin.x,
-            AlignCenter -> origin.x - @widest * 0.5,
-            AlignRight -> origin.x - @widest,
+          let origin = mapPt(st, d.x, d.y);
+          let bx = match d.align {
+            Left -> origin.x,
+            Center -> origin.x - @widest * 0.5,
+            Right -> origin.x - @widest,
           };
-          let (x1, y1, x2, y2) = rectToIntBounds(rect2(bx, origin.y, @widest, totalH));
+          let (x1, y1, x2, y2) = boundsToIntRect(bounds(bx, origin.y, @widest, totalH));
           let (vx1, vy1, vx2, vy2, vis) = clipBoundsToOpt(x1, y1, x2, y2, st.clip);
           if (vis) {
             vecPush(boxes, MeasuredBox {
-              id: id, kind: "text", groupId: st.groupId,
+              id: d.id, kind: BoxText, groupId: st.groupId,
               x1: vx1, y1: vy1, x2: vx2, y2: vy2
             });
 
-            // Verified text overflow check against explicit container bounds.
             let mwInt = clampInt(floatToInt(@widest + 0.5), 0, 32768);
             let mhInt = clampInt(floatToInt(totalH + 0.5), 0, 32768);
             let maxWInt = clampInt(floatToInt(effMaxW + 0.5), 0, 32768);
             let maxHInt = clampInt(floatToInt(effMaxH + 0.5), 0, 32768);
             if (textOverflowsContainer(mwInt, mhInt, maxWInt, maxHInt, 6)) {
               vecPush(issues, VisualIssue {
-                code: "text_overflow",
+                code: TextOverflow,
                 severity: SevError,
-                nodeId: id,
+                nodeId: d.id,
                 otherId: "",
                 detail: "text size " + show(mwInt) + "x" + show(mhInt)
                   + " overflows box " + show(maxWInt) + "x" + show(maxHInt),
               })
             };
 
-            // Verified canvas out-of-bounds check on visible clipped region.
             if (st.opacity >= 0.45 && aabbOutOfCanvas(vx1, vy1, vx2, vy2, canvasW, canvasH, 2)) {
               vecPush(issues, VisualIssue {
-                code: "out_of_bounds",
+                code: OutOfBounds,
                 severity: SevError,
-                nodeId: id,
+                nodeId: d.id,
                 otherId: "",
                 detail: "text bounds [" + show(vx1) + "," + show(vy1) + ".." + show(vx2) + "," + show(vy2)
                   + "] exceed canvas " + show(canvasW) + "x" + show(canvasH),
@@ -279,51 +287,42 @@ def collectNode(
         }
       },
 
-      NodeRichText { id, x, y, spans, family, size, tracking, maxWidth } -> {
+      RichText(d) -> {
         let sc = (abs(st.sx) + abs(st.sy)) * 0.5;
-        let effSize = clampFloat(size * sc, 4.0, 400.0);
-        let effTrack = tracking * sc;
+        let effSize = clampFloat(d.size * sc, 4.0, 400.0);
+        let effTrack = d.tracking * sc;
         let totalW = cell 0.0;
-        let cur = cell spans;
-        boundary loopDone {
-          for () {
-            match @cur {
-              Nil -> exit loopDone,
-              Cons(sp, rest) -> {
-                let m = measureTextLine(sp.text, family, effSize, sp.weight, effTrack);
-                totalW <- @totalW + m.width;
-                cur <- rest
-              },
-            };
-            continue()
-          }
+        for sp in d.spans {
+          let m = measureTextLine(sp.text, d.family, effSize, sp.weight, effTrack);
+          totalW <- @totalW + m.width
         };
         if (@totalW > 0.5) {
-          let origin = mapPt(st, x, y);
+          let origin = mapPt(st, d.x, d.y);
           let totalH = effSize * 1.18;
-          let (x1, y1, x2, y2) = rectToIntBounds(rect2(origin.x, origin.y, @totalW, totalH));
+          let (x1, y1, x2, y2) = boundsToIntRect(bounds(origin.x, origin.y, @totalW, totalH));
           let (vx1, vy1, vx2, vy2, vis) = clipBoundsToOpt(x1, y1, x2, y2, st.clip);
           if (vis) {
             vecPush(boxes, MeasuredBox {
-              id: id, kind: "text", groupId: st.groupId,
+              id: d.id, kind: BoxText, groupId: st.groupId,
               x1: vx1, y1: vy1, x2: vx2, y2: vy2
             });
             let mwInt = clampInt(floatToInt(@totalW + 0.5), 0, 32768);
-            let maxWInt = clampInt(floatToInt(maxWidth * abs(st.sx) + 0.5), 0, 32768);
+            let maxWVal = match d.maxWidth { Some(mw) -> mw * abs(st.sx), None -> 0.0 };
+            let maxWInt = clampInt(floatToInt(maxWVal + 0.5), 0, 32768);
             if (textOverflowsContainer(mwInt, 0, maxWInt, 0, 6)) {
               vecPush(issues, VisualIssue {
-                code: "text_overflow",
+                code: TextOverflow,
                 severity: SevError,
-                nodeId: id,
+                nodeId: d.id,
                 otherId: "",
                 detail: "rich text width " + show(mwInt) + " exceeds maxWidth " + show(maxWInt),
               })
             };
             if (st.opacity >= 0.45 && aabbOutOfCanvas(vx1, vy1, vx2, vy2, canvasW, canvasH, 2)) {
               vecPush(issues, VisualIssue {
-                code: "out_of_bounds",
+                code: OutOfBounds,
                 severity: SevError,
-                nodeId: id,
+                nodeId: d.id,
                 otherId: "",
                 detail: "rich text exceeds canvas bounds",
               })
@@ -332,30 +331,31 @@ def collectNode(
         }
       },
 
-      NodeGroup { id, transform, opacity, clip, children } -> {
-        let nextOp = clampUnit(st.opacity * clampUnit(opacity));
+      Group(d) -> {
+        let nextOp = clampUnit(st.opacity * clampUnit(d.opacity));
+        let tr = d.transform;
         let nextStBase = InspectState {
-          tx: st.tx + transform.tx * st.sx,
-          ty: st.ty + transform.ty * st.sy,
-          sx: st.sx * transform.sx,
-          sy: st.sy * transform.sy,
-          rotDeg: st.rotDeg + transform.rotDeg,
-          skewXDeg: st.skewXDeg + transform.skewXDeg,
-          skewYDeg: st.skewYDeg + transform.skewYDeg,
-          anchorX: transform.anchorX,
-          anchorY: transform.anchorY,
+          tx: st.tx + tr.tx * st.sx,
+          ty: st.ty + tr.ty * st.sy,
+          sx: st.sx * tr.sx,
+          sy: st.sy * tr.sy,
+          rotDeg: st.rotDeg + tr.rotDeg,
+          skewXDeg: st.skewXDeg + tr.skewXDeg,
+          skewYDeg: st.skewYDeg + tr.skewYDeg,
+          anchorX: tr.anchorX,
+          anchorY: tr.anchorY,
           opacity: nextOp,
-          groupId: id,
+          groupId: d.id,
           clip: st.clip,
         };
-        let (nextSt, hasArea) = match clip {
+        let (nextSt, hasArea) = match d.clip {
           Some(cr) ->
             if (cr.w <= 0.0 || cr.h <= 0.0) {
               (nextStBase, false)
             } else {
               let p0 = mapPt(nextStBase, cr.x, cr.y);
               let p1 = mapPt(nextStBase, cr.x + cr.w, cr.y + cr.h);
-              let worldCr = rect2(
+              let worldCr = bounds(
                 if (p0.x < p1.x) p0.x else p1.x,
                 if (p0.y < p1.y) p0.y else p1.y,
                 abs(p1.x - p0.x),
@@ -371,18 +371,8 @@ def collectNode(
           None -> (nextStBase, true),
         };
         if (hasArea) {
-          let cur = cell children;
-          boundary loopDone {
-            for () {
-              match @cur {
-                Nil -> exit loopDone,
-                Cons(ch, rest) -> {
-                  collectNode(ch, nextSt, canvasW, canvasH, boxes, issues, nodeCount);
-                  cur <- rest
-                },
-              };
-              continue()
-            }
+          for ch in d.children {
+            collectNode(ch, nextSt, canvasW, canvasH, boxes, issues, nodeCount)
           }
         }
       },
@@ -392,7 +382,6 @@ def collectNode(
   }
 }
 
-/// Audit rendered RGBA buffer for blank / all-black / low-contrast frames.
 def analyzeFramePixels(fb: FrameBuffer, bg: Rgba): (Int, Int, Int, Int, Bool, Bool) = {
   let w = fb.width;
   let h = fb.height;
@@ -452,35 +441,23 @@ pub def inspectScene(scene: Scene): FrameDiagnostic = {
   let nodeCount = cell 0;
   let rootSt = rootInspectState();
 
-  let cur = cell scene.nodes;
-  boundary loopDone {
-    for () {
-      match @cur {
-        Nil -> exit loopDone,
-        Cons(nd, rest) -> {
-          collectNode(nd, rootSt, w, h, boxes, issues, nodeCount);
-          cur <- rest
-        },
-      };
-      continue()
-    }
+  for nd in scene.nodes {
+    collectNode(nd, rootSt, w, h, boxes, issues, nodeCount)
   };
 
-  // Pairwise overlap detection using verified `aabbIntersects` & `aabbOverlapArea`.
   let bn = vecLen(boxes);
-  let i = cell 0;
-  for () {
-    if (@i < bn) {
-      let a = vecAt(boxes, @i);
-      for (j = (@i + 1)) {
+  for (i = 0) {
+    if (i < bn) {
+      let a = vecAt(boxes, i);
+      for (j = (i + 1)) {
         if (j < bn) {
           let b = vecAt(boxes, j);
-          if (a.kind == "text" && b.kind == "text") {
+          if (a.kind == BoxText && b.kind == BoxText) {
             if (aabbIntersects(a.x1, a.y1, a.x2, a.y2, b.x1, b.y1, b.x2, b.y2)) {
               let area = aabbOverlapArea(a.x1, a.y1, a.x2, a.y2, b.x1, b.y1, b.x2, b.y2);
               if (area > 24) {
                 vecPush(issues, VisualIssue {
-                  code: "text_overlap",
+                  code: TextOverlap,
                   severity: SevError,
                   nodeId: a.id,
                   otherId: b.id,
@@ -488,12 +465,12 @@ pub def inspectScene(scene: Scene): FrameDiagnostic = {
                 })
               }
             }
-          } else if (a.kind == "card" && b.kind == "card" && a.groupId == b.groupId) {
+          } else if (a.kind == BoxCard && b.kind == BoxCard && a.groupId == b.groupId) {
             if (aabbIntersects(a.x1, a.y1, a.x2, a.y2, b.x1, b.y1, b.x2, b.y2)) {
               let area = aabbOverlapArea(a.x1, a.y1, a.x2, a.y2, b.x1, b.y1, b.x2, b.y2);
               if (area > 64) {
                 vecPush(issues, VisualIssue {
-                  code: "card_overlap",
+                  code: CardOverlap,
                   severity: SevWarn,
                   nodeId: a.id,
                   otherId: b.id,
@@ -505,17 +482,15 @@ pub def inspectScene(scene: Scene): FrameDiagnostic = {
           continue(j + 1)
         }
       };
-      i <- @i + 1;
-      continue()
+      continue(i + 1)
     }
   };
 
-  // Render frame & audit pixels for blank / all-black anomalies.
   let fb = renderScene(scene);
   let (nonBgPm, minL, maxL, meanL, isBlank, isAllBlack) = analyzeFramePixels(fb, scene.background);
   if (isAllBlack) {
     vecPush(issues, VisualIssue {
-      code: "all_black_frame",
+      code: AllBlackFrame,
       severity: SevError,
       nodeId: "canvas",
       otherId: "",
@@ -523,7 +498,7 @@ pub def inspectScene(scene: Scene): FrameDiagnostic = {
     })
   } else if (isBlank) {
     vecPush(issues, VisualIssue {
-      code: "blank_frame",
+      code: BlankFrame,
       severity: SevWarn,
       nodeId: "canvas",
       otherId: "",
@@ -555,32 +530,13 @@ pub def inspectComposition(
 ): InspectionReport = {
   let diags: Vec FrameDiagnostic = vecNew();
   let totalIssues = cell 0;
-  let cur = cell frames;
-  boundary loopExit {
-    for () {
-      match @cur {
-        Nil -> exit loopExit,
-        Cons(f, rest) -> {
-          let cf = clampInt(f, 0, comp.durationInFrames - 1);
-          let d = inspectScene(sceneFn(cf, comp.fps));
-          let cnt = cell 0;
-          let ic = cell d.issues;
-          boundary loopDone {
-            for () {
-              match @ic {
-                Nil -> exit loopDone,
-                Cons(_, ir) -> { cnt <- @cnt + 1; ic <- ir },
-              };
-              continue()
-            }
-          };
-          totalIssues <- @totalIssues + @cnt;
-          vecPush(diags, d);
-          cur <- rest
-        },
-      };
-      continue()
-    }
+  for f in frames {
+    let cf = clampInt(f, 0, comp.durationInFrames - 1);
+    let d = inspectScene(sceneFn(cf, comp.fps));
+    for _ in d.issues {
+      totalIssues <- @totalIssues + 1
+    };
+    vecPush(diags, d)
   };
   match contactSheetOut {
     Some(path) -> {
@@ -636,52 +592,32 @@ pub def reportToJson(r: InspectionReport): String = {
   sb <- @sb + "  \"ok\": " + (if (r.ok) "true" else "false") + ",\n";
   sb <- @sb + "  \"totalIssues\": " + show(r.totalIssues) + ",\n";
   sb <- @sb + "  \"frames\": [\n";
-  let cf = cell r.frames;
   let firstF = cell true;
-  boundary loopExit {
-    for () {
-      match @cf {
-        Nil -> exit loopExit,
-        Cons(fd, rest) -> {
-          if (!@firstF) sb <- @sb + ",\n";
-          firstF <- false;
-          sb <- @sb + "    {\"frame\": " + show(fd.frame)
-            + ", \"timeSec\": " + fmtTenths(fd.timeSec10)
-            + ", \"nodeCount\": " + show(fd.nodeCount)
-            + ", \"nonBgPercent\": " + fmtTenths(fd.nonBgPermille)
-            + ", \"minLuma\": " + show(fd.minLuma)
-            + ", \"maxLuma\": " + show(fd.maxLuma)
-            + ", \"meanLuma\": " + show(fd.meanLuma)
-            + ", \"isBlank\": " + (if (fd.isBlank) "true" else "false")
-            + ", \"isAllBlack\": " + (if (fd.isAllBlack) "true" else "false")
-            + ", \"issues\": [";
-          let ci = cell fd.issues;
-          let firstI = cell true;
-          boundary loopDone {
-            for () {
-              match @ci {
-                Nil -> exit loopDone,
-                Cons(iss, irest) -> {
-                  if (!@firstI) sb <- @sb + ", ";
-                  firstI <- false;
-                  let sev = match iss.severity { SevError -> "error", SevWarn -> "warn" };
-                  sb <- @sb + "{\"code\": " + jsonEscape(iss.code)
-                    + ", \"severity\": " + jsonEscape(sev)
-                    + ", \"nodeId\": " + jsonEscape(iss.nodeId)
-                    + ", \"otherId\": " + jsonEscape(iss.otherId)
-                    + ", \"detail\": " + jsonEscape(iss.detail) + "}";
-                  ci <- irest
-                },
-              };
-              continue()
-            }
-          };
-          sb <- @sb + "]}";
-          cf <- rest
-        },
-      };
-      continue()
-    }
+  for fd in r.frames {
+    if (!@firstF) sb <- @sb + ",\n";
+    firstF <- false;
+    sb <- @sb + "    {\"frame\": " + show(fd.frame)
+      + ", \"timeSec\": " + fmtTenths(fd.timeSec10)
+      + ", \"nodeCount\": " + show(fd.nodeCount)
+      + ", \"nonBgPercent\": " + fmtTenths(fd.nonBgPermille)
+      + ", \"minLuma\": " + show(fd.minLuma)
+      + ", \"maxLuma\": " + show(fd.maxLuma)
+      + ", \"meanLuma\": " + show(fd.meanLuma)
+      + ", \"isBlank\": " + (if (fd.isBlank) "true" else "false")
+      + ", \"isAllBlack\": " + (if (fd.isAllBlack) "true" else "false")
+      + ", \"issues\": [";
+    let firstI = cell true;
+    for iss in fd.issues {
+      if (!@firstI) sb <- @sb + ", ";
+      firstI <- false;
+      let sev = match iss.severity { SevError -> "error", SevWarn -> "warn" };
+      sb <- @sb + "{\"code\": " + jsonEscape(issueCodeName(iss.code))
+        + ", \"severity\": " + jsonEscape(sev)
+        + ", \"nodeId\": " + jsonEscape(iss.nodeId)
+        + ", \"otherId\": " + jsonEscape(iss.otherId)
+        + ", \"detail\": " + jsonEscape(iss.detail) + "}"
+    };
+    sb <- @sb + "]}"
   };
   @sb + "\n  ]\n}"
 }

@@ -1,4 +1,7 @@
 // Zoetrope Comprehensive Test Suite (`tests/spec.sdr`).
+// Covers verified math kernels, L1 `Emit`/`Ask`, unified relative `Story` timelines,
+// UFCS fluent chains, closed ADTs, declarative layout/camera/cursor, raster/PNG/audio,
+// visual self-introspection across all demos, Web Canvas 2D kernels, and parallel determinism.
 
 use std.option.{Option, Some, None}
 use std.bytes.{bytesLen, bytesGet, bytesToString}
@@ -7,53 +10,52 @@ use std.math.{abs, isFinite}
 use sys.proc.{exit}
 
 use zoetrope.time.kernel.{
-  clampInt, clampFloat, clampUnit, interpolateProgress, lerpClamped,
-  sequenceIsActive, sequenceLocalFrame, seriesNextCursor, staggerStartFrame,
+  clampInt, clampFloat, clampUnit, clampZoom,
   parabolicArcLift, clampSquashScale, shadowScaleFromHeight
 }
-use zoetrope.time.easing.{
-  EaseLinear, EaseOutCubic, EaseInOutQuint, EaseOutBack, EaseOutExpo, evalEasing
-}
-use zoetrope.time.spring.{
-  SpringConfig, springSnappy, springSmooth, springBouncy, spring, springWithConfig
-}
+use zoetrope.time.easing.{Linear, OutCubic, InOutQuint, OutBack, evalEasing}
+use zoetrope.time.spring.{SpringConfig, spring, springWithConfig}
 use zoetrope.time.timeline.{
-  composition, sequence, seqActive, seqLocalFrame, seqProgress,
-  seriesItem, buildSeries, seriesGet, stagger, staggerFrame,
-  interpolate, interpolateEased
+  sequence, seqActive, seqLocalFrame,
+  seriesItem, buildSeries, seriesGet, stagger, staggerFrame, interpolate,
+  localFrame, theme, withTheme, cueAt, act, named, overlap, withAudio, seq,
+  storyTotalFrames, storyAudioCues, storyKeyframes, renderStory
 }
-use zoetrope.scene.color.{
-  rgb, rgba, hex, lerpColor, colObsidianBg, colObsidianText, colGlacierCobalt, colPaperBg, colPaperInk
-}
+use zoetrope.scene.color.{rgb, rgba, hex, lerp, alpha, fade, obsidian, paper, zinc}
 use zoetrope.scene.geom.{
-  Point2, Transform2D, pt, rect2, transformIdentity, applyTransformPoint,
+  Transform, pt, bounds, inset, identity, applyTransformPoint,
   intervalClipLo, intervalClipHi,
   aabbIntersects, aabbOverlapArea, aabbOutOfCanvas, textOverflowsContainer,
   chartVisibleBuckets, chartStepCeiling
 }
 use zoetrope.scene.node.{
-  NodeText, FontSans, FontMono, AlignLeft, AlignCenter,
-  hairline, softShadow, rectCard, textNode, groupNode, canvasScene
+  Sans, SemiBold, Bold, Left, Center, Full, Chars, fontWeightValue,
+  emit, collect, collectVec, rect, card, text, layer, scene, sceneFromNodes,
+  id, at, radius, fill, color, hairline, elevation, sans, size, weight, align,
+  box, reveal, clip
 }
-use zoetrope.scene.components.{
-  formatIntCommas, formatMetricValue, tokenizeCodeLine,
-  CodeLine, DiffAdd, DiffNone, CodeBlockSpec, codeBlockComponent
+use zoetrope.scene.layout.{
+  vstack, hstack, nodeExtent, camKey, evalCameraAt, cameraTransform,
+  cursorMove, cursorClick, evalCursorAt
 }
-use zoetrope.render.font.{measureTextLine, utf8CharCount, utf8TakeChars, wrapTextLines}
+use zoetrope.scene.components.{formatIntCommas, formatMetricValue, tokenizeCodeLine}
+use zoetrope.render.font.{measureTextLine, utf8CharCount, utf8TakeChars}
 use zoetrope.render.raster.{renderScene}
 use zoetrope.render.png.{encodeRgbaPng}
-use zoetrope.audio.synth.{AudioCue, CueKeyClick, CueSpringPop, CueWhoosh, CueChime, CueBoing, CueNote, synthesizeWav}
-use zoetrope.inspect.inspect.{inspectScene, inspectComposition, reportToJson}
+use zoetrope.audio.synth.{
+  keyClick, pop, whoosh, chime, boing, note, vol, atFrame, synthesizeWav
+}
+use zoetrope.inspect.inspect.{
+  TextOverflow, TextOverlap, OutOfBounds,
+  inspectScene, inspectComposition, reportToJson
+}
 use zoetrope.demos.dev_launch.{devLaunchComposition, devLaunchKeyframes, devLaunchScene}
 use zoetrope.demos.social_card.{socialCardComposition, socialCardKeyframes, socialCardScene}
-use zoetrope.demos.loom_launch.{loomLaunchComposition, loomLaunchKeyframes, loomLaunchScene}
 use zoetrope.demos.loom_shuttle_weave.{
   loomShuttleWeaveComposition, loomShuttleWeaveKeyframes,
   loomShuttleWeaveScene, loomShuttleWeaveSceneThemed
 }
-use zoetrope.demos.tamp_launch.{
-  tampLaunchComposition, tampLaunchKeyframes, tampLaunchScene
-}
+use zoetrope.demos.tamp_launch.{tampLaunchComposition, tampLaunchKeyframes, tampLaunchScene}
 use zoetrope.web.canvas.{
   webClampFrame, webFrameFromTimeMs, webBackingDim, webAlignCode, transformToMatrix
 }
@@ -71,26 +73,26 @@ def assertNear(failures: Cell Int, name: String, actual: Float, expected: Float,
   }
 
 def testTimelineAndEasing(f: Cell Int): Void = {
-  assertNear(f, "interp_before", interpolate(-10.0, 0.0, 60.0, 100.0, 200.0, EaseLinear), 100.0, 0.0001);
-  assertNear(f, "interp_mid", interpolate(30.0, 0.0, 60.0, 100.0, 200.0, EaseLinear), 150.0, 0.0001);
-  assertNear(f, "interp_after", interpolate(99.0, 0.0, 60.0, 100.0, 200.0, EaseLinear), 200.0, 0.0001);
+  assertNear(f, "interp_before", interpolate(-10.0, 0.0, 60.0, 100.0, 200.0, Linear), 100.0, 0.0001);
+  assertNear(f, "interp_mid", interpolate(30.0, 0.0, 60.0, 100.0, 200.0, Linear), 150.0, 0.0001);
+  assertNear(f, "interp_after", interpolate(99.0, 0.0, 60.0, 100.0, 200.0, Linear), 200.0, 0.0001);
 
-  assertNear(f, "ease_cubic_0", evalEasing(EaseOutCubic, 0.0), 0.0, 0.00001);
-  assertNear(f, "ease_cubic_1", evalEasing(EaseOutCubic, 1.0), 1.0, 0.00001);
-  assertNear(f, "ease_quint_0", evalEasing(EaseInOutQuint, 0.0), 0.0, 0.00001);
-  assertNear(f, "ease_quint_1", evalEasing(EaseInOutQuint, 1.0), 1.0, 0.00001);
-  assertNear(f, "ease_back_0", evalEasing(EaseOutBack, 0.0), 0.0, 0.00001);
-  assertNear(f, "ease_back_1", evalEasing(EaseOutBack, 1.0), 1.0, 0.00001);
-  assertTrue(f, "ease_back_overshoot", evalEasing(EaseOutBack, 0.72) > 1.0);
+  assertNear(f, "ease_cubic_0", evalEasing(OutCubic, 0.0), 0.0, 0.00001);
+  assertNear(f, "ease_cubic_1", evalEasing(OutCubic, 1.0), 1.0, 0.00001);
+  assertNear(f, "ease_quint_0", evalEasing(InOutQuint, 0.0), 0.0, 0.00001);
+  assertNear(f, "ease_quint_1", evalEasing(InOutQuint, 1.0), 1.0, 0.00001);
+  assertNear(f, "ease_back_0", evalEasing(OutBack, 0.0), 0.0, 0.00001);
+  assertNear(f, "ease_back_1", evalEasing(OutBack, 1.0), 1.0, 0.00001);
+  assertTrue(f, "ease_back_overshoot", evalEasing(OutBack, 0.72) > 1.0);
 
-  let seq = sequence("intro", 30, 60);
-  assertTrue(f, "seq_inactive_before", !seqActive(seq, 29));
-  assertTrue(f, "seq_active_start", seqActive(seq, 30));
-  assertTrue(f, "seq_active_end", seqActive(seq, 89));
-  assertTrue(f, "seq_inactive_after", !seqActive(seq, 90));
-  assertTrue(f, "seq_local_mid", seqLocalFrame(seq, 45) == 15);
-  assertTrue(f, "seq_local_clamp_lo", seqLocalFrame(seq, 0) == 0);
-  assertTrue(f, "seq_local_clamp_hi", seqLocalFrame(seq, 999) == 59);
+  let s = sequence("intro", 30, 60);
+  assertTrue(f, "seq_inactive_before", !seqActive(s, 29));
+  assertTrue(f, "seq_active_start", seqActive(s, 30));
+  assertTrue(f, "seq_active_end", seqActive(s, 89));
+  assertTrue(f, "seq_inactive_after", !seqActive(s, 90));
+  assertTrue(f, "seq_local_mid", seqLocalFrame(s, 45) == 15);
+  assertTrue(f, "seq_local_clamp_lo", seqLocalFrame(s, 0) == 0);
+  assertTrue(f, "seq_local_clamp_hi", seqLocalFrame(s, 999) == 59);
 
   let ser = buildSeries([
     seriesItem("a", 60, 0),
@@ -106,6 +108,75 @@ def testTimelineAndEasing(f: Cell Int): Void = {
   let st = stagger(10, 8, 30);
   assertTrue(f, "stagger_0", staggerFrame(st, 0) == 10);
   assertTrue(f, "stagger_3", staggerFrame(st, 3) == 34)
+}
+
+def testSidraTasteDslAndRelativeStory(f: Cell Int): Void = {
+  // 1. L1 Emit (`emit`, `collect`, `collectVec`) + UFCS fluent chains
+  let items = collect(() -> {
+    rect(100.0, 50.0).id("r1").at(10.0, 20.0).radius(8.0).fill(obsidian().surface).emit();
+    text("Hello").id("t1").at(10.0, 80.0).sans().size(24.0).weight(Bold).reveal(Chars(3)).emit()
+  });
+  let itemCnt = cell 0;
+  for _ in items { itemCnt <- @itemCnt + 1 };
+  assertTrue(f, "emit_collect_count", @itemCnt == 2);
+  assertTrue(f, "font_weight_bold", fontWeightValue(Bold) == 700);
+
+  // 2. Unified relative Story (`seq`/`act`/`overlap`/`cueAt`) auto-shifts downstream acts & audio!
+  let makeStory = (act1Dur: Float) -> seq([
+    act(act1Dur, () -> {
+      let lf = localFrame();
+      let p = theme();
+      rect(80.0, 40.0).id("a1").at(intToFloat(lf), 10.0).fill(p.accent).emit()
+    }).named("a1").withAudio(() -> cueAt(0.5, pop(440.0))),
+    act(2.0, () -> {
+      withTheme(paper(), () -> {
+        let p = theme();
+        rect(120.0, 60.0).id("a2").at(20.0, 20.0).fill(p.text).emit()
+      })
+    }).named("a2").overlap(0.5).withAudio(() -> cueAt(0.25, chime())),
+  ]);
+
+  let stA = makeStory(2.0);
+  let stB = makeStory(4.0);
+  assertTrue(f, "story_total_a", storyTotalFrames(stA, 60) == 210); // 120 - 30 + 120
+  assertTrue(f, "story_total_b", storyTotalFrames(stB, 60) == 330); // 240 - 30 + 120
+
+  // Audio cue of Act 2 automatically shifts by +120 frames when Act 1 grows by +2.0s!
+  let cuesA = storyAudioCues(stA, 60);
+  let cuesB = storyAudioCues(stB, 60);
+  let secondCueFrame = (cs: List zoetrope.audio.synth.AudioCue) -> match cs {
+    Cons(_, Cons(c2, _)) -> c2.frame,
+    _ -> -1,
+  };
+  assertTrue(f, "story_cue_shift_a", secondCueFrame(cuesA) == 105); // 90 + 15
+  assertTrue(f, "story_cue_shift_b", secondCueFrame(cuesB) == 225); // 210 + 15
+
+  let sc = renderStory(stA, 320, 180, 60, 100, obsidian());
+  assertTrue(f, "story_render_overlap_both_active", match sc.nodes { Cons(_, Cons(_, Nil)) -> true, _ -> false });
+
+  // 3. Declarative layout (`inset`, `vstack`, `hstack`), Camera & Cursor
+  let b = bounds(10.0, 20.0, 200.0, 100.0).inset(15.0, 10.0);
+  assertNear(f, "inset_x", b.x, 25.0, 0.001);
+  assertNear(f, "inset_w", b.w, 170.0, 0.001);
+  let vs = vstack(0.0, 0.0, 12.0, [rect(100.0, 30.0), rect(100.0, 40.0)]);
+  let hs = hstack(0.0, 0.0, 10.0, [rect(50.0, 20.0), rect(60.0, 20.0)]);
+  let (vw, _) = nodeExtent(vs);
+  let (hw, _) = nodeExtent(hs);
+  assertTrue(f, "vstack_extent", vw > 99.0);
+  assertTrue(f, "hstack_extent", hw > 59.0);
+
+  let camKeys = [camKey(0.0, 960.0, 540.0, 1.0), camKey(2.0, 960.0, 240.0, 1.5)];
+  let camMid = evalCameraAt(camKeys, 1.0, 1920.0, 1080.0);
+  assertNear(f, "cam_mid_y", camMid.focusY, 390.0, 0.1);
+  assertNear(f, "cam_mid_zoom", camMid.zoom, 1.25, 0.01);
+  assertNear(f, "cam_zoom_clamp", clampZoom(-5.0), 1.0, 0.001);
+  let camTr = cameraTransform(camMid, 1920.0, 1080.0);
+  assertNear(f, "cam_tr_sx", camTr.sx, 1.25, 0.01);
+
+  let curKeys = [cursorMove(0.5, 100.0, 200.0), cursorClick(1.5, 500.0, 600.0)];
+  let curHit = evalCursorAt(curKeys, 1.58, 0.18);
+  assertNear(f, "cursor_click_x", curHit.x, 500.0, 0.1);
+  assertTrue(f, "cursor_click_press", curHit.press > 0.8 && curHit.opacity > 0.9)
 }
 
 def testSpringPhysics(f: Cell Int): Void = {
@@ -134,8 +205,9 @@ def testSpringPhysics(f: Cell Int): Void = {
 def testColorGeomAndTypography(f: Cell Int): Void = {
   let c = hex("#4C8DFF");
   assertTrue(f, "hex_rgb", c.r == 76 && c.g == 141 && c.b == 255 && c.a == 255);
-  let mid = lerpColor(rgb(0, 0, 0), rgb(200, 100, 50), 0.5);
+  let mid = rgb(0, 0, 0).lerp(rgb(200, 100, 50), 0.5);
   assertTrue(f, "lerp_color", mid.r >= 99 && mid.r <= 101 && mid.g >= 49 && mid.g <= 51);
+  assertTrue(f, "palette_distinct", obsidian().bg != paper().bg && zinc().surface != paper().surface);
 
   assertTrue(f, "aabb_hit", aabbIntersects(0, 0, 100, 100, 50, 50, 150, 150));
   assertTrue(f, "aabb_area", aabbOverlapArea(0, 0, 100, 100, 50, 50, 150, 150) == 2500);
@@ -154,23 +226,25 @@ def testColorGeomAndTypography(f: Cell Int): Void = {
   let zh = "零浏览器依赖，纯函数动画";
   assertTrue(f, "utf8_count_zh", utf8CharCount(zh) == 12);
   assertTrue(f, "utf8_take_zh", utf8TakeChars(zh, 6) == "零浏览器依赖");
-  let m = measureTextLine("Zoetrope 引擎", FontSans, 32.0, 600, 0.0);
+  let m = measureTextLine("Zoetrope 引擎", Sans, 32.0, SemiBold, 0.0);
   assertTrue(f, "coretext_measure_positive", m.width > 80.0 && m.height > 20.0);
 
   assertTrue(f, "fmt_commas", formatIntCommas(12840) == "12,840");
   assertTrue(f, "fmt_dec1", formatMetricValue(11.4, 1) == "11.4");
-  let toks = tokenizeCodeLine("pub verified def clamp(x: Int): Int = x");
-  match toks {
+  match tokenizeCodeLine("pub verified def clamp(x: Int): Int = x") {
     Cons(_, _) -> assertTrue(f, "tokenizer_nonempty", true),
     Nil -> assertTrue(f, "tokenizer_nonempty", false),
   }
 }
 
 def testRasterPngAndAudio(f: Cell Int): Void = {
-  let sc = canvasScene(320, 180, 60, 0, colObsidianBg(), [
-    rectCard("c1", 24.0, 24.0, 272.0, 132.0, 14.0, rgb(20, 26, 36), Some(hairline(rgba(255, 255, 255, 36))), Some(softShadow(10.0, 20.0, 90))),
-    textNode("t1", 160.0, 70.0, "Zoetrope 纯 Sidra", FontSans, 24.0, 600, colObsidianText(), AlignCenter),
-  ]);
+  let obs = obsidian();
+  let sc = scene(320, 180, 60, 0, obs.bg, () -> {
+    card(272.0, 132.0).id("c1").at(24.0, 24.0).radius(14.0)
+    .fill(rgb(20, 26, 36)).hairline(rgba(255, 255, 255, 36)).elevation(10.0, 20.0, 90).emit();
+    text("Zoetrope 纯 Sidra").id("t1").at(160.0, 70.0)
+    .sans().size(24.0).weight(SemiBold).color(obs.text).align(Center).emit()
+  });
   let fb = renderScene(sc);
   assertTrue(f, "fb_size", bytesLen(fb.pixels) == 320 * 180 * 4);
 
@@ -182,12 +256,12 @@ def testRasterPngAndAudio(f: Cell Int): Void = {
   );
 
   let wav = synthesizeWav(60, 60, [
-    CueKeyClick { frame: 5, volume: 0.4, pitch: 1.0 },
-    CueSpringPop { frame: 15, volume: 0.5, freqHz: 440.0 },
-    CueWhoosh { frame: 25, durationFrames: 12, volume: 0.4 },
-    CueChime { frame: 40, volume: 0.5 },
-    CueBoing { frame: 10, volume: 0.45, startHz: 220.0, endHz: 560.0, durationMs: 110 },
-    CueNote { frame: 32, volume: 0.45, freqHz: 523.25, durationMs: 240 },
+    keyClick(1.0).vol(0.4).atFrame(5),
+    pop(440.0).vol(0.5).atFrame(15),
+    whoosh(0.20).vol(0.4).atFrame(25),
+    chime().vol(0.5).atFrame(40),
+    boing(220.0, 560.0, 110).vol(0.45).atFrame(10),
+    note(523.25, 240).vol(0.45).atFrame(32),
   ]);
   assertTrue(f, "wav_exact_len", bytesLen(wav) == 44 + 44100 * 4);
   assertTrue(f, "wav_riff_magic",
@@ -197,38 +271,29 @@ def testRasterPngAndAudio(f: Cell Int): Void = {
 }
 
 def testVisualIntrospection(f: Cell Int): Void = {
-  let blackScene = canvasScene(320, 180, 60, 0, rgb(0, 0, 0), []);
+  let blackScene = sceneFromNodes(320, 180, 60, 0, rgb(0, 0, 0), []);
   let blackDiag = inspectScene(blackScene);
   assertTrue(f, "detect_black_frame", blackDiag.isAllBlack);
 
-  let buggyScene = canvasScene(400, 200, 60, 0, colPaperBg(), [
-    NodeText {
-      id: "ov_a", x: 40.0, y: 50.0, maxWidth: 60.0, maxHeight: 30.0,
-      text: "SuperLongUnbreakableTokenExceedingBox",
-      family: FontSans, size: 22.0, weight: 600, tracking: 0.0, lineHeight: 1.3,
-      color: colPaperInk(), align: AlignLeft, revealChars: -1,
-      highlightWord: "", highlightColor: colPaperInk(), highlightBg: None,
-    },
-    textNode("ov_b", 44.0, 52.0, "Overlapping Text", FontSans, 22.0, 600, colPaperInk(), AlignLeft),
-    textNode("oob_t", 360.0, 180.0, "Clipped Out Of Canvas", FontSans, 24.0, 600, colPaperInk(), AlignLeft),
-  ]);
+  let pap = paper();
+  let buggyScene = scene(400, 200, 60, 0, pap.bg, () -> {
+    text("SuperLongUnbreakableTokenExceedingBox").id("ov_a").at(40.0, 50.0).box(60.0, 30.0)
+    .sans().size(22.0).weight(SemiBold).color(pap.text).align(Left).emit();
+    text("Overlapping Text").id("ov_b").at(44.0, 52.0)
+    .sans().size(22.0).weight(SemiBold).color(pap.text).align(Left).emit();
+    text("Clipped Out Of Canvas").id("oob_t").at(360.0, 180.0)
+    .sans().size(24.0).weight(SemiBold).color(pap.text).align(Left).emit()
+  });
   let bugDiag = inspectScene(buggyScene);
   let sawOverlap = cell false;
   let sawOverflow = cell false;
   let sawOob = cell false;
-  let cur = cell bugDiag.issues;
-  boundary loopDone {
-    for () {
-      match @cur {
-        Nil -> exit loopDone,
-        Cons(iss, rest) -> {
-          if (iss.code == "text_overlap") sawOverlap <- true;
-          if (iss.code == "text_overflow") sawOverflow <- true;
-          if (iss.code == "out_of_bounds") sawOob <- true;
-          cur <- rest
-        },
-      };
-      continue()
+  for iss in bugDiag.issues {
+    match iss.code {
+      TextOverlap -> sawOverlap <- true,
+      TextOverflow -> sawOverflow <- true,
+      OutOfBounds -> sawOob <- true,
+      _ -> (),
     }
   };
   assertTrue(f, "inspect_catches_overlap", @sawOverlap);
@@ -246,11 +311,6 @@ def testVisualIntrospection(f: Cell Int): Void = {
   if (!rep2.ok) printLn(j2);
   assertTrue(f, "demo2_inspect_clean", rep2.ok && rep2.totalIssues == 0);
 
-  let rep3 = inspectComposition(loomLaunchComposition(), loomLaunchScene, loomLaunchKeyframes(), None);
-  let j3 = reportToJson(rep3);
-  if (!rep3.ok) printLn(j3);
-  assertTrue(f, "loom_launch_inspect_clean", rep3.ok && rep3.totalIssues == 0);
-
   assertNear(f, "parabolic_arc_zero", parabolicArcLift(0.0, 180.0), 0.0, 0.0001);
   assertNear(f, "parabolic_arc_apex", parabolicArcLift(0.5, 180.0), 180.0, 0.0001);
   assertNear(f, "parabolic_arc_land", parabolicArcLift(1.0, 180.0), 0.0, 0.0001);
@@ -264,7 +324,7 @@ def testVisualIntrospection(f: Cell Int): Void = {
 
   let rep4Dark = inspectComposition(
     loomShuttleWeaveComposition(),
-    (fr: Int, fps: Int) -> loomShuttleWeaveSceneThemed(fr, fps, true),
+    (fr: Int, fpsVal: Int) -> loomShuttleWeaveSceneThemed(fr, fpsVal, true),
     loomShuttleWeaveKeyframes(),
     None
   );
@@ -273,14 +333,16 @@ def testVisualIntrospection(f: Cell Int): Void = {
   assertTrue(f, "loom_shuttle_weave_dark_inspect_clean", rep4Dark.ok && rep4Dark.totalIssues == 0);
 
   // Disjoint split-screen clips must not emit false text_overlap.
-  let splitScene = canvasScene(400, 200, 60, 0, colPaperBg(), [
-    groupNode("left_clip", transformIdentity(), 1.0, Some(rect2(0.0, 0.0, 200.0, 200.0)), [
-      textNode("split_l", 120.0, 80.0, "Split Theme Sweep", FontSans, 20.0, 600, colPaperInk(), AlignLeft),
-    ]),
-    groupNode("right_clip", transformIdentity(), 1.0, Some(rect2(200.0, 0.0, 200.0, 200.0)), [
-      textNode("split_r", 120.0, 80.0, "Split Theme Sweep", FontSans, 20.0, 600, colObsidianText(), AlignLeft),
-    ]),
-  ]);
+  let splitScene = scene(400, 200, 60, 0, pap.bg, () -> {
+    layer("left_clip", () -> {
+      text("Split Theme Sweep").id("split_l").at(120.0, 80.0)
+      .sans().size(20.0).weight(SemiBold).color(pap.text).align(Left).emit()
+    }).clip(bounds(0.0, 0.0, 200.0, 200.0)).emit();
+    layer("right_clip", () -> {
+      text("Split Theme Sweep").id("split_r").at(120.0, 80.0)
+      .sans().size(20.0).weight(SemiBold).color(obsidian().text).align(Left).emit()
+    }).clip(bounds(200.0, 0.0, 200.0, 200.0)).emit()
+  });
   let splitDiag = inspectScene(splitScene);
   assertTrue(f, "disjoint_clip_no_false_overlap", match splitDiag.issues { Nil -> true, _ -> false });
 
@@ -304,18 +366,12 @@ def testWebCanvasKernels(f: Cell Int): Void = {
   assertTrue(f, "web_backing_1x", webBackingDim(960, 1000, 3840) == 960);
   assertTrue(f, "web_backing_2x", webBackingDim(960, 2000, 3840) == 1920);
   assertTrue(f, "web_backing_cap", webBackingDim(2400, 2000, 3840) == 3840);
-  assertTrue(f, "web_align_codes", webAlignCode(AlignLeft) == 0 && webAlignCode(AlignCenter) == 1);
+  assertTrue(f, "web_align_codes", webAlignCode(Left) == 0 && webAlignCode(Center) == 1);
 
-  let tr = Transform2D {
-    tx: 42.5,
-    ty: -18.25,
-    sx: 1.15,
-    sy: 0.85,
-    rotDeg: 17.5,
-    skewXDeg: 6.0,
-    skewYDeg: -4.0,
-    anchorX: 320.0,
-    anchorY: 180.0,
+  let tr = Transform {
+    tx: 42.5, ty: -18.25, sx: 1.15, sy: 0.85,
+    rotDeg: 17.5, skewXDeg: 6.0, skewYDeg: -4.0,
+    anchorX: 320.0, anchorY: 180.0,
   };
   let m = transformToMatrix(tr);
   let p = pt(485.0, 260.0);
@@ -333,18 +389,8 @@ def testParallelDeterminism(f: Cell Int): Void = {
   });
   match results {
     Cons(first, rest) -> {
-      let cur = cell rest;
-      boundary loopDone {
-        for () {
-          match @cur {
-            Nil -> exit loopDone,
-            Cons(other, r) -> {
-              assertTrue(f, "parallel_frame_identical", first == other);
-              cur <- r
-            },
-          };
-          continue()
-        }
+      for other in rest {
+        assertTrue(f, "parallel_frame_identical", first == other)
       }
     },
     Nil -> assertTrue(f, "parallel_nonempty", false),
@@ -354,6 +400,7 @@ def testParallelDeterminism(f: Cell Int): Void = {
 pub def main(): Void = {
   let failures = cell 0;
   testTimelineAndEasing(failures);
+  testSidraTasteDslAndRelativeStory(failures);
   testSpringPhysics(failures);
   testColorGeomAndTypography(failures);
   testRasterPngAndAudio(failures);

@@ -1,17 +1,25 @@
-// Declarative Timeline Composition Primitives (`zoetrope.time.timeline`).
-// Pure frame-indexed model: `scene(frame, fps) -> Scene`.
+// Declarative Relative Timeline & L1 `Ask FrameCtx` Composition Primitives (`zoetrope.time.timeline`).
+// Visuals and audio share ONE relative `Story` (`seq([act(...), ...])`) — changing an act's duration
+// automatically shifts all downstream acts and audio cues with zero manual global-frame arithmetic.
 
 use std.option.{Option, Some, None}
-use std.control.len
+use std.eff.{Ask, Emit, runAsk, localAsk}
 use std.math.{isFinite}
-use std.vec.{Vec, vecNew, vecPush, vecLen, vecAt, vecToList}
+use std.vec.{Vec, vecNew, vecPush, vecToList}
 use zoetrope.time.kernel.{
   clampInt, clampFloat, clampUnit, interpolateProgress, lerpClamped,
   sequenceIsActive, sequenceLocalFrame, seriesNextCursor, staggerStartFrame
 }
-use zoetrope.time.easing.{Easing, EaseLinear, evalEasing}
+use zoetrope.time.easing.{Easing, Linear, OutCubic, InOutCubic, evalEasing}
+use zoetrope.time.spring.{SpringConfig, springDelayed}
+use zoetrope.scene.color.{Rgba, Palette, obsidian}
+use zoetrope.scene.node.{Scene, SceneNode, collect}
+use zoetrope.audio.synth.{Sound, AudioCue, keyClick, vol}
 
-/// Composition metadata describing canvas geometry, frame rate, and duration.
+// ============================================================================
+// Composition Metadata & Low-Level Frame Windows
+// ============================================================================
+
 pub data Composition {
   id: String,
   width: Int,
@@ -32,6 +40,18 @@ pub def composition(id: String, width: Int, height: Int, fps: Int, durationInFra
 pub def compositionSeconds(c: Composition): Float =
   intToFloat(c.durationInFrames) / intToFloat(c.fps)
 
+/// Convert relative seconds into a rounded frame count at `fps`.
+pub def secFrames(sec: Float, fpsVal: Int): Int = {
+  let sf = clampInt(fpsVal, 1, 240);
+  if (!isFinite(sec)) {
+    0
+  } else if (sec >= 0.0) {
+    clampInt(floatToInt(sec * intToFloat(sf) + 0.5), 0, 10000000)
+  } else {
+    0 - clampInt(floatToInt((0.0 - sec) * intToFloat(sf) + 0.5), 0, 10000000)
+  }
+}
+
 /// A localized timeline slice `[fromFrame, fromFrame + durationInFrames)`.
 pub data Sequence {
   name: String,
@@ -46,27 +66,23 @@ pub def sequence(name: String, fromFrame: Int, durationInFrames: Int): Sequence 
     durationInFrames: clampInt(durationInFrames, 1, 10000000),
   }
 
-/// Check if `globalFrame` falls inside `seq`.
-pub def seqActive(seq: Sequence, globalFrame: Int): Bool =
-  sequenceIsActive(globalFrame, seq.fromFrame, seq.durationInFrames)
+pub def seqActive(s: Sequence, globalFrame: Int): Bool =
+  sequenceIsActive(globalFrame, s.fromFrame, s.durationInFrames)
 
-/// Map `globalFrame` into `seq`'s local frame index `[0, durationInFrames - 1]`.
-pub def seqLocalFrame(seq: Sequence, globalFrame: Int): Int =
-  sequenceLocalFrame(globalFrame, seq.fromFrame, seq.durationInFrames)
+pub def seqLocalFrame(s: Sequence, globalFrame: Int): Int =
+  sequenceLocalFrame(globalFrame, s.fromFrame, s.durationInFrames)
 
-/// Return `Some(localFrame)` when active, or `None` outside the sequence window.
-pub def seqFrameOpt(seq: Sequence, globalFrame: Int): Option Int =
-  if (seqActive(seq, globalFrame)) Some(seqLocalFrame(seq, globalFrame)) else None
+pub def seqFrameOpt(s: Sequence, globalFrame: Int): Option Int =
+  if (seqActive(s, globalFrame)) Some(seqLocalFrame(s, globalFrame)) else None
 
-/// Return normalized `[0.0, 1.0]` progress across `seq`.
-pub def seqProgress(seq: Sequence, globalFrame: Int): Float =
-  if (seq.durationInFrames <= 1) {
-    if (globalFrame >= seq.fromFrame) 1.0 else 0.0
+pub def seqProgress(s: Sequence, globalFrame: Int): Float =
+  if (s.durationInFrames <= 1) {
+    if (globalFrame >= s.fromFrame) 1.0 else 0.0
   } else {
     interpolateProgress(
       intToFloat(globalFrame),
-      intToFloat(seq.fromFrame),
-      intToFloat(seq.fromFrame + seq.durationInFrames - 1)
+      intToFloat(s.fromFrame),
+      intToFloat(s.fromFrame + s.durationInFrames - 1)
     )
   }
 
@@ -89,34 +105,22 @@ pub def seriesItem(name: String, durationInFrames: Int, offsetFrames: Int): Seri
     offsetFrames: clampInt(offsetFrames, -10000000, 10000000),
   }
 
-/// Resolve a list of `SeriesItem`s into concrete `Sequence` windows with overflow-free cursor math.
 pub def buildSeries(specs: List SeriesItem): Series = {
   let out: Vec Sequence = vecNew();
   let cursor = cell 0;
   let maxEnd = cell 0;
-  let cur = cell specs;
-  boundary loopDone {
-    for () {
-      match @cur {
-        Nil -> exit loopDone,
-        Cons(it, rest) -> {
-          let start = seriesNextCursor(@cursor, 0, it.offsetFrames);
-          let dur = clampInt(it.durationInFrames, 1, 10000000);
-          let seq = Sequence {
-            name: it.name,
-            fromFrame: start,
-            durationInFrames: dur,
-          };
-          vecPush(out, seq);
-          let nextC = seriesNextCursor(start, dur, 0);
-          cursor <- nextC;
-          if (nextC > @maxEnd) {
-            maxEnd <- nextC
-          };
-          cur <- rest
-        },
-      };
-      continue()
+  for it in specs {
+    let start = seriesNextCursor(@cursor, 0, it.offsetFrames);
+    let dur = clampInt(it.durationInFrames, 1, 10000000);
+    vecPush(out, Sequence {
+      name: it.name,
+      fromFrame: start,
+      durationInFrames: dur,
+    });
+    let nextC = seriesNextCursor(start, dur, 0);
+    cursor <- nextC;
+    if (nextC > @maxEnd) {
+      maxEnd <- nextC
     }
   };
   Series {
@@ -125,23 +129,12 @@ pub def buildSeries(specs: List SeriesItem): Series = {
   }
 }
 
-/// Find a named `Sequence` inside a built `Series`.
 pub def seriesGet(s: Series, name: String): Option Sequence = {
-  let cur = cell s.items;
   let found: Cell (Option Sequence) = cell None;
-  boundary loopDone {
-    for () {
-      match @cur {
-        Nil -> exit loopDone,
-        Cons(seq, rest) -> {
-          if (seq.name == name) {
-            found <- Some(seq);
-            exit loopDone
-          };
-          cur <- rest
-        },
-      };
-      continue()
+  for item in s.items {
+    if (item.name == name) {
+      found <- Some(item);
+      break
     }
   };
   @found
@@ -174,8 +167,10 @@ pub def staggerProgress(st: Stagger, index: Int, globalFrame: Int, easing: Easin
   evalEasing(easing, p)
 }
 
-/// Remotion-style clamped `interpolate`: maps `frame` from `[inStart, inEnd]` to
-/// `[outStart, outEnd]` with the given `Easing` curve.
+// ============================================================================
+// Pure Interpolation Functions
+// ============================================================================
+
 pub def interpolate(
   frame: Float,
   inStart: Float,
@@ -188,9 +183,8 @@ pub def interpolate(
   let e = evalEasing(easing, p);
   let safeA = clampFloat(outStart, -1000000.0, 1000000.0);
   let safeB = clampFloat(outEnd, -1000000.0, 1000000.0);
-  // Allow slight EaseOutBack overshoot while staying finite and bounded.
   let raw = safeA + (safeB - safeA) * e;
-  if (easing == EaseLinear) {
+  if (easing == Linear) {
     lerpClamped(safeA, safeB, p)
   } else if (isFinite(raw)) {
     raw
@@ -199,11 +193,9 @@ pub def interpolate(
   }
 }
 
-/// Convenience integer-frame linear interpolation.
 pub def interpolateLinear(frame: Int, inStart: Int, inEnd: Int, outStart: Float, outEnd: Float): Float =
-  interpolate(intToFloat(frame), intToFloat(inStart), intToFloat(inEnd), outStart, outEnd, EaseLinear)
+  interpolate(intToFloat(frame), intToFloat(inStart), intToFloat(inEnd), outStart, outEnd, Linear)
 
-/// Convenience integer-frame eased interpolation.
 pub def interpolateEased(
   frame: Int,
   inStart: Int,
@@ -213,3 +205,291 @@ pub def interpolateEased(
   easing: Easing
 ): Float =
   interpolate(intToFloat(frame), intToFloat(inStart), intToFloat(inEnd), outStart, outEnd, easing)
+
+// ============================================================================
+// L1 `Ask FrameCtx` Implicit Frame, Time & Theme Context
+// ============================================================================
+
+/// Implicit local frame, global frame, fps, duration, and active `Palette` supplied via L1 `Ask`.
+pub data FrameCtx {
+  frame: Int,
+  globalFrame: Int,
+  fps: Int,
+  durationFrames: Int,
+  palette: Palette,
+} : Eq
+
+pub def frameCtx(): FrameCtx / Ask FrameCtx = Ask.ask()
+pub def localFrame(): Int / Ask FrameCtx = Ask.ask().frame
+pub def globalFrame(): Int / Ask FrameCtx = Ask.ask().globalFrame
+pub def fps(): Int / Ask FrameCtx = Ask.ask().fps
+pub def durationFrames(): Int / Ask FrameCtx = Ask.ask().durationFrames
+pub def theme(): Palette / Ask FrameCtx = Ask.ask().palette
+
+pub def localSec(): Float / Ask FrameCtx = {
+  let c = Ask.ask();
+  intToFloat(c.frame) / intToFloat(clampInt(c.fps, 1, 240))
+}
+
+pub def durationSec(): Float / Ask FrameCtx = {
+  let c = Ask.ask();
+  intToFloat(c.durationFrames) / intToFloat(clampInt(c.fps, 1, 240))
+}
+
+pub def actProgress(): Float / Ask FrameCtx = {
+  let c = Ask.ask();
+  if (c.durationFrames <= 1) 1.0
+  else interpolateProgress(intToFloat(c.frame), 0.0, intToFloat(c.durationFrames - 1))
+}
+
+pub def secToFrames(sec: Float): Int / Ask FrameCtx =
+  secFrames(sec, Ask.ask().fps)
+
+/// Relative-seconds eased interpolation using the implicit `FrameCtx`.
+pub def tween(startSec: Float, endSec: Float, from: Float, to: Float, easing: Easing): Float / Ask FrameCtx =
+  interpolate(localSec(), startSec, endSec, from, to, easing)
+
+/// Relative-seconds linear interpolation using the implicit `FrameCtx`.
+pub def tweenLinear(startSec: Float, endSec: Float, from: Float, to: Float): Float / Ask FrameCtx =
+  interpolate(localSec(), startSec, endSec, from, to, Linear)
+
+/// Local-frame eased interpolation using the implicit `FrameCtx`.
+pub def tweenF(startFrame: Int, endFrame: Int, from: Float, to: Float, easing: Easing): Float / Ask FrameCtx =
+  interpolateEased(Ask.ask().frame, startFrame, endFrame, from, to, easing)
+
+/// Relative-seconds analytical spring starting at `delaySec`.
+pub def springAt(delaySec: Float, cfg: SpringConfig): Float / Ask FrameCtx = {
+  let c = Ask.ask();
+  springDelayed(c.frame, secFrames(delaySec, c.fps), c.fps, cfg)
+}
+
+/// Local-frame analytical spring starting at `delayFrame`.
+pub def springAtF(delayFrame: Int, cfg: SpringConfig): Float / Ask FrameCtx = {
+  let c = Ask.ask();
+  springDelayed(c.frame, delayFrame, c.fps, cfg)
+}
+
+/// Automatic act fade-in / fade-out envelope in relative seconds.
+pub def fadeEnvelope(inSec: Float, outSec: Float): Float / Ask FrameCtx = {
+  let c = Ask.ask();
+  fadeEnvelopeF(secFrames(inSec, c.fps), secFrames(outSec, c.fps))
+}
+
+/// Automatic act fade-in / fade-out envelope in local frames.
+pub def fadeEnvelopeF(inFrames: Int, outFrames: Int): Float / Ask FrameCtx = {
+  let c = Ask.ask();
+  let aIn = if (inFrames <= 0) 1.0 else interpolateEased(c.frame, 0, inFrames, 0.0, 1.0, OutCubic);
+  let aOut = if (outFrames <= 0) 1.0
+    else interpolateEased(c.frame, c.durationFrames - outFrames, c.durationFrames - 1, 1.0, 0.0, InOutCubic);
+  clampUnit(aIn * aOut)
+}
+
+/// Run `body` under an explicit `FrameCtx`.
+pub def withFrameCtx(ctx: FrameCtx, body: () -> a / { Ask FrameCtx | e }): a / e =
+  runAsk(ctx, body)
+
+/// Temporarily override the active `Palette` inside `Ask FrameCtx` via L1 `localAsk`.
+pub def withTheme(pal: Palette, body: () -> a / { Ask FrameCtx | e }): a / { Ask FrameCtx | e } =
+  localAsk(c -> FrameCtx { ..c, palette: pal }, body)
+
+// ============================================================================
+// Unified Relative Timeline (`Act`, `Story`, `seq`, `cueAt`)
+// ============================================================================
+
+/// Implicit relative-audio origin supplied to each act's audio track via L1 `Ask CueCtx`.
+pub data CueCtx {
+  startFrame: Int,
+  fps: Int,
+  durationFrames: Int,
+} : Eq
+
+/// Emit a sound cue at `offsetSec` seconds relative to the start of the current `Act`.
+pub def cueAt(offsetSec: Float, sound: Sound): Void / { Emit AudioCue, Ask CueCtx } = {
+  let ctx = Ask.ask();
+  let f = ctx.startFrame + secFrames(offsetSec, ctx.fps);
+  Emit.emit(AudioCue { frame: if (f < 0) 0 else f, sound: sound })
+}
+
+/// Emit a sound cue at `offsetFrame` frames relative to the start of the current `Act`.
+pub def cueAtFrame(offsetFrame: Int, sound: Sound): Void / { Emit AudioCue, Ask CueCtx } = {
+  let ctx = Ask.ask();
+  let f = ctx.startFrame + offsetFrame;
+  Emit.emit(AudioCue { frame: if (f < 0) 0 else f, sound: sound })
+}
+
+/// Emit a cadence of subtle typing key clicks starting at `startSec`.
+pub def cueTyping(
+  startSec: Float,
+  count: Int,
+  stepSec: Float,
+  volume: Float,
+  basePitch: Float
+): Void / { Emit AudioCue, Ask CueCtx } = {
+  for (i = 0) {
+    if (i < count) {
+      let pitch = basePitch + intToFloat(i % 4) * 0.03;
+      cueAt(startSec + intToFloat(i) * stepSec, keyClick(pitch).vol(volume));
+      continue(i + 1)
+    }
+  }
+}
+
+/// A self-contained narrative act pairing relative-time visuals and relative-time audio.
+pub data Act {
+  name: String,
+  durationSec: Float,
+  offsetSec: Float,
+  render: () -> Void / { Emit SceneNode, Ask FrameCtx },
+  audio: () -> Void / { Emit AudioCue, Ask CueCtx },
+}
+
+/// A sequential composition of relative-timed `Act`s.
+pub data Story {
+  acts: List Act,
+}
+
+/// Construct an `Act` with duration in seconds and a declarative L1 `Emit`/`Ask` renderer.
+pub def act(
+  durationSec: Float,
+  render: () -> Void / { Emit SceneNode, Ask FrameCtx }
+): Act = Act {
+  name: "",
+  durationSec: if (isFinite(durationSec) && durationSec > 0.01) durationSec else 0.1,
+  offsetSec: 0.0,
+  render: render,
+  audio: () -> (),
+}
+
+/// Attach a name to an `Act` (`act(6.0, renderAct1).named("hero")`).
+pub def named(a: Act, name: String): Act = Act { ..a, name: name }
+
+/// Overlap this `Act` with the end of the preceding `Act` by `sec` seconds (crossfade).
+pub def overlap(a: Act, sec: Float): Act =
+  Act { ..a, offsetSec: if (isFinite(sec) && sec > 0.0) (0.0 - sec) else 0.0 }
+
+/// Insert a pause gap of `sec` seconds before this `Act`.
+pub def gap(a: Act, sec: Float): Act =
+  Act { ..a, offsetSec: if (isFinite(sec) && sec > 0.0) sec else 0.0 }
+
+/// Attach relative-timed audio cues to an `Act` (`act(6.0, ...).withAudio(() -> { cueAt(0.4, pop(440.0)) })`).
+pub def withAudio(a: Act, audioFn: () -> Void / { Emit AudioCue, Ask CueCtx }): Act =
+  Act { ..a, audio: audioFn }
+
+/// Sequence a list of `Act`s into a unified `Story`.
+pub def seq(acts: List Act): Story = Story { acts: acts }
+
+def resolveStoryWindows(story: Story, fpsVal: Int): (List (Act, Int, Int), Int) = {
+  let safeFps = clampInt(fpsVal, 1, 240);
+  let out: Vec (Act, Int, Int) = vecNew();
+  let cursor = cell 0;
+  let maxEnd = cell 0;
+  for a in story.acts {
+    let offF = clampInt(secFrames(a.offsetSec, safeFps), -10000000, 10000000);
+    let durF = clampInt(secFrames(a.durationSec, safeFps), 1, 10000000);
+    let startF = seriesNextCursor(@cursor, 0, offF);
+    vecPush(out, (a, startF, durF));
+    let nextC = seriesNextCursor(startF, durF, 0);
+    cursor <- nextC;
+    if (nextC > @maxEnd) {
+      maxEnd <- nextC
+    }
+  };
+  let total = if (@maxEnd > 0) @maxEnd else 1;
+  (vecToList(out), total)
+}
+
+/// Compute total frame count of a `Story` at `fps` via verified cursor arithmetic.
+pub def storyTotalFrames(story: Story, fpsVal: Int): Int = {
+  let (_, total) = resolveStoryWindows(story, fpsVal);
+  total
+}
+
+/// Derive a `Composition` whose `durationInFrames` automatically matches `story`.
+pub def storyComposition(id: String, width: Int, height: Int, fpsVal: Int, story: Story): Composition =
+  composition(id, width, height, fpsVal, storyTotalFrames(story, fpsVal))
+
+/// Collect all synchronized `AudioCue`s from every `Act` in `story` using their resolved relative origins.
+pub def storyAudioCues(story: Story, fpsVal: Int): List AudioCue = {
+  let safeFps = clampInt(fpsVal, 1, 240);
+  let (windows, _) = resolveStoryWindows(story, safeFps);
+  collect(() -> {
+    for (a, startF, durF) in windows {
+      let ctx = CueCtx { startFrame: startF, fps: safeFps, durationFrames: durF };
+      let audioFn = a.audio;
+      runAsk(ctx, audioFn)
+    }
+  })
+}
+
+/// Compute global keyframes from per-act relative second offsets (auto-shifts when act durations change!).
+pub def storyKeyframes(story: Story, fpsVal: Int, perActOffsetsSec: List (List Float)): List Int = {
+  let safeFps = clampInt(fpsVal, 1, 240);
+  let (windows, total) = resolveStoryWindows(story, safeFps);
+  let out: Vec Int = vecNew();
+  let curW = cell windows;
+  let curO = cell perActOffsetsSec;
+  boundary loopDone {
+    for () {
+      match (@curW, @curO) {
+        (Cons((_, startF, _), rw), Cons(offsets, ro)) -> {
+          for sec in offsets {
+            let f = clampInt(startF + secFrames(sec, safeFps), 0, total - 1);
+            vecPush(out, f)
+          };
+          curW <- rw;
+          curO <- ro
+        },
+        _ -> exit loopDone,
+      };
+      continue()
+    }
+  };
+  vecToList(out)
+}
+
+/// Evaluate all active `Act`s in `story` at `(frame, fps)` under `pal` into a deterministic `Scene`.
+pub def renderStory(
+  story: Story,
+  width: Int,
+  height: Int,
+  fpsVal: Int,
+  frame: Int,
+  pal: Palette
+): Scene =
+  renderStoryWith(story, width, height, fpsVal, frame, pal, (_, _) -> pal.bg, () -> ())
+
+/// Evaluate `story` with custom dynamic background and optional global chrome overlay.
+pub def renderStoryWith(
+  story: Story,
+  width: Int,
+  height: Int,
+  fpsVal: Int,
+  frame: Int,
+  pal: Palette,
+  bgFn: (Int, Int) -> Rgba,
+  chromeFn: () -> Void / { Emit SceneNode, Ask FrameCtx }
+): Scene = {
+  let safeFps = clampInt(fpsVal, 1, 240);
+  let (windows, total) = resolveStoryWindows(story, safeFps);
+  let f = clampInt(frame, 0, total - 1);
+  let rootCtx = FrameCtx { frame: f, globalFrame: f, fps: safeFps, durationFrames: total, palette: pal };
+  let nodes = collect(() -> {
+    runAsk(rootCtx, chromeFn);
+    for (a, startF, durF) in windows {
+      if (sequenceIsActive(f, startF, durF)) {
+        let lf = sequenceLocalFrame(f, startF, durF);
+        let ctx = FrameCtx { frame: lf, globalFrame: f, fps: safeFps, durationFrames: durF, palette: pal };
+        let renderFn = a.render;
+        runAsk(ctx, renderFn)
+      }
+    }
+  });
+  Scene {
+    width: width,
+    height: height,
+    fps: safeFps,
+    frame: f,
+    background: bgFn(f, total),
+    nodes: nodes,
+  }
+}

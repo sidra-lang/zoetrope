@@ -1,14 +1,14 @@
 // 2D / 2.5D Geometry & Verified Bounding-Box Kernels (`zoetrope.scene.geom`).
 
 use std.math.{sin, cos, pi, isFinite}
-use zoetrope.time.kernel.{clampInt, clampFloat}
+use zoetrope.time.kernel.{clampInt}
 
-pub data Point2 {
+pub data Point {
   x: Float,
   y: Float,
 } : Eq
 
-pub data Rect2 {
+pub data Bounds {
   x: Float,
   y: Float,
   w: Float,
@@ -16,7 +16,7 @@ pub data Rect2 {
 } : Eq
 
 /// 2D + 2.5D affine transform (translation, non-uniform scale, rotation, skew/tilt around anchor).
-pub data Transform2D {
+pub data Transform {
   tx: Float,
   ty: Float,
   sx: Float,
@@ -28,11 +28,40 @@ pub data Transform2D {
   anchorY: Float,
 } : Eq
 
-pub def pt(x: Float, y: Float): Point2 = Point2 { x: x, y: y }
+pub def pt(x: Float, y: Float): Point = Point { x: x, y: y }
 
-pub def rect2(x: Float, y: Float, w: Float, h: Float): Rect2 = Rect2 { x: x, y: y, w: w, h: h }
+pub def bounds(x: Float, y: Float, w: Float, h: Float): Bounds =
+  Bounds { x: x, y: y, w: w, h: h }
 
-pub def transformIdentity(): Transform2D = Transform2D {
+// ============================================================================
+// UFCS Geometry Helpers on `Bounds` & `Transform`
+// ============================================================================
+
+/// Shrink `b` symmetrically by `(dx, dy)` on each side.
+pub def inset(b: Bounds, dx: Float, dy: Float): Bounds = Bounds {
+  x: b.x + dx,
+  y: b.y + dy,
+  w: if (b.w - dx * 2.0 > 0.0) b.w - dx * 2.0 else 0.0,
+  h: if (b.h - dy * 2.0 > 0.0) b.h - dy * 2.0 else 0.0,
+}
+
+/// Shrink `b` uniformly by `pad` on all 4 edges.
+pub def insetAll(b: Bounds, pad: Float): Bounds = inset(b, pad, pad)
+
+/// Shrink `b` by explicit `(top, right, bottom, left)` padding.
+pub def insetSides(b: Bounds, top: Float, right: Float, bottom: Float, left: Float): Bounds = Bounds {
+  x: b.x + left,
+  y: b.y + top,
+  w: if (b.w - left - right > 0.0) b.w - left - right else 0.0,
+  h: if (b.h - top - bottom > 0.0) b.h - top - bottom else 0.0,
+}
+
+pub def rightEdge(b: Bounds): Float = b.x + b.w
+pub def bottomEdge(b: Bounds): Float = b.y + b.h
+pub def centerX(b: Bounds): Float = b.x + b.w * 0.5
+pub def centerY(b: Bounds): Float = b.y + b.h * 0.5
+
+pub def identity(): Transform = Transform {
   tx: 0.0,
   ty: 0.0,
   sx: 1.0,
@@ -44,19 +73,29 @@ pub def transformIdentity(): Transform2D = Transform2D {
   anchorY: 0.0,
 }
 
-pub def transformTranslate(tx: Float, ty: Float): Transform2D =
-  Transform2D { ..transformIdentity(), tx: tx, ty: ty }
+pub def translated(tr: Transform, tx: Float, ty: Float): Transform =
+  Transform { ..tr, tx: tr.tx + tx, ty: tr.ty + ty }
 
-pub def transformScaleAt(sx: Float, sy: Float, ax: Float, ay: Float): Transform2D =
-  Transform2D { ..transformIdentity(), sx: sx, sy: sy, anchorX: ax, anchorY: ay }
+pub def scaled(tr: Transform, s: Float): Transform =
+  Transform { ..tr, sx: tr.sx * s, sy: tr.sy * s }
 
-pub def transformTranslateScaleAt(
-  tx: Float, ty: Float, sx: Float, sy: Float, ax: Float, ay: Float
-): Transform2D =
-  Transform2D { ..transformIdentity(), tx: tx, ty: ty, sx: sx, sy: sy, anchorX: ax, anchorY: ay }
+pub def scaledXY(tr: Transform, sx: Float, sy: Float): Transform =
+  Transform { ..tr, sx: tr.sx * sx, sy: tr.sy * sy }
 
-/// Apply `Transform2D` to a point `(px, py)` (supports translation, scale, rotation, 2.5D skew).
-pub def applyTransformPoint(tr: Transform2D, p: Point2): Point2 = {
+pub def scaledAt(tr: Transform, sx: Float, sy: Float, ax: Float, ay: Float): Transform =
+  Transform { ..tr, sx: tr.sx * sx, sy: tr.sy * sy, anchorX: ax, anchorY: ay }
+
+pub def rotated(tr: Transform, deg: Float): Transform =
+  Transform { ..tr, rotDeg: tr.rotDeg + deg }
+
+pub def rotatedAt(tr: Transform, deg: Float, ax: Float, ay: Float): Transform =
+  Transform { ..tr, rotDeg: tr.rotDeg + deg, anchorX: ax, anchorY: ay }
+
+pub def skewed(tr: Transform, kx: Float, ky: Float): Transform =
+  Transform { ..tr, skewXDeg: tr.skewXDeg + kx, skewYDeg: tr.skewYDeg + ky }
+
+/// Apply `Transform` to a point `(px, py)` (supports translation, scale, rotation, 2.5D skew).
+pub def applyTransformPoint(tr: Transform, p: Point): Point = {
   let lx = (p.x - tr.anchorX) * tr.sx;
   let ly = (p.y - tr.anchorY) * tr.sy;
   let skX = if (tr.skewXDeg == 0.0) 0.0 else sin(tr.skewXDeg * pi() / 180.0);
@@ -73,14 +112,14 @@ pub def applyTransformPoint(tr: Transform2D, p: Point2): Point2 = {
   };
   let fx = rx + tr.anchorX + tr.tx;
   let fy = ry + tr.anchorY + tr.ty;
-  Point2 {
+  Point {
     x: if (isFinite(fx)) fx else p.x,
     y: if (isFinite(fy)) fy else p.y,
   }
 }
 
 /// Transform an axis-aligned rectangle into its world-space bounding box.
-pub def transformRectBounds(tr: Transform2D, r: Rect2): Rect2 = {
+pub def transformBounds(tr: Transform, r: Bounds): Bounds = {
   let p0 = applyTransformPoint(tr, pt(r.x, r.y));
   let p1 = applyTransformPoint(tr, pt(r.x + r.w, r.y));
   let p2 = applyTransformPoint(tr, pt(r.x, r.y + r.h));
@@ -89,7 +128,7 @@ pub def transformRectBounds(tr: Transform2D, r: Rect2): Rect2 = {
   let maxX = max4(p0.x, p1.x, p2.x, p3.x);
   let minY = min4(p0.y, p1.y, p2.y, p3.y);
   let maxY = max4(p0.y, p1.y, p2.y, p3.y);
-  Rect2 { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
+  Bounds { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
 }
 
 def min2(a: Float, b: Float): Float = if (a < b) a else b
@@ -211,8 +250,8 @@ pub verified def chartStepCeiling(rawPeak: Int): Int
   else if (rawPeak <= 12) 12
   else ((rawPeak + 3) / 4) * 4
 
-/// Convert float `Rect2` to integer pixel bounds `(x1, y1, x2, y2)` clamped to `[-32768, 32768]`.
-pub def rectToIntBounds(r: Rect2): (Int, Int, Int, Int) = {
+/// Convert float `Bounds` to integer pixel bounds `(x1, y1, x2, y2)` clamped to `[-32768, 32768]`.
+pub def boundsToIntRect(r: Bounds): (Int, Int, Int, Int) = {
   let x1 = clampInt(floatToInt(r.x), -32768, 32768);
   let y1 = clampInt(floatToInt(r.y), -32768, 32768);
   let x2 = clampInt(floatToInt(r.x + r.w + 0.999), x1, 32768);

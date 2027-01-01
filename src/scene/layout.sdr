@@ -1,0 +1,474 @@
+// Declarative Layout (`vstack`/`hstack`/`inset`), Camera Keyframes & Cursor Trajectories (`zoetrope.scene.layout`).
+// Built purely on L1 `std.eff.Emit` + `std.eff.Ask` + verified geometry/time kernels.
+
+use std.option.{Option, Some, None}
+use std.eff.{Ask, Emit}
+use std.math.{sin, abs, pi}
+use std.vec.{Vec, vecNew, vecPush, vecLen, vecAt, vecToList}
+use zoetrope.time.kernel.{clampFloat, clampUnit, clampZoom, interpolateProgress}
+use zoetrope.time.easing.{Easing, OutCubic, InOutCubic, evalEasing}
+use zoetrope.time.timeline.{FrameCtx, localSec, globalFrame}
+use zoetrope.scene.color.{Rgba, alpha}
+use zoetrope.scene.geom.{Point, Bounds, Transform, pt, bounds, inset, identity, translated, scaledAt}
+use zoetrope.scene.node.{
+  SceneNode, Rect, Circle, Line, Path, Text, RichText, Group,
+  FontFamily, FontWeight, Left, Full, Chars,
+  emit, collect, rect, circle, polygon, text, group, layer,
+  id, at, radius, fill, color, stroke, hairlineOpt, family, size, weight, align,
+  translate, transform, opacity
+}
+use zoetrope.render.font.{measureTextLine, utf8TakeChars, wrapTextLines}
+
+// ============================================================================
+// 1. Declarative Auto-Flow Layout (`vstack`, `hstack`, `padded`)
+// ============================================================================
+
+/// Estimate the intrinsic `(width, height)` footprint of a `SceneNode` for layout stacking.
+pub def nodeExtent(node: SceneNode): (Float, Float) = match node {
+  Rect(d) -> (d.w, d.h),
+  Circle(d) -> (d.r * 2.0, d.r * 2.0),
+  Line(d) -> (abs(d.x2 - d.x1), abs(d.y2 - d.y1) + d.width),
+  Path(d) -> {
+    let minX = cell 1000000.0;
+    let maxX = cell -1000000.0;
+    let minY = cell 1000000.0;
+    let maxY = cell -1000000.0;
+    let any = cell false;
+    for p in d.points {
+      any <- true;
+      if (p.x < @minX) minX <- p.x;
+      if (p.x > @maxX) maxX <- p.x;
+      if (p.y < @minY) minY <- p.y;
+      if (p.y > @maxY) maxY <- p.y
+    };
+    if (@any) (@maxX - @minX, @maxY - @minY) else (0.0, 0.0)
+  },
+  Text(d) -> {
+    let visible = match d.reveal {
+      Full -> d.text,
+      Chars(n) -> utf8TakeChars(d.text, n),
+    };
+    if (strLen(visible) == 0) {
+      (0.0, 0.0)
+    } else {
+      let lines = wrapTextLines(visible, d.maxWidth, d.family, d.size, d.weight, d.tracking);
+      let stepY = d.size * (if (d.lineHeight > 0.5) d.lineHeight else 1.32);
+      let widest = cell 0.0;
+      let cnt = cell 0;
+      for ln in lines {
+        let m = measureTextLine(ln, d.family, d.size, d.weight, d.tracking);
+        if (m.width > @widest) widest <- m.width;
+        cnt <- @cnt + 1
+      };
+      let totalH = if (@cnt <= 0) 0.0 else intToFloat(@cnt - 1) * stepY + d.size * 1.15;
+      (@widest, totalH)
+    }
+  },
+  RichText(d) -> {
+    let totalW = cell 0.0;
+    for sp in d.spans {
+      let m = measureTextLine(sp.text, d.family, d.size, sp.weight, d.tracking);
+      totalW <- @totalW + m.width
+    };
+    (@totalW, d.size * 1.2)
+  },
+  Group(d) -> {
+    let maxW = cell 0.0;
+    let maxH = cell 0.0;
+    for ch in d.children {
+      let (cw, chH) = nodeExtent(ch);
+      if (cw > @maxW) maxW <- cw;
+      if (chH > @maxH) maxH <- chH
+    };
+    (@maxW * abs(d.transform.sx), @maxH * abs(d.transform.sy))
+  },
+}
+
+/// Arrange `items` vertically starting at `(x, y)` with `gap` px between consecutive items.
+pub def vstack(x: Float, y: Float, gap: Float, items: List SceneNode): SceneNode = {
+  let placed = collect(() -> {
+    let curY = cell y;
+    for item in items {
+      let (_, h) = nodeExtent(item);
+      item.translate(x, @curY).emit();
+      curY <- @curY + h + gap
+    }
+  });
+  group(placed)
+}
+
+/// Arrange `items` horizontally starting at `(x, y)` with `gap` px between consecutive items.
+pub def hstack(x: Float, y: Float, gap: Float, items: List SceneNode): SceneNode = {
+  let placed = collect(() -> {
+    let curX = cell x;
+    for item in items {
+      let (w, _) = nodeExtent(item);
+      item.translate(@curX, y).emit();
+      curX <- @curX + w + gap
+    }
+  });
+  group(placed)
+}
+
+/// Emit-based vertical stack: collects nodes emitted by `body` and stacks them vertically.
+pub def vstackEmit(
+  x: Float,
+  y: Float,
+  gap: Float,
+  body: () -> Void / { Emit SceneNode | e }
+): SceneNode / e =
+  vstack(x, y, gap, collect(body))
+
+/// Emit-based horizontal stack: collects nodes emitted by `body` and stacks them horizontally.
+pub def hstackEmit(
+  x: Float,
+  y: Float,
+  gap: Float,
+  body: () -> Void / { Emit SceneNode | e }
+): SceneNode / e =
+  hstack(x, y, gap, collect(body))
+
+/// Evaluate `render` inside `b.inset(dx, dy)`.
+pub def padded(
+  b: Bounds,
+  dx: Float,
+  dy: Float,
+  render: Bounds -> Void / { Emit SceneNode | e }
+): Void / { Emit SceneNode | e } =
+  render(inset(b, dx, dy))
+
+// ============================================================================
+// 2. Standard Motion-Design UI Atoms (`emitBadge`, `emitBadgeRight`, `emitPulseDot`)
+// ============================================================================
+
+/// Emit a flat rounded pill badge and return its measured total width.
+pub def emitBadge(
+  prefix: String,
+  x: Float,
+  y: Float,
+  h: Float,
+  padX: Float,
+  r: Float,
+  label: String,
+  fam: FontFamily,
+  fontSize: Float,
+  wt: FontWeight,
+  bg: Rgba,
+  borderOpt: Option Rgba,
+  txtCol: Rgba
+): Float / Emit SceneNode = {
+  let m = measureTextLine(label, fam, fontSize, wt, 0.0);
+  let w = m.width + padX * 2.0;
+  rect(w, h).id(prefix + ".bg").at(x, y).radius(r).fill(bg).hairlineOpt(borderOpt).emit();
+  let ty = y + (h - m.height) * 0.5 - 1.0;
+  text(label).id(prefix + ".txt").at(x + padX, ty)
+  .family(fam).size(fontSize).weight(wt).color(txtCol).align(Left).emit();
+  w
+}
+
+/// Emit a right-aligned pill badge whose right edge lands at `rightX`, returning its width.
+pub def emitBadgeRight(
+  prefix: String,
+  rightX: Float,
+  y: Float,
+  h: Float,
+  padX: Float,
+  r: Float,
+  label: String,
+  fam: FontFamily,
+  fontSize: Float,
+  wt: FontWeight,
+  bg: Rgba,
+  borderOpt: Option Rgba,
+  txtCol: Rgba
+): Float / Emit SceneNode = {
+  let m = measureTextLine(label, fam, fontSize, wt, 0.0);
+  let w = m.width + padX * 2.0;
+  let _ = emitBadge(prefix, rightX - w, y, h, padX, r, label, fam, fontSize, wt, bg, borderOpt, txtCol);
+  w
+}
+
+/// Emit a breathing live status indicator dot driven by the implicit global clock.
+pub def emitPulseDot(
+  prefix: String,
+  cx: Float,
+  cy: Float,
+  coreR: Float,
+  col: Rgba,
+  phase: Float
+): Void / { Emit SceneNode, Ask FrameCtx } = {
+  let wave = 0.5 + 0.5 * sin(intToFloat(globalFrame()) * 0.16 + phase);
+  let haloR = coreR * (1.85 + 0.65 * wave);
+  let haloA = 0.16 + 0.22 * wave;
+  circle(haloR).id(prefix + ".halo").at(cx, cy).fill(col.alpha(haloA)).emit();
+  circle(coreR).id(prefix + ".core").at(cx, cy).fill(col).emit()
+}
+
+// ============================================================================
+// 3. Declarative Camera Keyframes (`CamKey`, `CamPose`, `withCamera`)
+// ============================================================================
+
+/// A camera focus keyframe in relative seconds (`Ask FrameCtx`).
+pub data CamKey {
+  atSec: Float,
+  focusX: Float,
+  focusY: Float,
+  zoom: Float,
+  ease: Easing,
+} : Eq
+
+pub data CamPose {
+  focusX: Float,
+  focusY: Float,
+  zoom: Float,
+} : Eq
+
+/// Create a camera keyframe focusing on `(focusX, focusY)` at `zoom` (`1.0` = unzoomed).
+pub def camKey(atSec: Float, focusX: Float, focusY: Float, zoom: Float): CamKey = CamKey {
+  atSec: atSec,
+  focusX: focusX,
+  focusY: focusY,
+  zoom: clampZoom(zoom),
+  ease: InOutCubic,
+}
+
+/// Override the arrival easing curve on a `CamKey`.
+pub def withCamEase(k: CamKey, e: Easing): CamKey = CamKey { ..k, ease: e }
+
+/// Evaluate piecewise eased camera pose at an explicit time `tSec`.
+pub def evalCameraAt(keys: List CamKey, tSec: Float, viewportW: Float, viewportH: Float): CamPose = {
+  let kv: Vec CamKey = vecNew();
+  for k in keys {
+    vecPush(kv, k)
+  };
+  let n = vecLen(kv);
+  if (n == 0) {
+    CamPose { focusX: viewportW * 0.5, focusY: viewportH * 0.5, zoom: 1.0 }
+  } else if (n == 1) {
+    let k0 = vecAt(kv, 0);
+    CamPose { focusX: k0.focusX, focusY: k0.focusY, zoom: clampZoom(k0.zoom) }
+  } else {
+    let first = vecAt(kv, 0);
+    let last = vecAt(kv, n - 1);
+    if (tSec <= first.atSec) {
+      CamPose { focusX: first.focusX, focusY: first.focusY, zoom: clampZoom(first.zoom) }
+    } else if (tSec >= last.atSec) {
+      CamPose { focusX: last.focusX, focusY: last.focusY, zoom: clampZoom(last.zoom) }
+    } else {
+      let idx = cell 0;
+      boundary found {
+        for (i = 0) {
+          if (i + 1 < n) {
+            if (tSec <= vecAt(kv, i + 1).atSec) {
+              idx <- i;
+              exit found
+            };
+            continue(i + 1)
+          }
+        }
+      };
+      let a = vecAt(kv, @idx);
+      let b = vecAt(kv, @idx + 1);
+      let p = evalEasing(b.ease, interpolateProgress(tSec, a.atSec, b.atSec));
+      CamPose {
+        focusX: a.focusX + (b.focusX - a.focusX) * p,
+        focusY: a.focusY + (b.focusY - a.focusY) * p,
+        zoom: clampZoom(a.zoom + (b.zoom - a.zoom) * p),
+      }
+    }
+  }
+}
+
+/// Evaluate camera keyframes against the implicit `FrameCtx` (`localSec()`).
+pub def evalCamera(keys: List CamKey, viewportW: Float, viewportH: Float): CamPose / Ask FrameCtx =
+  evalCameraAt(keys, localSec(), viewportW, viewportH)
+
+/// Convert a `CamPose` into the exact world-to-viewport `Transform`.
+pub def cameraTransform(pose: CamPose, viewportW: Float, viewportH: Float): Transform = {
+  let z = clampZoom(pose.zoom);
+  let dx = viewportW * 0.5 - pose.focusX;
+  let dy = viewportH * 0.5 - pose.focusY;
+  identity().scaledAt(z, z, pose.focusX, pose.focusY).translated(dx, dy)
+}
+
+/// Render `body` through a declarative keyframed camera lens.
+pub def withCamera(
+  name: String,
+  keys: List CamKey,
+  viewportW: Float,
+  viewportH: Float,
+  body: () -> Void / { Emit SceneNode, Ask FrameCtx | e }
+): Void / { Emit SceneNode, Ask FrameCtx | e } = {
+  let pose = evalCamera(keys, viewportW, viewportH);
+  let tr = cameraTransform(pose, viewportW, viewportH);
+  layer(name, body).transform(tr).emit()
+}
+
+// ============================================================================
+// 4. Declarative Cursor Trajectory (`CursorAction`, `CursorKey`, `emitCursor`)
+// ============================================================================
+
+pub data CursorAction {
+  Move,
+  Hover,
+  Click,
+} : Eq
+
+pub data CursorKey {
+  atSec: Float,
+  x: Float,
+  y: Float,
+  action: CursorAction,
+  ease: Easing,
+} : Eq
+
+pub data CursorPose {
+  x: Float,
+  y: Float,
+  press: Float,
+  opacity: Float,
+} : Eq
+
+pub def cursorMove(atSec: Float, x: Float, y: Float): CursorKey =
+  CursorKey { atSec: atSec, x: x, y: y, action: Move, ease: InOutCubic }
+
+pub def cursorHover(atSec: Float, x: Float, y: Float): CursorKey =
+  CursorKey { atSec: atSec, x: x, y: y, action: Hover, ease: OutCubic }
+
+pub def cursorClick(atSec: Float, x: Float, y: Float): CursorKey =
+  CursorKey { atSec: atSec, x: x, y: y, action: Click, ease: InOutCubic }
+
+pub def withCursorEase(k: CursorKey, e: Easing): CursorKey = CursorKey { ..k, ease: e }
+
+/// Evaluate a declarative cursor trajectory at explicit time `tSec` with smooth enter/exit fades and click dip.
+pub def evalCursorAt(keys: List CursorKey, tSec: Float, fadeSec: Float): CursorPose = {
+  let kv: Vec CursorKey = vecNew();
+  for k in keys {
+    vecPush(kv, k)
+  };
+  let n = vecLen(kv);
+  if (n == 0) {
+    CursorPose { x: 0.0, y: 0.0, press: 0.0, opacity: 0.0 }
+  } else {
+    let first = vecAt(kv, 0);
+    let last = vecAt(kv, n - 1);
+    let safeFade = if (fadeSec > 0.01) fadeSec else 0.16;
+    let holdAfterLast = match last.action {
+      Click -> 0.18,
+      _ -> 0.0,
+    };
+    let exitStart = last.atSec + holdAfterLast;
+    if (tSec < first.atSec - 0.001 || tSec > exitStart + safeFade) {
+      CursorPose { x: first.x, y: first.y, press: 0.0, opacity: 0.0 }
+    } else {
+      let enterA = evalEasing(OutCubic, interpolateProgress(tSec, first.atSec, first.atSec + safeFade));
+      let exitA = if (tSec <= exitStart) 1.0
+        else 1.0 - evalEasing(OutCubic, interpolateProgress(tSec, exitStart, exitStart + safeFade));
+      let op = clampUnit(enterA * exitA);
+
+      // Piecewise eased position
+      let (px, py) = if (n == 1 || tSec <= first.atSec) {
+        (first.x, first.y)
+      } else if (tSec >= last.atSec) {
+        (last.x, last.y)
+      } else {
+        let idx = cell 0;
+        boundary found {
+          for (i = 0) {
+            if (i + 1 < n) {
+              if (tSec <= vecAt(kv, i + 1).atSec) {
+                idx <- i;
+                exit found
+              };
+              continue(i + 1)
+            }
+          }
+        };
+        let a = vecAt(kv, @idx);
+        let b = vecAt(kv, @idx + 1);
+        let p = evalEasing(b.ease, interpolateProgress(tSec, a.atSec, b.atSec));
+        (a.x + (b.x - a.x) * p, a.y + (b.y - a.y) * p)
+      };
+
+      // Smooth 140ms tactile click press dip around every `Click` keyframe.
+      let maxPress = cell 0.0;
+      for (ci = 0) {
+        if (ci < n) {
+          let ck = vecAt(kv, ci);
+          match ck.action {
+            Click -> {
+              let dt = tSec - ck.atSec;
+              if (dt >= 0.0 && dt <= 0.16) {
+                let dip = sin((dt / 0.16) * pi());
+                if (dip > @maxPress) maxPress <- dip
+              }
+            },
+            _ -> (),
+          };
+          continue(ci + 1)
+        }
+      };
+
+      CursorPose { x: px, y: py, press: clampUnit(@maxPress), opacity: op }
+    }
+  }
+}
+
+/// Evaluate cursor trajectory against the implicit `FrameCtx`.
+pub def evalCursor(keys: List CursorKey): CursorPose / Ask FrameCtx =
+  evalCursorAt(keys, localSec(), 0.18)
+
+/// Render a crisp pure-SDF macOS-style vector pointer cursor at `(x, y)` with scale & click press.
+pub def pointerNode(
+  name: String,
+  x: Float,
+  y: Float,
+  scale: Float,
+  fillCol: Rgba,
+  strokeCol: Rgba
+): SceneNode = {
+  let sc = clampFloat(scale, 0.70, 2.2) * 1.35;
+  polygon([
+    pt(x, y),
+    pt(x, y + 25.0 * sc),
+    pt(x + 6.4 * sc, y + 19.2 * sc),
+    pt(x + 11.4 * sc, y + 29.0 * sc),
+    pt(x + 15.0 * sc, y + 27.2 * sc),
+    pt(x + 10.2 * sc, y + 17.6 * sc),
+    pt(x + 18.6 * sc, y + 17.0 * sc),
+  ]).id(name).fill(fillCol).stroke(strokeCol, 2.2)
+}
+
+/// Emit a declarative keyframed pointer cursor (including smooth enter/exit fade & click press).
+pub def emitCursor(
+  name: String,
+  keys: List CursorKey,
+  scale: Float,
+  fillCol: Rgba,
+  strokeCol: Rgba
+): Void / { Emit SceneNode, Ask FrameCtx } = {
+  let pose = evalCursor(keys);
+  if (pose.opacity > 0.01) {
+    let sc = scale * (1.0 - 0.14 * pose.press);
+    pointerNode(name, pose.x, pose.y, sc, fillCol, strokeCol)
+    .opacity(pose.opacity)
+    .emit()
+  }
+}
+
+/// Emit a crisp expanding click ripple ring anchored at `(x, y)` firing at `clickAtSec`.
+pub def emitCursorRipple(
+  name: String,
+  x: Float,
+  y: Float,
+  clickAtSec: Float,
+  col: Rgba
+): Void / { Emit SceneNode, Ask FrameCtx } = {
+  let dt = localSec() - clickAtSec;
+  if (dt >= 0.0 && dt <= 0.36) {
+    let u = evalEasing(OutCubic, clampUnit(dt / 0.36));
+    let r = 8.0 + u * 28.0;
+    let a = (1.0 - u) * 0.55;
+    circle(r).id(name).at(x, y).stroke(col.alpha(a), 2.2).emit()
+  }
+}

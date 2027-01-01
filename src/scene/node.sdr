@@ -1,19 +1,65 @@
-// Declarative 2D + 2.5D Scene Graph IR (`zoetrope.scene.node`).
+// Declarative 2D + 2.5D Scene Graph IR, L1 `std.eff.Emit` Builders & UFCS Modifiers (`zoetrope.scene.node`).
+// Closed ADTs eliminate all sentinel values (`revealChars < 0`, bare Int weights, bare String roles).
 
 use std.option.{Option, Some, None}
-use zoetrope.scene.color.{Rgba, rgb, rgba, transparent}
-use zoetrope.scene.geom.{Point2, Rect2, Transform2D, transformIdentity}
+use std.eff.{Emit}
+use std.vec.{Vec, vecNew, vecPush, vecToList}
+use zoetrope.time.kernel.{clampUnit}
+use zoetrope.scene.color.{Rgba, rgba, transparent}
+use zoetrope.scene.geom.{Point, Bounds, Transform, identity, translated, scaledAt, rotatedAt}
+
+// ============================================================================
+// Closed Domain ADTs (Zero Magic Ints, Zero Sentinel Strings)
+// ============================================================================
 
 pub data FontFamily {
-  FontSans,
-  FontMono,
-  FontDisplay,
+  Sans,
+  Mono,
+  Display,
 } : Eq
 
+pub data FontWeight {
+  Light,
+  Regular,
+  Medium,
+  SemiBold,
+  Bold,
+  ExtraBold,
+} : Eq
+
+/// Verified mapping from `FontWeight` to CSS/CoreText numeric weight (`300..800`).
+pub verified def fontWeightValue(w: FontWeight): Int
+  ensures v -> v >= 100 && v <= 900
+= match w {
+  Light -> 300,
+  Regular -> 400,
+  Medium -> 500,
+  SemiBold -> 600,
+  Bold -> 700,
+  ExtraBold -> 800,
+}
+
 pub data TextAlign {
-  AlignLeft,
-  AlignCenter,
-  AlignRight,
+  Left,
+  Center,
+  Right,
+} : Eq
+
+/// Explicit typewriter reveal state (replaces `< 0` sentinel).
+pub data TextReveal {
+  Full,
+  Chars(Int),
+} : Eq
+
+/// Semantic surface role for `inspectScene` (replaces bare `"surface"`/`"card"` strings).
+pub data InspectRole {
+  Surface,
+  Card,
+} : Eq
+
+pub data LineStyle {
+  Solid,
+  Dashed,
 } : Eq
 
 pub data Stroke {
@@ -29,87 +75,109 @@ pub data Shadow {
   color: Rgba,
 } : Eq
 
+pub data TextHighlight {
+  word: String,
+  color: Rgba,
+  bg: Option Rgba,
+} : Eq
+
 pub data TextSpan {
   text: String,
   color: Rgba,
-  weight: Int,
+  weight: FontWeight,
 } : Eq
 
+// ============================================================================
+// Record Payloads & Scene Graph ADT
+// ============================================================================
+
+pub data RectData {
+  id: String,
+  x: Float,
+  y: Float,
+  w: Float,
+  h: Float,
+  radius: Float,
+  fill: Rgba,
+  stroke: Option Stroke,
+  shadow: Option Shadow,
+  role: InspectRole,
+}
+
+pub data CircleData {
+  id: String,
+  cx: Float,
+  cy: Float,
+  r: Float,
+  fill: Rgba,
+  stroke: Option Stroke,
+  shadow: Option Shadow,
+}
+
+pub data LineData {
+  id: String,
+  x1: Float,
+  y1: Float,
+  x2: Float,
+  y2: Float,
+  color: Rgba,
+  width: Float,
+  style: LineStyle,
+}
+
+pub data PathData {
+  id: String,
+  points: List Point,
+  closed: Bool,
+  fill: Option Rgba,
+  stroke: Option Stroke,
+}
+
+pub data TextData {
+  id: String,
+  x: Float,
+  y: Float,
+  maxWidth: Option Float,
+  maxHeight: Option Float,
+  text: String,
+  family: FontFamily,
+  size: Float,
+  weight: FontWeight,
+  tracking: Float,
+  lineHeight: Float,
+  color: Rgba,
+  align: TextAlign,
+  reveal: TextReveal,
+  highlight: Option TextHighlight,
+}
+
+pub data RichTextData {
+  id: String,
+  x: Float,
+  y: Float,
+  spans: List TextSpan,
+  family: FontFamily,
+  size: Float,
+  tracking: Float,
+  maxWidth: Option Float,
+}
+
+pub data GroupData {
+  id: String,
+  transform: Transform,
+  opacity: Float,
+  clip: Option Bounds,
+  children: List SceneNode,
+}
+
 pub data SceneNode {
-  NodeRect {
-    id: String,
-    x: Float,
-    y: Float,
-    w: Float,
-    h: Float,
-    radius: Float,
-    fill: Rgba,
-    stroke: Option Stroke,
-    shadow: Option Shadow,
-    inspectRole: String,
-  },
-  NodeCircle {
-    id: String,
-    cx: Float,
-    cy: Float,
-    r: Float,
-    fill: Rgba,
-    stroke: Option Stroke,
-    shadow: Option Shadow,
-  },
-  NodeLine {
-    id: String,
-    x1: Float,
-    y1: Float,
-    x2: Float,
-    y2: Float,
-    color: Rgba,
-    width: Float,
-    dashed: Bool,
-  },
-  NodePath {
-    id: String,
-    points: List Point2,
-    closed: Bool,
-    fill: Option Rgba,
-    stroke: Option Stroke,
-  },
-  NodeText {
-    id: String,
-    x: Float,
-    y: Float,
-    maxWidth: Float,
-    maxHeight: Float,
-    text: String,
-    family: FontFamily,
-    size: Float,
-    weight: Int,
-    tracking: Float,
-    lineHeight: Float,
-    color: Rgba,
-    align: TextAlign,
-    revealChars: Int, // < 0 means full text; >= 0 shows first N UTF-8 code points
-    highlightWord: String,
-    highlightColor: Rgba,
-    highlightBg: Option Rgba,
-  },
-  NodeRichText {
-    id: String,
-    x: Float,
-    y: Float,
-    spans: List TextSpan,
-    family: FontFamily,
-    size: Float,
-    tracking: Float,
-    maxWidth: Float,
-  },
-  NodeGroup {
-    id: String,
-    transform: Transform2D,
-    opacity: Float,
-    clip: Option Rect2,
-    children: List SceneNode,
-  },
+  Rect(RectData),
+  Circle(CircleData),
+  Line(LineData),
+  Path(PathData),
+  Text(TextData),
+  RichText(RichTextData),
+  Group(GroupData),
 }
 
 /// Root evaluated frame scene.
@@ -123,171 +191,184 @@ pub data Scene {
 }
 
 // ============================================================================
-// Ergonomic Builders
+// L1 Zero-Cost `std.eff.Emit` Collection Primitives
 // ============================================================================
 
-pub def stroke(color: Rgba, width: Float): Stroke = Stroke { color: color, width: width }
+/// Emit any item to the enclosing `Emit a` handler (supports both `emit(x)` and UFCS `x.emit()`).
+pub def emit(item: a): Void / Emit a = Emit.emit(item)
 
-pub def hairline(color: Rgba): Stroke = Stroke { color: color, width: 1.0 }
+/// Emit `Some(x)` or do nothing on `None`.
+pub def emitOpt(item: Option a): Void / Emit a = match item {
+  Some(x) -> Emit.emit(x),
+  None -> (),
+}
+
+/// Emit every item in a list in order.
+pub def emitAll(items: List a): Void / Emit a = {
+  for x in items {
+    Emit.emit(x)
+  }
+}
+
+/// Pure L1 tail-resumptive handler collecting all `Emit a` items into a `Vec a`.
+pub def collectVec(body: () -> Void / { Emit a | e }): Vec a / e = {
+  let acc: Vec a = vecNew();
+  match body() {
+    effect Emit.emit(item) -> {
+      vecPush (acc, item);
+      resume (())
+    },
+  };
+  acc
+}
+
+/// Pure L1 tail-resumptive handler collecting all `Emit a` items into a `List a`.
+pub def collect(body: () -> Void / { Emit a | e }): List a / e =
+  vecToList(collectVec(body))
+
+// ============================================================================
+// Style & Span Helpers
+// ============================================================================
 
 /// Restrained soft diffused elevation shadow (floating surfaces only).
-pub def softShadow(offsetY: Float, blur: Float, alpha: Int): Shadow = Shadow {
+pub def softShadow(offsetY: Float, blur: Float, alphaVal: Int): Shadow = Shadow {
   offsetX: 0.0,
   offsetY: offsetY,
   blur: blur,
   spread: 0.0,
-  color: rgba(0, 0, 0, alpha),
+  color: rgba(0, 0, 0, alphaVal),
 }
 
-pub def span(text: String, color: Rgba, weight: Int): TextSpan =
-  TextSpan { text: text, color: color, weight: weight }
+pub def span(content: String, color: Rgba, weight: FontWeight): TextSpan =
+  TextSpan { text: content, color: color, weight: weight }
 
-pub def rectNode(
-  id: String,
-  x: Float,
-  y: Float,
-  w: Float,
-  h: Float,
-  radius: Float,
-  fill: Rgba,
-  st: Option Stroke,
-  sh: Option Shadow
-): SceneNode = NodeRect {
-  id: id,
-  x: x,
-  y: y,
+// ============================================================================
+// Minimal Fluent Constructors
+// ============================================================================
+
+pub def rect(w: Float, h: Float): SceneNode = Rect(RectData {
+  id: "",
+  x: 0.0,
+  y: 0.0,
   w: w,
   h: h,
-  radius: radius,
-  fill: fill,
-  stroke: st,
-  shadow: sh,
-  inspectRole: "surface",
-}
-
-pub def rectCard(
-  id: String,
-  x: Float,
-  y: Float,
-  w: Float,
-  h: Float,
-  radius: Float,
-  fill: Rgba,
-  st: Option Stroke,
-  sh: Option Shadow
-): SceneNode = NodeRect {
-  id: id,
-  x: x,
-  y: y,
-  w: w,
-  h: h,
-  radius: radius,
-  fill: fill,
-  stroke: st,
-  shadow: sh,
-  inspectRole: "card",
-}
-
-pub def circleNode(
-  id: String,
-  cx: Float,
-  cy: Float,
-  r: Float,
-  fill: Rgba,
-  st: Option Stroke
-): SceneNode = NodeCircle {
-  id: id,
-  cx: cx,
-  cy: cy,
-  r: r,
-  fill: fill,
-  stroke: st,
+  radius: 0.0,
+  fill: transparent(),
+  stroke: None,
   shadow: None,
-}
+  role: Surface,
+})
 
-pub def lineNode(
-  id: String,
-  x1: Float,
-  y1: Float,
-  x2: Float,
-  y2: Float,
-  color: Rgba,
-  width: Float
-): SceneNode = NodeLine {
-  id: id,
+pub def card(w: Float, h: Float): SceneNode = Rect(RectData {
+  id: "",
+  x: 0.0,
+  y: 0.0,
+  w: w,
+  h: h,
+  radius: 0.0,
+  fill: transparent(),
+  stroke: None,
+  shadow: None,
+  role: Card,
+})
+
+pub def circle(r: Float): SceneNode = Circle(CircleData {
+  id: "",
+  cx: 0.0,
+  cy: 0.0,
+  r: r,
+  fill: transparent(),
+  stroke: None,
+  shadow: None,
+})
+
+pub def line(x1: Float, y1: Float, x2: Float, y2: Float): SceneNode = Line(LineData {
+  id: "",
   x1: x1,
   y1: y1,
   x2: x2,
   y2: y2,
-  color: color,
-  width: width,
-  dashed: false,
-}
+  color: transparent(),
+  width: 1.0,
+  style: Solid,
+})
 
-pub def dashedLineNode(
-  id: String,
-  x1: Float,
-  y1: Float,
-  x2: Float,
-  y2: Float,
-  color: Rgba,
-  width: Float
-): SceneNode = NodeLine {
-  id: id,
+pub def dashedLine(x1: Float, y1: Float, x2: Float, y2: Float): SceneNode = Line(LineData {
+  id: "",
   x1: x1,
   y1: y1,
   x2: x2,
   y2: y2,
-  color: color,
-  width: width,
-  dashed: true,
-}
+  color: transparent(),
+  width: 1.0,
+  style: Dashed,
+})
 
-pub def textNode(
-  id: String,
-  x: Float,
-  y: Float,
-  text: String,
-  family: FontFamily,
-  size: Float,
-  weight: Int,
-  color: Rgba,
-  align: TextAlign
-): SceneNode = NodeText {
-  id: id,
-  x: x,
-  y: y,
-  maxWidth: 0.0,
-  maxHeight: 0.0,
-  text: text,
-  family: family,
-  size: size,
-  weight: weight,
+pub def path(points: List Point): SceneNode = Path(PathData {
+  id: "",
+  points: points,
+  closed: false,
+  fill: None,
+  stroke: None,
+})
+
+pub def polygon(points: List Point): SceneNode = Path(PathData {
+  id: "",
+  points: points,
+  closed: true,
+  fill: None,
+  stroke: None,
+})
+
+pub def text(content: String): SceneNode = Text(TextData {
+  id: "",
+  x: 0.0,
+  y: 0.0,
+  maxWidth: None,
+  maxHeight: None,
+  text: content,
+  family: Sans,
+  size: 16.0,
+  weight: Regular,
   tracking: 0.0,
   lineHeight: 1.32,
-  color: color,
-  align: align,
-  revealChars: -1,
-  highlightWord: "",
-  highlightColor: color,
-  highlightBg: None,
-}
+  color: rgba(255, 255, 255, 255),
+  align: Left,
+  reveal: Full,
+  highlight: None,
+})
 
-pub def groupNode(
-  id: String,
-  tr: Transform2D,
-  opacity: Float,
-  clip: Option Rect2,
-  children: List SceneNode
-): SceneNode = NodeGroup {
-  id: id,
-  transform: tr,
-  opacity: opacity,
-  clip: clip,
+pub def richText(spans: List TextSpan): SceneNode = RichText(RichTextData {
+  id: "",
+  x: 0.0,
+  y: 0.0,
+  spans: spans,
+  family: Sans,
+  size: 16.0,
+  tracking: 0.0,
+  maxWidth: None,
+})
+
+pub def group(children: List SceneNode): SceneNode = Group(GroupData {
+  id: "",
+  transform: identity(),
+  opacity: 1.0,
+  clip: None,
   children: children,
-}
+})
 
-pub def canvasScene(
+/// Collect emitted child nodes into a named `Group` ready for UFCS transforms/opacity/clip.
+pub def layer(name: String, body: () -> Void / { Emit SceneNode | e }): SceneNode / e =
+  Group(GroupData {
+    id: name,
+    transform: identity(),
+    opacity: 1.0,
+    clip: None,
+    children: collect(body),
+  })
+
+/// Build a `Scene` from an explicit `List SceneNode`.
+pub def sceneFromNodes(
   width: Int,
   height: Int,
   fps: Int,
@@ -301,4 +382,257 @@ pub def canvasScene(
   frame: frame,
   background: background,
   nodes: nodes,
+}
+
+/// Build a `Scene` directly from an L1 `Emit SceneNode` block.
+pub def scene(
+  width: Int,
+  height: Int,
+  fps: Int,
+  frame: Int,
+  background: Rgba,
+  body: () -> Void / { Emit SceneNode | e }
+): Scene / e = Scene {
+  width: width,
+  height: height,
+  fps: fps,
+  frame: frame,
+  background: background,
+  nodes: collect(body),
+}
+
+// ============================================================================
+// UFCS Fluent Modifiers on `SceneNode` (Carafe-Style Chaining)
+// ============================================================================
+
+pub def id(n: SceneNode, name: String): SceneNode = match n {
+  Rect(d) -> Rect(RectData { ..d, id: name }),
+  Circle(d) -> Circle(CircleData { ..d, id: name }),
+  Line(d) -> Line(LineData { ..d, id: name }),
+  Path(d) -> Path(PathData { ..d, id: name }),
+  Text(d) -> Text(TextData { ..d, id: name }),
+  RichText(d) -> RichText(RichTextData { ..d, id: name }),
+  Group(d) -> Group(GroupData { ..d, id: name }),
+}
+
+pub def at(n: SceneNode, x: Float, y: Float): SceneNode = match n {
+  Rect(d) -> Rect(RectData { ..d, x: x, y: y }),
+  Circle(d) -> Circle(CircleData { ..d, cx: x, cy: y }),
+  Text(d) -> Text(TextData { ..d, x: x, y: y }),
+  RichText(d) -> RichText(RichTextData { ..d, x: x, y: y }),
+  Group(d) -> Group(GroupData { ..d, transform: d.transform.translated(x, y) }),
+  other -> other,
+}
+
+pub def radius(n: SceneNode, r: Float): SceneNode = match n {
+  Rect(d) -> Rect(RectData { ..d, radius: r }),
+  Circle(d) -> Circle(CircleData { ..d, r: r }),
+  other -> other,
+}
+
+pub def pill(n: SceneNode): SceneNode = match n {
+  Rect(d) -> Rect(RectData { ..d, radius: (if (d.w < d.h) d.w else d.h) * 0.5 }),
+  other -> other,
+}
+
+pub def fill(n: SceneNode, c: Rgba): SceneNode = match n {
+  Rect(d) -> Rect(RectData { ..d, fill: c }),
+  Circle(d) -> Circle(CircleData { ..d, fill: c }),
+  Path(d) -> Path(PathData { ..d, fill: Some(c) }),
+  Line(d) -> Line(LineData { ..d, color: c }),
+  other -> other,
+}
+
+pub def fillOpt(n: SceneNode, opt: Option Rgba): SceneNode = match n {
+  Path(d) -> Path(PathData { ..d, fill: opt }),
+  Rect(d) -> match opt { Some(c) -> Rect(RectData { ..d, fill: c }), None -> n },
+  Circle(d) -> match opt { Some(c) -> Circle(CircleData { ..d, fill: c }), None -> n },
+  other -> other,
+}
+
+pub def color(n: SceneNode, c: Rgba): SceneNode = match n {
+  Text(d) -> Text(TextData { ..d, color: c }),
+  Line(d) -> Line(LineData { ..d, color: c }),
+  Rect(d) -> Rect(RectData { ..d, fill: c }),
+  Circle(d) -> Circle(CircleData { ..d, fill: c }),
+  other -> other,
+}
+
+pub def stroke(n: SceneNode, c: Rgba, w: Float): SceneNode = {
+  let st = Some(Stroke { color: c, width: w });
+  match n {
+    Rect(d) -> Rect(RectData { ..d, stroke: st }),
+    Circle(d) -> Circle(CircleData { ..d, stroke: st }),
+    Path(d) -> Path(PathData { ..d, stroke: st }),
+    Line(d) -> Line(LineData { ..d, color: c, width: w }),
+    other -> other,
+  }
+}
+
+pub def strokeOpt(n: SceneNode, opt: Option Stroke): SceneNode = match n {
+  Rect(d) -> Rect(RectData { ..d, stroke: opt }),
+  Circle(d) -> Circle(CircleData { ..d, stroke: opt }),
+  Path(d) -> Path(PathData { ..d, stroke: opt }),
+  other -> other,
+}
+
+pub def hairline(n: SceneNode, c: Rgba): SceneNode = stroke(n, c, 1.0)
+
+pub def hairlineOpt(n: SceneNode, opt: Option Rgba): SceneNode = match opt {
+  Some(c) -> stroke(n, c, 1.0),
+  None -> n,
+}
+
+pub def shadow(n: SceneNode, sh: Shadow): SceneNode = match n {
+  Rect(d) -> Rect(RectData { ..d, shadow: Some(sh) }),
+  Circle(d) -> Circle(CircleData { ..d, shadow: Some(sh) }),
+  other -> other,
+}
+
+pub def shadowOpt(n: SceneNode, opt: Option Shadow): SceneNode = match n {
+  Rect(d) -> Rect(RectData { ..d, shadow: opt }),
+  Circle(d) -> Circle(CircleData { ..d, shadow: opt }),
+  other -> other,
+}
+
+pub def elevation(n: SceneNode, offsetY: Float, blur: Float, alphaVal: Int): SceneNode =
+  shadow(n, softShadow(offsetY, blur, alphaVal))
+
+pub def role(n: SceneNode, r: InspectRole): SceneNode = match n {
+  Rect(d) -> Rect(RectData { ..d, role: r }),
+  other -> other,
+}
+
+pub def closed(n: SceneNode): SceneNode = match n {
+  Path(d) -> Path(PathData { ..d, closed: true }),
+  other -> other,
+}
+
+pub def dashed(n: SceneNode): SceneNode = match n {
+  Line(d) -> Line(LineData { ..d, style: Dashed }),
+  other -> other,
+}
+
+pub def lineWidth(n: SceneNode, w: Float): SceneNode = match n {
+  Line(d) -> Line(LineData { ..d, width: w }),
+  Path(d) -> match d.stroke {
+    Some(s) -> Path(PathData { ..d, stroke: Some(Stroke { color: s.color, width: w }) }),
+    None -> n,
+  },
+  other -> other,
+}
+
+pub def family(n: SceneNode, f: FontFamily): SceneNode = match n {
+  Text(d) -> Text(TextData { ..d, family: f }),
+  RichText(d) -> RichText(RichTextData { ..d, family: f }),
+  other -> other,
+}
+
+pub def sans(n: SceneNode): SceneNode = family(n, Sans)
+pub def mono(n: SceneNode): SceneNode = family(n, Mono)
+pub def display(n: SceneNode): SceneNode = family(n, Display)
+
+pub def size(n: SceneNode, s: Float): SceneNode = match n {
+  Text(d) -> Text(TextData { ..d, size: s }),
+  RichText(d) -> RichText(RichTextData { ..d, size: s }),
+  other -> other,
+}
+
+pub def weight(n: SceneNode, w: FontWeight): SceneNode = match n {
+  Text(d) -> Text(TextData { ..d, weight: w }),
+  other -> other,
+}
+
+pub def align(n: SceneNode, a: TextAlign): SceneNode = match n {
+  Text(d) -> Text(TextData { ..d, align: a }),
+  other -> other,
+}
+
+pub def tracking(n: SceneNode, t: Float): SceneNode = match n {
+  Text(d) -> Text(TextData { ..d, tracking: t }),
+  RichText(d) -> RichText(RichTextData { ..d, tracking: t }),
+  other -> other,
+}
+
+pub def lineHeight(n: SceneNode, lh: Float): SceneNode = match n {
+  Text(d) -> Text(TextData { ..d, lineHeight: lh }),
+  other -> other,
+}
+
+pub def maxWidth(n: SceneNode, w: Float): SceneNode = match n {
+  Text(d) -> Text(TextData { ..d, maxWidth: if (w > 0.0) Some(w) else None }),
+  RichText(d) -> RichText(RichTextData { ..d, maxWidth: if (w > 0.0) Some(w) else None }),
+  other -> other,
+}
+
+pub def maxHeight(n: SceneNode, h: Float): SceneNode = match n {
+  Text(d) -> Text(TextData { ..d, maxHeight: if (h > 0.0) Some(h) else None }),
+  other -> other,
+}
+
+pub def box(n: SceneNode, w: Float, h: Float): SceneNode =
+  n.maxWidth(w).maxHeight(h)
+
+pub def reveal(n: SceneNode, r: TextReveal): SceneNode = match n {
+  Text(d) -> Text(TextData { ..d, reveal: r }),
+  other -> other,
+}
+
+pub def highlight(n: SceneNode, word: String, col: Rgba): SceneNode = match n {
+  Text(d) -> Text(TextData { ..d, highlight: Some(TextHighlight { word: word, color: col, bg: None }) }),
+  other -> other,
+}
+
+pub def highlightPill(n: SceneNode, word: String, col: Rgba, bg: Rgba): SceneNode = match n {
+  Text(d) -> Text(TextData { ..d, highlight: Some(TextHighlight { word: word, color: col, bg: Some(bg) }) }),
+  other -> other,
+}
+
+def ensureGroup(n: SceneNode): GroupData = match n {
+  Group(d) -> d,
+  other -> GroupData {
+    id: "",
+    transform: identity(),
+    opacity: 1.0,
+    clip: None,
+    children: [other],
+  },
+}
+
+pub def opacity(n: SceneNode, a: Float): SceneNode = {
+  let g = ensureGroup(n);
+  Group(GroupData { ..g, opacity: clampUnit(g.opacity * clampUnit(a)) })
+}
+
+pub def clip(n: SceneNode, r: Bounds): SceneNode = {
+  let g = ensureGroup(n);
+  Group(GroupData { ..g, clip: Some(r) })
+}
+
+pub def clipOpt(n: SceneNode, opt: Option Bounds): SceneNode = match opt {
+  Some(r) -> clip(n, r),
+  None -> n,
+}
+
+pub def transform(n: SceneNode, tr: Transform): SceneNode = {
+  let g = ensureGroup(n);
+  Group(GroupData { ..g, transform: tr })
+}
+
+pub def translate(n: SceneNode, dx: Float, dy: Float): SceneNode = {
+  let g = ensureGroup(n);
+  Group(GroupData { ..g, transform: g.transform.translated(dx, dy) })
+}
+
+pub def scaleAt(n: SceneNode, sx: Float, sy: Float, ax: Float, ay: Float): SceneNode = {
+  let g = ensureGroup(n);
+  Group(GroupData { ..g, transform: g.transform.scaledAt(sx, sy, ax, ay) })
+}
+
+pub def scaleUniform(n: SceneNode, s: Float, ax: Float, ay: Float): SceneNode =
+  scaleAt(n, s, s, ax, ay)
+
+pub def rotateAt(n: SceneNode, deg: Float, ax: Float, ay: Float): SceneNode = {
+  let g = ensureGroup(n);
+  Group(GroupData { ..g, transform: g.transform.rotatedAt(deg, ax, ay) })
 }

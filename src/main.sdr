@@ -3,8 +3,8 @@
 //   zoetrope render <demo> [--mp4 <path>] [--gif <path>] [--frame <n> --png <path>]
 //   zoetrope inspect <demo> [--frames 0,60,120] [--contact-sheet <path>] [--json-out <path>]
 //   zoetrope contact-sheet <demo> [--frames 0,60,120] [--cols 4] [--thumb-w 420] -o <path>
-//   zoetrope demos [--out-dir <dir>]     # Render both built-in demos (MP4 + Contact Sheet + Keyframes + Inspect JSON)
-//   zoetrope list                        # List registered compositions
+//   zoetrope demos [--out-dir <dir>]
+//   zoetrope list
 
 use std.option.{Option, Some, None}
 use std.result.{Result, Ok, Err}
@@ -21,7 +21,6 @@ use zoetrope.render.export.{exportFramePng, exportMp4, exportGif, exportContactS
 use zoetrope.inspect.inspect.{inspectComposition, reportToJson}
 use zoetrope.demos.dev_launch.{devLaunchComposition, devLaunchKeyframes, devLaunchAudioCues, devLaunchScene}
 use zoetrope.demos.social_card.{socialCardComposition, socialCardKeyframes, socialCardAudioCues, socialCardScene}
-use zoetrope.demos.loom_launch.{loomLaunchComposition, loomLaunchKeyframes, loomLaunchAudioCues, loomLaunchScene}
 use zoetrope.demos.loom_shuttle_weave.{loomShuttleWeaveComposition, loomShuttleWeaveKeyframes, loomShuttleWeaveAudioCues, loomShuttleWeaveScene}
 use zoetrope.demos.tamp_launch.{tampLaunchComposition, tampLaunchKeyframes, tampLaunchAudioCues, tampLaunchScene}
 
@@ -62,8 +61,7 @@ def parseFrameList(csv: String): List Int = {
       let isSep = (i == n) || (strByteAt(csv, i) == 44);
       if (isSep) {
         if (i > @start) {
-          let tok = strSlice(csv, @start, i);
-          vecPush(out, parseIntSimple(tok, 0))
+          vecPush(out, parseIntSimple(strSlice(csv, @start, i), 0))
         };
         start <- i + 1
       };
@@ -75,17 +73,13 @@ def parseFrameList(csv: String): List Int = {
 
 def argFlag(argv: Vec String, flag: String): Option String = {
   let n = vecLen(argv);
-  let i = cell 0;
   let found: Cell (Option String) = cell None;
-  boundary loopDone {
-    for () {
-      if (@i + 1 < n) {
-        if (vecAt(argv, @i) == flag) {
-          found <- Some(vecAt(argv, @i + 1));
-          exit loopDone
-        };
-        i <- @i + 1;
-        continue()
+  for (i = 0) {
+    if (i + 1 < n) {
+      if (vecAt(argv, i) == flag) {
+        found <- Some(vecAt(argv, i + 1))
+      } else {
+        continue(i + 1)
       }
     }
   };
@@ -97,9 +91,9 @@ def printUsage(): Void = {
   printLn("");
   printLn("Usage:");
   printLn("  zoetrope list");
-  printLn("  zoetrope render <dev-launch|social-card|loom-launch|loom-shuttle-weave|tamp-launch> [--mp4 <path>] [--gif <path>] [--frame <n> --png <path>]");
-  printLn("  zoetrope inspect <dev-launch|social-card|loom-launch|loom-shuttle-weave|tamp-launch> [--frames f0,f1,...] [--contact-sheet <path>] [--json-out <path>]");
-  printLn("  zoetrope contact-sheet <dev-launch|social-card|loom-launch|loom-shuttle-weave|tamp-launch> [--frames f0,f1,...] [--cols 4] [--thumb-w 420] -o <path>");
+  printLn("  zoetrope render <dev-launch|social-card|loom-shuttle-weave|tamp-launch> [--mp4 <path>] [--gif <path>] [--frame <n> --png <path>]");
+  printLn("  zoetrope inspect <dev-launch|social-card|loom-shuttle-weave|tamp-launch> [--frames f0,f1,...] [--contact-sheet <path>] [--json-out <path>]");
+  printLn("  zoetrope contact-sheet <dev-launch|social-card|loom-shuttle-weave|tamp-launch> [--frames f0,f1,...] [--cols 4] [--thumb-w 420] -o <path>");
   printLn("  zoetrope demos [--out-dir <dir>]")
 }
 
@@ -119,23 +113,12 @@ def renderOneDemoBundle(
 
   printLn("[zoetrope] inspecting " + name + " (" + show(comp.width) + "x" + show(comp.height) + " @ " + show(comp.fps) + "fps)...");
   let report = inspectComposition(comp, sceneFn, keyframes, Some(csPath));
-  let reportJson = reportToJson(report);
-  let _ = writeFile(jsonPath, reportJson);
+  let _ = writeFile(jsonPath, reportToJson(report));
   printLn("[zoetrope] inspect ok=" + (if (report.ok) "true" else "false") + " issues=" + show(report.totalIssues) + " -> " + jsonPath);
   printLn("[zoetrope] contact sheet -> " + csPath);
 
-  // Export 3 representative full-resolution keyframe PNGs for crispness audit.
   let kfVec: Vec Int = vecNew();
-  let cur = cell keyframes;
-  boundary loopDone {
-    for () {
-      match @cur {
-        Nil -> exit loopDone,
-        Cons(f, rest) -> { vecPush(kfVec, f); cur <- rest },
-      };
-      continue()
-    }
-  };
+  for f in keyframes { vecPush(kfVec, f) };
   let kn = vecLen(kfVec);
   let picks: List Int = if (kn >= 5) {
     [vecAt(kfVec, 1), vecAt(kfVec, kn / 2), vecAt(kfVec, kn - 1)]
@@ -143,21 +126,11 @@ def renderOneDemoBundle(
     keyframes
   };
   let pngErr: Cell (Option String) = cell None;
-  let pc = cell picks;
-  boundary loopExit {
-    for () {
-      match @pc {
-        Nil -> exit loopExit,
-        Cons(f, rest) -> {
-          let pngPath = outDir + "/" + name + "_f" + show(f) + ".png";
-          match exportFramePng(comp, sceneFn, f, pngPath) {
-            Ok(()) -> printLn("[zoetrope] keyframe PNG -> " + pngPath),
-            Err(e) -> { pngErr <- Some(e); exit loopExit },
-          };
-          pc <- rest
-        },
-      };
-      continue()
+  for f in picks {
+    let pngPath = outDir + "/" + name + "_f" + show(f) + ".png";
+    match exportFramePng(comp, sceneFn, f, pngPath) {
+      Ok(()) -> printLn("[zoetrope] keyframe PNG -> " + pngPath),
+      Err(e) -> { pngErr <- Some(e); break },
     }
   };
   match @pngErr {
@@ -181,14 +154,12 @@ def runNamedRender(name: String, argv: Vec String): Void = {
     (devLaunchComposition(), devLaunchScene, devLaunchAudioCues())
   } else if (name == "social-card") {
     (socialCardComposition(), socialCardScene, socialCardAudioCues())
-  } else if (name == "loom-launch") {
-    (loomLaunchComposition(), loomLaunchScene, loomLaunchAudioCues())
   } else if (name == "loom-shuttle-weave") {
     (loomShuttleWeaveComposition(), loomShuttleWeaveScene, loomShuttleWeaveAudioCues())
   } else if (name == "tamp-launch") {
     (tampLaunchComposition(), tampLaunchScene, tampLaunchAudioCues())
   } else {
-    eprintLn("unknown composition: " + name + " (expected dev-launch | social-card | loom-launch | loom-shuttle-weave | tamp-launch)");
+    eprintLn("unknown composition: " + name + " (expected dev-launch | social-card | loom-shuttle-weave | tamp-launch)");
     exit(1);
     (devLaunchComposition(), devLaunchScene, devLaunchAudioCues())
   };
@@ -238,8 +209,6 @@ def runNamedInspect(name: String, argv: Vec String): Void = {
     (devLaunchComposition(), devLaunchScene, devLaunchKeyframes())
   } else if (name == "social-card") {
     (socialCardComposition(), socialCardScene, socialCardKeyframes())
-  } else if (name == "loom-launch") {
-    (loomLaunchComposition(), loomLaunchScene, loomLaunchKeyframes())
   } else if (name == "loom-shuttle-weave") {
     (loomShuttleWeaveComposition(), loomShuttleWeaveScene, loomShuttleWeaveKeyframes())
   } else if (name == "tamp-launch") {
@@ -269,8 +238,6 @@ def runNamedContactSheet(name: String, argv: Vec String): Void = {
     (devLaunchComposition(), devLaunchScene, devLaunchKeyframes())
   } else if (name == "social-card") {
     (socialCardComposition(), socialCardScene, socialCardKeyframes())
-  } else if (name == "loom-launch") {
-    (loomLaunchComposition(), loomLaunchScene, loomLaunchKeyframes())
   } else if (name == "loom-shuttle-weave") {
     (loomShuttleWeaveComposition(), loomShuttleWeaveScene, loomShuttleWeaveKeyframes())
   } else if (name == "tamp-launch") {
@@ -303,18 +270,8 @@ def runNamedContactSheet(name: String, argv: Vec String): Void = {
 }
 
 pub def main(): Void = {
-  let rawArgs = args();
   let argv: Vec String = vecNew();
-  let cur = cell rawArgs;
-  boundary loopDone {
-    for () {
-      match @cur {
-        Nil -> exit loopDone,
-        Cons(a, rest) -> { vecPush(argv, a); cur <- rest },
-      };
-      continue()
-    }
-  };
+  for a in args() { vecPush(argv, a) };
   if (vecLen(argv) < 2) {
     printUsage()
   } else {
@@ -322,7 +279,6 @@ pub def main(): Void = {
     if (cmd == "list") {
       printLn("dev-launch          1920x1080  60fps  480f (8.0s)   Obsidian x Glacier Cobalt developer promo");
       printLn("social-card         1080x1080  60fps  360f (6.0s)   Paper White bilingual metric & quote card");
-      printLn("loom-launch         1920x1080  60fps  1680f (28.0s) 5-act Loom v0.2.2 close-up launch film");
       printLn("loom-shuttle-weave  1920x1080  60fps  1800f (30.0s) 5-act Loom Shuttle product film");
       printLn("tamp-launch         1920x1080  60fps  2370f (39.5s) 6-act Tamp close-up launch film")
     } else if (cmd == "render" && vecLen(argv) >= 3) {

@@ -1,60 +1,44 @@
 // Loom 5-Act Character Product Film (`loom-shuttle-weave`, 1920x1080 @ 60fps, 30.0s = 1800 frames).
-// Minimalist flat architectural aesthetic + mobile-first big-type legibility + stereo synthesized audio:
-//   Act 1 (0–6s,   f=0..360):     Single-stream parallel weave + multi-model mix + light Topic capsules (#ios, #engine)
-//   Act 2 (6–13s,  f=360..780):   Autonomous ping-pong review loop (zero user messages: GPT 1 issue <-> Claude Fixing -> Approved)
-//   Act 3 (13–19s, f=780..1140):  Structured interactive approval card (`Ship to TestFlight?` -> cursor clicks `[ Ship ]` -> `TestFlight ✓`)
-//   Act 4 (19–25s, f=1140..1500): Cross-week memory dive (`?` -> `!` -> camera pans up to `LAST WEEK · DEC 19` -> tow back -> all green)
-//   Act 5 (25–30s, f=1500..1800): Seamless Mac + iPhone E2EE sync (`Synced · E2EE`) -> silk convergence -> `One stream. Zero "New Chat".`
+// Pure Sidra Taste: L1 `Emit`/`Ask`, declarative `Camera` keyframes (`camKey`/`evalCamera`),
+// declarative `Cursor` trajectory (`emitCursor`), unified 5-act relative `Story` audio & keyframes,
+// UFCS fluent chains, and dual Light/Dark Studio-Paper themes (native MP4 + Web Canvas 2D SSOT).
 
 use std.option.{Option, Some, None}
+use std.eff.{Ask, Emit}
 use std.math.{sin, cos, exp, pi, abs, sqrt, floor}
 use std.vec.{Vec, vecNew, vecPush, vecToList}
 use std.show.{show}
 use zoetrope.time.kernel.{
-  clampInt, clampFloat, clampUnit,
-  parabolicArcLift, clampSquashScale
+  clampInt, clampFloat, clampUnit, parabolicArcLift, clampSquashScale
 }
-use zoetrope.time.easing.{EaseLinear, EaseOutCubic, EaseInOutCubic, EaseOutQuad, EaseOutBack}
+use zoetrope.time.easing.{OutCubic, InOutCubic, OutQuad}
 use zoetrope.time.spring.{springSnappy, springSmooth, springBouncy, springDelayed}
-use zoetrope.time.timeline.{Composition, composition, interpolateEased}
-use zoetrope.scene.color.{Rgba, rgb, rgba, withAlpha, lerpColor}
-use zoetrope.scene.geom.{Point2, Transform2D, pt, transformIdentity, transformTranslate, transformTranslateScaleAt}
+use zoetrope.time.timeline.{
+  Composition, FrameCtx, Story, localFrame, localSec, fps, withFrameCtx,
+  interpolateEased, cueAt, act, named, withAudio, seq,
+  storyComposition, storyAudioCues, storyKeyframes
+}
+use zoetrope.scene.color.{Rgba, rgb, rgba, alpha, lerp, paper, zinc}
+use zoetrope.scene.geom.{Point, Transform, pt, identity}
 use zoetrope.scene.node.{
-  Scene, SceneNode, NodePath, NodeText, FontSans, FontMono, FontDisplay,
-  AlignLeft, AlignCenter, AlignRight,
-  stroke, hairline, softShadow,
-  rectNode, rectCard, circleNode, lineNode, dashedLineNode, textNode, groupNode, canvasScene
+  Scene, SceneNode, Sans, Mono, Display, Regular, Medium, SemiBold, Bold, Left, Center, Right,
+  emit, rect, card, circle, line, dashedLine, path, text, layer, scene,
+  id, at, radius, pill, fill, color, stroke, hairline, hairlineOpt, elevation,
+  sans, mono, display, size, weight, align, tracking, lineHeight, box, highlight,
+  opacity, translate, scaleUniform, rotateAt, transform
+}
+use zoetrope.scene.layout.{
+  camKey, evalCamera, cursorMove, cursorClick, emitCursor
 }
 use zoetrope.scene.components.{
   ShuttleActorSpec, shuttleActorComponent,
-  WeaveThreadSpec, weaveThreadComponent,
-  evalCubicBezier
+  WeaveThreadSpec, weaveThreadComponent, evalCubicBezier
 }
 use zoetrope.render.font.{measureTextLine, wrapTextLines}
-use zoetrope.audio.synth.{AudioCue, CueKeyClick, CueSpringPop, CueWhoosh, CueChime, CueBoing, CueNote}
-
-pub def loomShuttleWeaveComposition(): Composition =
-  composition("loom-shuttle-weave", 1920, 1080, 60, 1800)
-
-/// 60 dense keyframes covering all 5 acts:
-/// Act 1 parallel multi-model weave & Topic separation, Act 2 autonomous GPT<->Claude ping-pong,
-/// Act 3 interactive `Ship to TestFlight?` card & cursor click, Act 4 `?`/`!` & `LAST WEEK · DEC 19`
-/// upward history dive & tow-back, Act 5A Mac + iPhone `Synced · E2EE` slide-in, and Act 5B brand finale.
-pub def loomShuttleWeaveKeyframes(): List Int = [
-  // Act 1 (0–6s): Single-stream parallel + multi-model + Topic threads (12 frames)
-  0, 28, 60, 92, 114, 146, 182, 212, 240, 266, 300, 344,
-  // Act 2 (6–13s): Autonomous ping-pong review loop (14 frames)
-  380, 396, 434, 474, 496, 526, 558, 582, 612, 650, 686, 704, 732, 768,
-  // Act 3 (13–19s): Structured approval card + cursor click + unlock (12 frames)
-  792, 822, 856, 898, 932, 952, 968, 1002, 1038, 1062, 1094, 1128,
-  // Act 4 (19–25s): Cross-week memory dive + Dec 19 wake-up + pull-back (12 frames)
-  1152, 1190, 1234, 1272, 1304, 1344, 1362, 1396, 1430, 1456, 1476, 1492,
-  // Act 5 (25–30s): Mac + iPhone E2EE sync slide-in + silk convergence + finale (10 frames)
-  1512, 1532, 1564, 1600, 1630, 1654, 1676, 1702, 1742, 1788
-]
+use zoetrope.audio.synth.{AudioCue, keyClick, pop, whoosh, chime, boing, note, vol}
 
 // ============================================================================
-// High-Craft Minimalist Stage Palette (Light Studio-Paper & Dark Studio-Paper)
+// High-Craft Minimalist Stage Palette (Light & Dark Studio-Paper)
 // ============================================================================
 
 data StagePalette {
@@ -106,237 +90,167 @@ data StagePalette {
 }
 
 def lightStagePalette(): StagePalette = StagePalette {
-  isDark: false,
-  stageBg: rgb(250, 250, 250), // #FAFAFA
-  shuttleInk: rgb(17, 17, 20), // #111114
-  shuttleEye: rgb(250, 250, 250), // #FAFAFA
-  cardBg: rgb(255, 255, 255), // #FFFFFF
-  cardBorder: rgba(15, 23, 42, 30),
-  chatUserBg: rgb(233, 237, 243), // #E9EDF3 flat human chat bubble
-  chatUserBoop: rgb(222, 230, 244),
-  chatReplyBg: rgb(255, 255, 255),
-  inkPrimary: rgb(17, 17, 20),
-  inkMuted: rgb(100, 116, 139), // #64748B
-  inkLight: rgb(138, 152, 172),
-  trackBg: rgb(241, 245, 249), // #F1F5F9
-  modPillBg: rgb(241, 245, 249),
-  modPillTxt: rgb(51, 65, 85),
-  archiveBg: rgb(250, 246, 238), // warm cream parchment
-  archiveBorder: rgb(214, 204, 188),
-  archiveInk: rgb(120, 113, 108), // warm stone-gray
-  archivePillBg: rgb(238, 231, 219),
-  archiveBar: rgb(206, 193, 172),
-  archiveTrack: rgb(236, 229, 218),
-  topicIos: rgb(59, 114, 214), // #3B72D6 muted cobalt (#ios)
-  topicEngine: rgb(110, 106, 186), // #6E6ABA muted dusty indigo (#engine)
-  topicNotes: rgb(206, 138, 38), // #CE8A26 warm ochre (#notes / Dec 19)
-  amber: rgb(217, 119, 6), // #D97706 restrained alert amber
-  amberBright: rgb(245, 158, 11), // #F59E0B eureka sparkle
-  amberDeep: rgb(180, 83, 9), // #B45309
-  amberSoftBg: rgb(254, 243, 199), // #FEF3C7
-  warnBg: rgb(255, 251, 240),
-  emerald: rgb(16, 163, 117), // #10A375 restrained emerald
-  doneBg: rgb(242, 253, 248),
-  donePillBg: rgb(212, 248, 232),
-  doneText: rgb(5, 138, 96),
-  onPrimaryBtn: rgb(255, 255, 255),
-  onAccentTxt: rgb(255, 255, 255),
-  composerIdleBg: rgb(226, 232, 240),
-  composerIdleArrow: rgb(100, 116, 139),
-  composerActiveArrow: rgb(250, 250, 250),
-  iphoneShell: rgb(17, 17, 20),
-  iphoneIsland: rgb(17, 17, 20),
-  cursorOutline: rgb(255, 255, 255),
-  lineBaseR: 15,
-  lineBaseG: 23,
-  lineBaseB: 42,
-  portFill: rgb(255, 255, 255),
+  isDark: false, stageBg: rgb(250, 250, 250), shuttleInk: rgb(17, 17, 20), shuttleEye: rgb(250, 250, 250),
+  cardBg: rgb(255, 255, 255), cardBorder: rgba(15, 23, 42, 30), chatUserBg: rgb(233, 237, 243),
+  chatUserBoop: rgb(222, 230, 244), chatReplyBg: rgb(255, 255, 255), inkPrimary: rgb(17, 17, 20),
+  inkMuted: rgb(100, 116, 139), inkLight: rgb(138, 152, 172), trackBg: rgb(241, 245, 249),
+  modPillBg: rgb(241, 245, 249), modPillTxt: rgb(51, 65, 85), archiveBg: rgb(250, 246, 238),
+  archiveBorder: rgb(214, 204, 188), archiveInk: rgb(120, 113, 108), archivePillBg: rgb(238, 231, 219),
+  archiveBar: rgb(206, 193, 172), archiveTrack: rgb(236, 229, 218), topicIos: rgb(59, 114, 214),
+  topicEngine: rgb(110, 106, 186), topicNotes: rgb(206, 138, 38), amber: rgb(217, 119, 6),
+  amberBright: rgb(245, 158, 11), amberDeep: rgb(180, 83, 9), amberSoftBg: rgb(254, 243, 199),
+  warnBg: rgb(255, 251, 240), emerald: rgb(16, 163, 117), doneBg: rgb(242, 253, 248),
+  donePillBg: rgb(212, 248, 232), doneText: rgb(5, 138, 96), onPrimaryBtn: rgb(255, 255, 255),
+  onAccentTxt: rgb(255, 255, 255), composerIdleBg: rgb(226, 232, 240), composerIdleArrow: rgb(100, 116, 139),
+  composerActiveArrow: rgb(250, 250, 250), iphoneShell: rgb(17, 17, 20), iphoneIsland: rgb(17, 17, 20),
+  cursorOutline: rgb(255, 255, 255), lineBaseR: 15, lineBaseG: 23, lineBaseB: 42, portFill: rgb(255, 255, 255),
 }
 
 def darkStagePalette(): StagePalette = StagePalette {
-  isDark: true,
-  stageBg: rgb(14, 15, 18), // #0E0F12 dark studio paper
-  shuttleInk: rgb(244, 244, 246), // #F4F4F6 light capsule on dark
-  shuttleEye: rgb(14, 15, 18), // #0E0F12 punched-out eyes
-  cardBg: rgb(22, 23, 28), // #16171C flat surface card
-  cardBorder: rgba(255, 255, 255, 28),
-  chatUserBg: rgb(35, 37, 46), // #23252E flat user bubble
-  chatUserBoop: rgb(46, 52, 68),
-  chatReplyBg: rgb(24, 25, 31),
-  inkPrimary: rgb(244, 244, 246), // #F4F4F6
-  inkMuted: rgb(161, 161, 170), // #A1A1AA
-  inkLight: rgb(120, 124, 136),
-  trackBg: rgb(34, 36, 44), // #22242C
-  modPillBg: rgb(34, 36, 44),
-  modPillTxt: rgb(203, 213, 225),
-  archiveBg: rgb(29, 26, 22), // warm dark archival parchment
-  archiveBorder: rgb(66, 58, 47),
-  archiveInk: rgb(168, 162, 158),
-  archivePillBg: rgb(44, 39, 32),
-  archiveBar: rgb(104, 92, 74),
-  archiveTrack: rgb(42, 37, 30),
-  topicIos: rgb(96, 165, 250), // #60A5FA luminous cobalt (#ios)
-  topicEngine: rgb(138, 148, 248), // #8A94F8 luminous indigo (#engine)
-  topicNotes: rgb(245, 158, 11), // #F59E0B warm amber-ochre (#notes)
-  amber: rgb(245, 158, 11),
-  amberBright: rgb(251, 191, 36),
-  amberDeep: rgb(252, 211, 77), // #FCD34D high-contrast amber ink
-  amberSoftBg: rgb(56, 41, 16),
-  warnBg: rgb(34, 27, 17),
-  emerald: rgb(52, 211, 153), // #34D399 luminous emerald
-  doneBg: rgb(16, 33, 27),
-  donePillBg: rgb(20, 56, 43),
-  doneText: rgb(110, 231, 183), // #6EE7B7 crisp emerald text
-  onPrimaryBtn: rgb(14, 15, 18),
-  onAccentTxt: rgb(14, 15, 18),
-  composerIdleBg: rgb(44, 46, 56),
-  composerIdleArrow: rgb(161, 161, 170),
-  composerActiveArrow: rgb(14, 15, 18),
-  iphoneShell: rgb(42, 44, 54),
-  iphoneIsland: rgb(28, 30, 38),
-  cursorOutline: rgb(14, 15, 18),
-  lineBaseR: 255,
-  lineBaseG: 255,
-  lineBaseB: 255,
-  portFill: rgb(22, 23, 28),
+  isDark: true, stageBg: rgb(14, 15, 18), shuttleInk: rgb(244, 244, 246), shuttleEye: rgb(14, 15, 18),
+  cardBg: rgb(22, 23, 28), cardBorder: rgba(255, 255, 255, 28), chatUserBg: rgb(35, 37, 46),
+  chatUserBoop: rgb(46, 52, 68), chatReplyBg: rgb(24, 25, 31), inkPrimary: rgb(244, 244, 246),
+  inkMuted: rgb(161, 161, 170), inkLight: rgb(120, 124, 136), trackBg: rgb(34, 36, 44),
+  modPillBg: rgb(34, 36, 44), modPillTxt: rgb(203, 213, 225), archiveBg: rgb(29, 26, 22),
+  archiveBorder: rgb(66, 58, 47), archiveInk: rgb(168, 162, 158), archivePillBg: rgb(44, 39, 32),
+  archiveBar: rgb(104, 92, 74), archiveTrack: rgb(42, 37, 30), topicIos: rgb(96, 165, 250),
+  topicEngine: rgb(138, 148, 248), topicNotes: rgb(245, 158, 11), amber: rgb(245, 158, 11),
+  amberBright: rgb(251, 191, 36), amberDeep: rgb(252, 211, 77), amberSoftBg: rgb(56, 41, 16),
+  warnBg: rgb(34, 27, 17), emerald: rgb(52, 211, 153), doneBg: rgb(16, 33, 27),
+  donePillBg: rgb(20, 56, 43), doneText: rgb(110, 231, 183), onPrimaryBtn: rgb(14, 15, 18),
+  onAccentTxt: rgb(14, 15, 18), composerIdleBg: rgb(44, 46, 56), composerIdleArrow: rgb(161, 161, 170),
+  composerActiveArrow: rgb(14, 15, 18), iphoneShell: rgb(42, 44, 54), iphoneIsland: rgb(28, 30, 38),
+  cursorOutline: rgb(14, 15, 18), lineBaseR: 255, lineBaseG: 255, lineBaseB: 255, portFill: rgb(22, 23, 28),
 }
 
-def lineRgba(pal: StagePalette, a: Int): Rgba =
-  rgba(pal.lineBaseR, pal.lineBaseG, pal.lineBaseB, a)
+def lineRgba(pal: StagePalette, a: Int): Rgba = rgba(pal.lineBaseR, pal.lineBaseG, pal.lineBaseB, a)
 
 // ============================================================================
-// Layered Synchronized Stereo Audio Design (Pure Sidra WAV Synth, 1800f = 30.0s)
+// Unified 5-Act Relative Audio & Keyframe Story (30.0s = 1800 frames)
 // ============================================================================
 
-pub def loomShuttleWeaveAudioCues(): List AudioCue = [
-  // --- ACT 1 (0–6s): 3-Turn Single-Stream Multi-Model Parallel Weave ---
-  CueSpringPop { frame: 22, volume: 0.40, freqHz: 440.0 },
-  CueBoing { frame: 46, volume: 0.42, startHz: 220.0, endHz: 520.0, durationMs: 110 },
-  CueBoing { frame: 72, volume: 0.44, startHz: 250.0, endHz: 600.0, durationMs: 120 },
-  CueWhoosh { frame: 76, durationFrames: 20, volume: 0.28 },
-  CueSpringPop { frame: 106, volume: 0.46, freqHz: 523.25 },
-  CueNote { frame: 110, volume: 0.28, freqHz: 783.99, durationMs: 140 },
+def shuttleAudioStory(): Story =
+  seq([
+    act(6.0, () -> ()).named("act1_weave").withAudio(() -> {
+      cueAt(0.37, pop(440.0).vol(0.40));
+      cueAt(0.77, boing(220.0, 520.0, 110).vol(0.42));
+      cueAt(1.20, boing(250.0, 600.0, 120).vol(0.44));
+      cueAt(1.27, whoosh(0.33).vol(0.28));
+      cueAt(1.77, pop(523.25).vol(0.46));
+      cueAt(1.83, note(783.99, 140).vol(0.28));
+      cueAt(2.20, pop(493.88).vol(0.40));
+      cueAt(2.40, boing(270.0, 640.0, 115).vol(0.44));
+      cueAt(2.47, whoosh(0.30).vol(0.28));
+      cueAt(2.97, pop(587.33).vol(0.46));
+      cueAt(3.03, note(880.00, 140).vol(0.28));
+      cueAt(3.40, pop(554.37).vol(0.40));
+      cueAt(3.67, boing(290.0, 680.0, 115).vol(0.44));
+      cueAt(3.73, whoosh(0.33).vol(0.28));
+      cueAt(4.27, pop(659.25).vol(0.46));
+      cueAt(4.33, note(987.77, 145).vol(0.28));
+      cueAt(4.43, boing(280.0, 490.0, 90).vol(0.30))
+    }),
+    act(7.0, () -> ()).named("act2_pingpong").withAudio(() -> {
+      cueAt(0.27, note(698.46, 140).vol(0.46));
+      cueAt(0.40, note(587.33, 210).vol(0.48));
+      cueAt(0.43, boing(360.0, 680.0, 90).vol(0.34));
+      cueAt(0.93, boing(250.0, 540.0, 105).vol(0.40));
+      cueAt(1.63, boing(280.0, 720.0, 135).vol(0.48));
+      cueAt(1.73, whoosh(0.43).vol(0.32));
+      cueAt(2.50, pop(523.25).vol(0.42));
+      cueAt(2.87, keyClick(1.05).vol(0.28));
+      cueAt(3.13, keyClick(1.18).vol(0.28));
+      cueAt(3.60, pop(659.25).vol(0.48));
+      cueAt(3.63, note(783.99, 170).vol(0.38));
+      cueAt(3.80, boing(340.0, 780.0, 135).vol(0.48));
+      cueAt(3.90, whoosh(0.43).vol(0.32));
+      cueAt(4.70, pop(587.33).vol(0.42));
+      cueAt(5.40, note(523.25, 360).vol(0.48));
+      cueAt(5.50, note(659.25, 400).vol(0.48));
+      cueAt(5.63, note(783.99, 460).vol(0.52));
+      cueAt(5.73, note(1046.50, 560).vol(0.54));
+      cueAt(5.70, boing(340.0, 620.0, 90).vol(0.28))
+    }),
+    act(6.0, () -> ()).named("act3_approval").withAudio(() -> {
+      cueAt(0.10, note(587.33, 180).vol(0.42));
+      cueAt(0.23, note(739.99, 240).vol(0.44));
+      cueAt(0.33, boing(300.0, 580.0, 120).vol(0.42));
+      cueAt(0.43, whoosh(0.40).vol(0.26));
+      cueAt(1.00, pop(493.88).vol(0.46));
+      cueAt(2.80, keyClick(1.25).vol(0.58));
+      cueAt(2.97, pop(659.25).vol(0.50));
+      cueAt(3.00, note(987.77, 220).vol(0.42));
+      cueAt(3.23, boing(310.0, 820.0, 135).vol(0.48));
+      cueAt(3.33, whoosh(0.47).vol(0.34));
+      cueAt(4.23, pop(783.99).vol(0.52));
+      cueAt(4.27, note(1046.50, 420).vol(0.52));
+      cueAt(4.37, note(1318.51, 480).vol(0.46))
+    }),
+    act(6.0, () -> ()).named("act4_memory").withAudio(() -> {
+      cueAt(0.03, pop(523.25).vol(0.44));
+      cueAt(0.40, boing(340.0, 610.0, 110).vol(0.34));
+      cueAt(0.73, note(440.0, 90).vol(0.22));
+      cueAt(1.07, note(392.0, 90).vol(0.22));
+      cueAt(1.40, note(880.00, 260).vol(0.50));
+      cueAt(1.47, note(1318.51, 320).vol(0.46));
+      cueAt(1.43, boing(380.0, 690.0, 85).vol(0.28));
+      cueAt(1.97, boing(260.0, 600.0, 110).vol(0.46));
+      cueAt(2.43, boing(320.0, 720.0, 110).vol(0.48));
+      cueAt(2.90, boing(390.0, 860.0, 120).vol(0.50));
+      cueAt(2.20, whoosh(0.70).vol(0.26));
+      cueAt(3.43, note(587.33, 260).vol(0.48));
+      cueAt(3.52, note(880.00, 360).vol(0.52));
+      cueAt(3.87, boing(460.0, 290.0, 140).vol(0.46));
+      cueAt(3.93, whoosh(0.77).vol(0.34));
+      cueAt(4.80, pop(739.99).vol(0.52));
+      cueAt(4.77, note(783.99, 160).vol(0.38));
+      cueAt(4.85, note(1046.50, 220).vol(0.42));
+      cueAt(5.17, note(659.25, 380).vol(0.50));
+      cueAt(5.50, note(783.99, 420).vol(0.54));
+      cueAt(5.57, note(1046.50, 560).vol(0.56))
+    }),
+    act(5.0, () -> ()).named("act5_sync_outro").withAudio(() -> {
+      cueAt(0.27, whoosh(0.40).vol(0.28));
+      cueAt(0.77, pop(587.33).vol(0.46));
+      cueAt(0.90, note(880.00, 300).vol(0.46));
+      cueAt(1.00, note(1174.66, 380).vol(0.44));
+      cueAt(2.53, whoosh(0.43).vol(0.30));
+      cueAt(2.63, boing(230.0, 620.0, 145).vol(0.48));
+      cueAt(3.20, chime().vol(0.60))
+    }),
+  ])
 
-  CueSpringPop { frame: 132, volume: 0.40, freqHz: 493.88 },
-  CueBoing { frame: 144, volume: 0.44, startHz: 270.0, endHz: 640.0, durationMs: 115 },
-  CueWhoosh { frame: 148, durationFrames: 18, volume: 0.28 },
-  CueSpringPop { frame: 178, volume: 0.46, freqHz: 587.33 },
-  CueNote { frame: 182, volume: 0.28, freqHz: 880.00, durationMs: 140 },
+pub def loomShuttleWeaveComposition(): Composition =
+  storyComposition("loom-shuttle-weave", 1920, 1080, 60, shuttleAudioStory())
 
-  CueSpringPop { frame: 204, volume: 0.40, freqHz: 554.37 },
-  CueBoing { frame: 220, volume: 0.44, startHz: 290.0, endHz: 680.0, durationMs: 115 },
-  CueWhoosh { frame: 224, durationFrames: 20, volume: 0.28 },
-  CueSpringPop { frame: 256, volume: 0.46, freqHz: 659.25 },
-  CueNote { frame: 260, volume: 0.28, freqHz: 987.77, durationMs: 145 },
-  CueBoing { frame: 266, volume: 0.30, startHz: 280.0, endHz: 490.0, durationMs: 90 },
+pub def loomShuttleWeaveKeyframes(): List Int =
+  storyKeyframes(shuttleAudioStory(), 60, [
+    [0.0, 0.47, 1.0, 1.53, 1.90, 2.43, 3.03, 3.53, 4.0, 4.43, 5.0, 5.73],
+    [0.33, 0.60, 1.23, 1.90, 2.27, 2.77, 3.30, 3.70, 4.20, 4.83, 5.43, 5.73, 6.20, 6.80],
+    [0.20, 0.70, 1.27, 1.97, 2.53, 2.87, 3.13, 3.70, 4.30, 4.70, 5.23, 5.80],
+    [0.20, 0.83, 1.57, 2.20, 2.73, 3.40, 3.70, 4.27, 4.83, 5.27, 5.60, 5.87],
+    [0.20, 0.53, 1.07, 1.67, 2.17, 2.57, 2.93, 3.37, 4.03, 4.80],
+  ])
 
-  // --- ACT 2 (6–13s): Autonomous Ping-Pong Review Loop (Alert -> Bounce -> Fix -> Dual Green Chord) ---
-  // Amber `1 issue` alert double-tone on `pr-review [GPT]`
-  CueNote { frame: 376, volume: 0.46, freqHz: 698.46, durationMs: 140 },
-  CueNote { frame: 384, volume: 0.48, freqHz: 587.33, durationMs: 210 },
-  // Shuttle alert `!` hop
-  CueBoing { frame: 386, volume: 0.34, startHz: 360.0, endHz: 680.0, durationMs: 90 },
-  // Dash to `pr-review [GPT]` -> Ping up to `ios-oauth [Claude]`
-  CueBoing { frame: 416, volume: 0.40, startHz: 250.0, endHz: 540.0, durationMs: 105 },
-  CueBoing { frame: 458, volume: 0.48, startHz: 280.0, endHz: 720.0, durationMs: 135 },
-  CueWhoosh { frame: 464, durationFrames: 26, volume: 0.32 },
-  CueSpringPop { frame: 510, volume: 0.42, freqHz: 523.25 },
-  // Subtle fixing cadence ticks + `Pushed ✓` confirmation
-  CueKeyClick { frame: 532, volume: 0.28, pitch: 1.05 },
-  CueKeyClick { frame: 548, volume: 0.28, pitch: 1.18 },
-  CueSpringPop { frame: 576, volume: 0.48, freqHz: 659.25 },
-  CueNote { frame: 578, volume: 0.38, freqHz: 783.99, durationMs: 170 },
-  // Pong back down to `pr-review [GPT]`
-  CueBoing { frame: 588, volume: 0.48, startHz: 340.0, endHz: 780.0, durationMs: 135 },
-  CueWhoosh { frame: 594, durationFrames: 26, volume: 0.32 },
-  CueSpringPop { frame: 642, volume: 0.42, freqHz: 587.33 },
-  // Dual-green `Approved ✓` harmonic major chord (C5 - E5 - G5 - C6)
-  CueNote { frame: 684, volume: 0.48, freqHz: 523.25, durationMs: 360 },
-  CueNote { frame: 690, volume: 0.48, freqHz: 659.25, durationMs: 400 },
-  CueNote { frame: 698, volume: 0.52, freqHz: 783.99, durationMs: 460 },
-  CueNote { frame: 704, volume: 0.54, freqHz: 1046.50, durationMs: 560 },
-  CueBoing { frame: 702, volume: 0.28, startHz: 340.0, endHz: 620.0, durationMs: 90 },
-
-  // --- ACT 3 (13–19s): Structured Control Surface (`Ship to TestFlight?` -> Click `[ Ship ]` -> `TestFlight ✓`) ---
-  // `Needs you` soft attentive chime on `ios-oauth`
-  CueNote { frame: 786, volume: 0.42, freqHz: 587.33, durationMs: 180 },
-  CueNote { frame: 794, volume: 0.44, freqHz: 739.99, durationMs: 240 },
-  // Shuttle delivers approval card left
-  CueBoing { frame: 800, volume: 0.42, startHz: 300.0, endHz: 580.0, durationMs: 120 },
-  CueWhoosh { frame: 806, durationFrames: 24, volume: 0.26 },
-  CueSpringPop { frame: 840, volume: 0.46, freqHz: 493.88 },
-  // Minimalist cursor clicks `[ Ship ]`!
-  CueKeyClick { frame: 948, volume: 0.58, pitch: 1.25 },
-  CueSpringPop { frame: 958, volume: 0.50, freqHz: 659.25 },
-  CueNote { frame: 960, volume: 0.42, freqHz: 987.77, durationMs: 220 },
-  // Shuttle streaks back right with emerald unlock silk -> `TestFlight ✓`
-  CueBoing { frame: 974, volume: 0.48, startHz: 310.0, endHz: 820.0, durationMs: 135 },
-  CueWhoosh { frame: 980, durationFrames: 28, volume: 0.34 },
-  CueSpringPop { frame: 1034, volume: 0.52, freqHz: 783.99 },
-  CueNote { frame: 1036, volume: 0.52, freqHz: 1046.50, durationMs: 420 },
-  CueNote { frame: 1042, volume: 0.46, freqHz: 1318.51, durationMs: 480 },
-
-  // --- ACT 4 (19–25s): Cross-Week Memory Dive (`LAST WEEK · DEC 19`) ---
-  CueSpringPop { frame: 1142, volume: 0.44, freqHz: 523.25 },
-  // `?` curious rise + thinking ticks
-  CueBoing { frame: 1164, volume: 0.34, startHz: 340.0, endHz: 610.0, durationMs: 110 },
-  CueNote { frame: 1184, volume: 0.22, freqHz: 440.0, durationMs: 90 },
-  CueNote { frame: 1204, volume: 0.22, freqHz: 392.0, durationMs: 90 },
-  // `!` Eureka lightbulb sparkle + joy hop
-  CueNote { frame: 1224, volume: 0.50, freqHz: 880.00, durationMs: 260 },
-  CueNote { frame: 1228, volume: 0.46, freqHz: 1318.51, durationMs: 320 },
-  CueBoing { frame: 1226, volume: 0.28, startHz: 380.0, endHz: 690.0, durationMs: 85 },
-  // 3 ascending BOING hops climbing up into `LAST WEEK · DEC 19`
-  CueBoing { frame: 1258, volume: 0.46, startHz: 260.0, endHz: 600.0, durationMs: 110 },
-  CueBoing { frame: 1286, volume: 0.48, startHz: 320.0, endHz: 720.0, durationMs: 110 },
-  CueBoing { frame: 1314, volume: 0.50, startHz: 390.0, endHz: 860.0, durationMs: 120 },
-  CueWhoosh { frame: 1272, durationFrames: 42, volume: 0.26 },
-  // Wake up dusty Dec 19 card
-  CueNote { frame: 1346, volume: 0.48, freqHz: 587.33, durationMs: 260 },
-  CueNote { frame: 1351, volume: 0.52, freqHz: 880.00, durationMs: 360 },
-  // Tow awakened card all the way back down to `TODAY`
-  CueBoing { frame: 1372, volume: 0.46, startHz: 460.0, endHz: 290.0, durationMs: 140 },
-  CueWhoosh { frame: 1376, durationFrames: 46, volume: 0.34 },
-  CueSpringPop { frame: 1428, volume: 0.52, freqHz: 739.99 },
-  CueNote { frame: 1426, volume: 0.38, freqHz: 783.99, durationMs: 160 },
-  CueNote { frame: 1431, volume: 0.42, freqHz: 1046.50, durationMs: 220 },
-  // Final two tasks finish green (4/4 complete!)
-  CueNote { frame: 1450, volume: 0.50, freqHz: 659.25, durationMs: 380 },
-  CueNote { frame: 1470, volume: 0.54, freqHz: 783.99, durationMs: 420 },
-  CueNote { frame: 1474, volume: 0.56, freqHz: 1046.50, durationMs: 560 },
-
-  // --- ACT 5 (25–30s): Cross-Device iPhone Sync + Silk Convergence Finale ---
-  CueWhoosh { frame: 1516, durationFrames: 24, volume: 0.28 },
-  CueSpringPop { frame: 1546, volume: 0.46, freqHz: 587.33 },
-  CueNote { frame: 1554, volume: 0.46, freqHz: 880.00, durationMs: 300 },
-  CueNote { frame: 1560, volume: 0.44, freqHz: 1174.66, durationMs: 380 },
-  // Grand convergence arc home + radiant closing chime
-  CueWhoosh { frame: 1652, durationFrames: 26, volume: 0.30 },
-  CueBoing { frame: 1658, volume: 0.48, startHz: 230.0, endHz: 620.0, durationMs: 145 },
-  CueChime { frame: 1692, volume: 0.60 },
-]
+pub def loomShuttleWeaveAudioCues(): List AudioCue =
+  storyAudioCues(shuttleAudioStory(), 60)
 
 // ============================================================================
-// Pure Camera Vertical Pan + Viewport-Safe Alpha Evaluator
+// Declarative Camera Vertical Pan + Viewport-Safe Alpha
 // ============================================================================
 
-/// Smooth vertical camera offset (`camY >= 0` pans camera UP into historical `worldY < 0` in Act 4!).
-def evalCameraPanY(frame: Int): Float =
-  if (frame < 1262) {
-    0.0
-  } else if (frame < 1340) {
-    interpolateEased(frame, 1262, 1340, 0.0, 820.0, EaseInOutCubic)
-  } else if (frame < 1372) {
-    820.0
-  } else if (frame < 1428) {
-    interpolateEased(frame, 1372, 1428, 820.0, 0.0, EaseInOutCubic)
-  } else {
-    0.0
-  }
+def evalCameraPanY(): Float / Ask FrameCtx = {
+  let pose = evalCamera([
+    camKey(0.00, 960.0, 540.0, 1.0),
+    camKey(21.03, 960.0, 540.0, 1.0),
+    camKey(22.33, 960.0, -280.0, 1.0),
+    camKey(22.87, 960.0, -280.0, 1.0),
+    camKey(23.80, 960.0, 540.0, 1.0),
+  ], 1920.0, 1080.0);
+  540.0 - pose.focusY
+}
 
-/// Full opacity inside `[40..1040]`, smooth soft fade over `[12..40]` and `[1040..1068]`,
-/// strictly `0.0` outside `[12..1068]` (guaranteed `out_of_bounds == 0`).
-def camSafeAlpha(screenY0: Float, screenY1: Float): Float = {
+def camSafeAlpha(screenY0: Float, screenY1: Float): Float =
   if (screenY0 < 12.0 || screenY1 > 1068.0) {
     0.0
   } else {
@@ -344,24 +258,15 @@ def camSafeAlpha(screenY0: Float, screenY1: Float): Float = {
     let botA = clampUnit((1068.0 - screenY1) / 28.0);
     if (topA < botA) topA else botA
   }
-}
 
 // ============================================================================
 // Pure Piecewise Parabolic Character Rig Evaluator (1800-Frame World Choreography)
 // ============================================================================
 
 data ShuttlePose {
-  x: Float,
-  y: Float,
-  groundY: Float,
-  jumpH: Float,
-  sx: Float,
-  sy: Float,
-  tiltDeg: Float,
-  lookX: Float,
-  lookY: Float,
-  blinkLid: Float,
-  eyeScaleY: Float,
+  x: Float, y: Float, groundY: Float, jumpH: Float,
+  sx: Float, sy: Float, tiltDeg: Float,
+  lookX: Float, lookY: Float, blinkLid: Float, eyeScaleY: Float,
   anchorBottom: Bool,
 }
 
@@ -369,13 +274,7 @@ def lookVec(fromX: Float, fromY: Float, toX: Float, toY: Float): (Float, Float) 
   let dx = toX - fromX;
   let dy = toY - fromY;
   let dist = sqrt(dx * dx + dy * dy);
-  if (dist < 1.0) {
-    (0.0, 0.0)
-  } else {
-    let nx = clampFloat(dx / dist, -1.0, 1.0);
-    let ny = clampFloat(dy / dist, -1.0, 1.0);
-    (nx, ny)
-  }
+  if (dist < 1.0) (0.0, 0.0) else (clampFloat(dx / dist, -1.0, 1.0), clampFloat(dy / dist, -1.0, 1.0))
 }
 
 def evalHop(
@@ -383,74 +282,44 @@ def evalHop(
   x0: Float, y0: Float, x1: Float, y1: Float,
   arcH: Float, lookTargetX: Float, lookTargetY: Float
 ): ShuttlePose = {
-  let span = if (f1 > f0) intToFloat(f1 - f0) else 1.0;
-  let rawU = clampUnit(intToFloat(frame - f0) / span);
+  let spanF = if (f1 > f0) intToFloat(f1 - f0) else 1.0;
+  let rawU = clampUnit(intToFloat(frame - f0) / spanF);
   let x = x0 + (x1 - x0) * rawU;
   let baseY = y0 + (y1 - y0) * rawU;
   let jh = parabolicArcLift(rawU, arcH);
   let y = baseY - jh;
-
   let vx = x1 - x0;
   let vy = (y1 - y0) - 4.0 * arcH * (1.0 - 2.0 * rawU);
   let dirSign = if (vx >= 0.0) 1.0 else -1.0;
   let rawTilt = clampFloat((vy / (abs(vx) + 320.0)) * 28.0 * dirSign, -22.0, 22.0);
   let airEnv = sin(rawU * pi());
-  let tiltDeg = rawTilt * airEnv;
-
-  let endStretch = (1.0 - sin(rawU * pi())) * 0.16;
-  let apexWide = sin(rawU * pi()) * 0.05;
-  let sx = clampSquashScale(1.0 - endStretch + apexWide);
-  let sy = clampSquashScale(1.0 + endStretch - apexWide * 0.8);
-
+  let endStretch = (1.0 - airEnv) * 0.16;
+  let apexWide = airEnv * 0.05;
   let (lx, ly) = lookVec(x, y, lookTargetX, lookTargetY);
   ShuttlePose {
-    x: x,
-    y: y,
-    groundY: baseY + 46.0,
-    jumpH: jh,
-    sx: sx,
-    sy: sy,
-    tiltDeg: tiltDeg,
-    lookX: lx,
-    lookY: ly,
-    blinkLid: 0.0,
-    eyeScaleY: 1.08,
-    anchorBottom: false,
+    x: x, y: y, groundY: baseY + 46.0, jumpH: jh,
+    sx: clampSquashScale(1.0 - endStretch + apexWide),
+    sy: clampSquashScale(1.0 + endStretch - apexWide * 0.8),
+    tiltDeg: rawTilt * airEnv, lookX: lx, lookY: ly,
+    blinkLid: 0.0, eyeScaleY: 1.08, anchorBottom: false,
   }
 }
 
 def evalLandingBounce(
-  frame: Int, fLand: Int, dur: Int,
-  x: Float, y: Float, lookX: Float, lookY: Float, intensity: Float
+  frame: Int, fLand: Int, dur: Int, x: Float, y: Float, lookX: Float, lookY: Float, intensity: Float
 ): ShuttlePose = {
   let t = clampUnit(intToFloat(frame - fLand) / intToFloat(if (dur > 0) dur else 1));
   let wave = exp(-t * 4.5) * cos(t * pi() * 2.1) * intensity;
-  let sx = clampSquashScale(1.0 + wave);
-  let sy = clampSquashScale(1.0 - wave * 0.92);
   ShuttlePose {
-    x: x,
-    y: y,
-    groundY: y + 46.0,
-    jumpH: 0.0,
-    sx: sx,
-    sy: sy,
-    tiltDeg: 0.0,
-    lookX: lookX,
-    lookY: lookY,
-    blinkLid: 0.0,
-    eyeScaleY: 1.0,
-    anchorBottom: true,
+    x: x, y: y, groundY: y + 46.0, jumpH: 0.0,
+    sx: clampSquashScale(1.0 + wave), sy: clampSquashScale(1.0 - wave * 0.92),
+    tiltDeg: 0.0, lookX: lookX, lookY: lookY, blinkLid: 0.0, eyeScaleY: 1.0, anchorBottom: true,
   }
 }
 
 def pulseBlink(frame: Int, f0: Int, f1: Int): Float =
-  if (frame >= f0 && frame <= f1 && f1 > f0) {
-    sin((intToFloat(frame - f0) / intToFloat(f1 - f0)) * pi())
-  } else {
-    0.0
-  }
+  if (frame >= f0 && frame <= f1 && f1 > f0) sin((intToFloat(frame - f0) / intToFloat(f1 - f0)) * pi()) else 0.0
 
-/// Complete continuous 1800-frame world-space choreography for the Loom Shuttle across all 5 acts.
 def evalShuttlePose(frame: Int): ShuttlePose = {
   let homeX = 950.0; let homeY = 500.0;
   let m1X = 824.0; let m1Y = 117.0;
@@ -468,120 +337,91 @@ def evalShuttlePose(frame: Int): ShuttlePose = {
   let syncX = 1300.0; let syncY = 486.0;
   let finX = 960.0; let finY = 348.0;
 
-  // =========================================================================
-  // ACT 1 (0–6s, f=0..360): Single-Stream Parallel + Multi-Model + Topic Weave
-  // =========================================================================
   if (frame < 34) {
     let breathe = sin(intToFloat(frame) * 0.12) * 0.025;
-    let spotP = interpolateEased(frame, 24, 34, 0.0, 1.0, EaseOutCubic);
+    let spotP = interpolateEased(frame, 24, 34, 0.0, 1.0, OutCubic);
     let (tx, ty) = lookVec(homeX, homeY, m1X - 240.0, m1Y);
     ShuttlePose {
       x: homeX, y: homeY, groundY: homeY + 46.0, jumpH: 0.0,
-      sx: 1.0 - breathe * 0.7, sy: 1.0 + breathe,
-      tiltDeg: (0.0 - spotP) * 4.5,
-      lookX: tx * spotP, lookY: ty * spotP,
-      blinkLid: pulseBlink(frame, 8, 16), eyeScaleY: 1.0 + 0.12 * spotP, anchorBottom: true,
+      sx: 1.0 - breathe * 0.7, sy: 1.0 + breathe, tiltDeg: (0.0 - spotP) * 4.5,
+      lookX: tx * spotP, lookY: ty * spotP, blinkLid: pulseBlink(frame, 8, 16),
+      eyeScaleY: 1.0 + 0.12 * spotP, anchorBottom: true,
     }
   } else if (frame < 46) {
-    let cp = interpolateEased(frame, 34, 46, 0.0, 1.0, EaseOutQuad);
+    let cp = interpolateEased(frame, 34, 46, 0.0, 1.0, OutQuad);
     let (tx, ty) = lookVec(homeX, homeY, m1X, m1Y);
     ShuttlePose {
       x: homeX, y: homeY, groundY: homeY + 46.0, jumpH: 0.0,
       sx: clampSquashScale(1.0 + 0.24 * cp), sy: clampSquashScale(1.0 - 0.22 * cp),
-      tiltDeg: (0.0 - 5.5) * cp, lookX: tx, lookY: ty,
-      blinkLid: 0.0, eyeScaleY: 1.12, anchorBottom: true,
+      tiltDeg: (0.0 - 5.5) * cp, lookX: tx, lookY: ty, blinkLid: 0.0, eyeScaleY: 1.12, anchorBottom: true,
     }
   } else if (frame < 72) {
-    // Hop to Msg 1
     evalHop(frame, 46, 72, homeX, homeY, m1X, m1Y, 132.0, m1X - 80.0, m1Y)
   } else if (frame < 108) {
-    // Pull Thread 1 (#ios Cobalt -> Card 1 `ios-oauth [Claude]`)
     evalHop(frame, 72, 108, m1X, m1Y, c1X, c1Y, 110.0, 1480.0, c1Y)
   } else if (frame < 114) {
     evalLandingBounce(frame, 108, 8, c1X, c1Y, 0.85, 0.0, 0.20)
   } else if (frame < 144) {
-    // Swoop back left to Msg 2
     evalHop(frame, 114, 144, c1X, c1Y, m2X, m2Y, 102.0, m2X - 80.0, m2Y)
   } else if (frame < 180) {
-    // Pull Thread 2 (#ios Cobalt -> Card 2 `pr-review [GPT]`)
     evalHop(frame, 144, 180, m2X, m2Y, c2X, c2Y, 110.0, 1480.0, c2Y)
   } else if (frame < 186) {
     evalLandingBounce(frame, 180, 8, c2X, c2Y, 0.85, 0.0, 0.18)
   } else if (frame < 218) {
-    // Swoop back left to Msg 3
     evalHop(frame, 186, 218, c2X, c2Y, m3X, m3Y, 108.0, m3X - 80.0, m3Y)
   } else if (frame < 258) {
-    // Pull Thread 3 (#engine Indigo -> Card 3 `game-engine-survey [Gemini]`)
     evalHop(frame, 218, 258, m3X, m3Y, c3X, c3Y, 116.0, 1480.0, c3Y)
   } else if (frame < 264) {
     evalLandingBounce(frame, 258, 8, c3X, c3Y, 0.85, 0.0, 0.18)
   } else if (frame < 296) {
-    // Proud hop back to center stage overseeing all 3 parallel streams
     evalHop(frame, 264, 296, c3X, c3Y, midX, midY, 115.0, 1480.0, 420.0)
   } else if (frame < 376) {
-    // Calmly watches 3 parallel threads weaving; glances between #ios and #engine
     let glanceY = if (frame < 330) 240.0 else if (frame < 360) 620.0 else 424.0;
     let (tx, ty) = lookVec(midX, midY, 1460.0, glanceY);
-    let breathe = sin(intToFloat(frame - 296) * 0.14) * 0.028;
     if (frame < 308) {
       evalLandingBounce(frame, 296, 12, midX, midY, tx, ty, 0.16)
     } else {
+      let breathe = sin(intToFloat(frame - 296) * 0.14) * 0.028;
       ShuttlePose {
         x: midX, y: midY, groundY: midY + 46.0, jumpH: 0.0,
         sx: 1.0 - breathe * 0.7, sy: 1.0 + breathe, tiltDeg: 0.0,
-        lookX: tx, lookY: ty, blinkLid: pulseBlink(frame, 336, 344),
-        eyeScaleY: 1.04, anchorBottom: true,
+        lookX: tx, lookY: ty, blinkLid: pulseBlink(frame, 336, 344), eyeScaleY: 1.04, anchorBottom: true,
       }
     }
-  }
-
-  // =========================================================================
-  // ACT 2 (6–13s, f=376..780): Autonomous Ping-Pong Review Loop (GPT <-> Claude)
-  // =========================================================================
-  else if (frame < 386) {
-    // Spots amber `1 issue` on `pr-review [GPT]`!
+  } else if (frame < 386) {
     let (tx, ty) = lookVec(midX, midY, 1340.0, c2Y);
     ShuttlePose {
-      x: midX, y: midY, groundY: midY + 46.0, jumpH: 0.0,
-      sx: 1.12, sy: 0.88, tiltDeg: 4.0,
+      x: midX, y: midY, groundY: midY + 46.0, jumpH: 0.0, sx: 1.12, sy: 0.88, tiltDeg: 4.0,
       lookX: tx, lookY: ty, blinkLid: 0.0, eyeScaleY: 1.22, anchorBottom: true,
     }
   } else if (frame < 406) {
-    // Alert `!` bounce in place!
-    let h = evalHop(frame, 386, 406, midX, midY, midX, midY, 52.0, 1400.0, c2Y);
-    ShuttlePose { ..h, eyeScaleY: 1.22 }
+    ShuttlePose { ..evalHop(frame, 386, 406, midX, midY, midX, midY, 52.0, 1400.0, c2Y), eyeScaleY: 1.22 }
   } else if (frame < 416) {
-    let cp = interpolateEased(frame, 406, 416, 0.0, 1.0, EaseOutQuad);
+    let cp = interpolateEased(frame, 406, 416, 0.0, 1.0, OutQuad);
     ShuttlePose {
       x: midX, y: midY, groundY: midY + 46.0, jumpH: 0.0,
       sx: clampSquashScale(1.0 + 0.24 * cp), sy: clampSquashScale(1.0 - 0.22 * cp),
-      tiltDeg: 5.0 * cp, lookX: 0.92, lookY: -0.22,
-      blinkLid: 0.0, eyeScaleY: 1.16, anchorBottom: true,
+      tiltDeg: 5.0 * cp, lookX: 0.92, lookY: -0.22, blinkLid: 0.0, eyeScaleY: 1.16, anchorBottom: true,
     }
   } else if (frame < 448) {
-    // Agile leap to `pr-review [GPT]` to pick up issue context
     evalHop(frame, 416, 448, midX, midY, c2X, c2Y, 86.0, 1380.0, c2Y)
   } else if (frame < 458) {
     evalLandingBounce(frame, 448, 10, c2X, c2Y, 0.92, -0.30, 0.22)
   } else if (frame < 510) {
-    // PING! High-speed curved bounce up to `ios-oauth [Claude]` carrying amber feedback silk!
     let u = clampUnit(intToFloat(frame - 458) / 52.0);
-    let bowX = (0.0 - 118.0) * sin(u * pi());
-    let x = c2X + (c1X - c2X) * u + bowX;
+    let x = c2X + (c1X - c2X) * u - 118.0 * sin(u * pi());
     let baseY = c2Y + (c1Y - c2Y) * u;
     let jh = parabolicArcLift(u, 42.0);
     let y = baseY - jh;
-    let tiltDeg = clampFloat((1.0 - 2.0 * u) * -18.0, -20.0, 20.0) * sin(u * pi());
     let stretch = (1.0 - sin(u * pi())) * 0.16;
     let (lx, ly) = lookVec(x, y, 1380.0, c1Y);
     ShuttlePose {
       x: x, y: y, groundY: baseY + 46.0, jumpH: jh,
       sx: clampSquashScale(1.0 - stretch), sy: clampSquashScale(1.0 + stretch),
-      tiltDeg: tiltDeg, lookX: lx, lookY: ly,
-      blinkLid: 0.0, eyeScaleY: 1.14, anchorBottom: false,
+      tiltDeg: clampFloat((1.0 - 2.0 * u) * -18.0, -20.0, 20.0) * sin(u * pi()),
+      lookX: lx, lookY: ly, blinkLid: 0.0, eyeScaleY: 1.14, anchorBottom: false,
     }
   } else if (frame < 576) {
-    // Watches `ios-oauth [Claude]` intently while `Fixing...` runs
     if (frame < 522) {
       evalLandingBounce(frame, 510, 12, c1X, c1Y, 0.95, 0.0, 0.24)
     } else {
@@ -594,33 +434,27 @@ def evalShuttlePose(frame: Int): ShuttlePose = {
       }
     }
   } else if (frame < 588) {
-    // `Pushed ✓`! Quick launch crouch to bounce back to GPT
-    let cp = interpolateEased(frame, 576, 588, 0.0, 1.0, EaseOutQuad);
+    let cp = interpolateEased(frame, 576, 588, 0.0, 1.0, OutQuad);
     ShuttlePose {
       x: c1X, y: c1Y, groundY: c1Y + 46.0, jumpH: 0.0,
       sx: clampSquashScale(1.0 + 0.24 * cp), sy: clampSquashScale(1.0 - 0.22 * cp),
-      tiltDeg: 4.0 * cp, lookX: 0.72, lookY: 0.68,
-      blinkLid: 0.0, eyeScaleY: 1.16, anchorBottom: true,
+      tiltDeg: 4.0 * cp, lookX: 0.72, lookY: 0.68, blinkLid: 0.0, eyeScaleY: 1.16, anchorBottom: true,
     }
   } else if (frame < 642) {
-    // PONG! High-speed return bounce back down to `pr-review [GPT]` carrying verification silk!
     let u = clampUnit(intToFloat(frame - 588) / 54.0);
-    let bowX = (0.0 - 118.0) * sin(u * pi());
-    let x = c1X + (c2X - c1X) * u + bowX;
+    let x = c1X + (c2X - c1X) * u - 118.0 * sin(u * pi());
     let baseY = c1Y + (c2Y - c1Y) * u;
     let jh = parabolicArcLift(u, 38.0);
     let y = baseY - jh;
-    let tiltDeg = clampFloat((1.0 - 2.0 * u) * 18.0, -20.0, 20.0) * sin(u * pi());
     let stretch = (1.0 - sin(u * pi())) * 0.16;
     let (lx, ly) = lookVec(x, y, 1380.0, c2Y);
     ShuttlePose {
       x: x, y: y, groundY: baseY + 46.0, jumpH: jh,
       sx: clampSquashScale(1.0 - stretch), sy: clampSquashScale(1.0 + stretch),
-      tiltDeg: tiltDeg, lookX: lx, lookY: ly,
-      blinkLid: 0.0, eyeScaleY: 1.14, anchorBottom: false,
+      tiltDeg: clampFloat((1.0 - 2.0 * u) * 18.0, -20.0, 20.0) * sin(u * pi()),
+      lookX: lx, lookY: ly, blinkLid: 0.0, eyeScaleY: 1.14, anchorBottom: false,
     }
   } else if (frame < 684) {
-    // Watches `pr-review [GPT]` re-checking PR #42...
     if (frame < 654) {
       evalLandingBounce(frame, 642, 12, c2X, c2Y, 0.95, 0.0, 0.22)
     } else {
@@ -628,15 +462,12 @@ def evalShuttlePose(frame: Int): ShuttlePose = {
       ShuttlePose {
         x: c2X, y: c2Y, groundY: c2Y + 46.0, jumpH: 0.0,
         sx: clampSquashScale(1.0 + bob), sy: clampSquashScale(1.0 - bob),
-        tiltDeg: 0.0, lookX: 0.95, lookY: 0.0,
-        blinkLid: 0.0, eyeScaleY: 1.10, anchorBottom: true,
+        tiltDeg: 0.0, lookX: 0.95, lookY: 0.0, blinkLid: 0.0, eyeScaleY: 1.10, anchorBottom: true,
       }
     }
   } else if (frame < 732) {
-    // BOTH `Approved ✓`! Celebratory hop to center stage!
     evalHop(frame, 684, 732, c2X, c2Y, midX, 340.0, 118.0, 1420.0, 300.0)
   } else if (frame < 786) {
-    // Satisfied landing bounce & calm gaze across green pair
     let (tx, ty) = lookVec(midX, 340.0, 1420.0, 260.0);
     if (frame < 746) {
       evalLandingBounce(frame, 732, 14, midX, 340.0, tx, ty, 0.20)
@@ -645,62 +476,43 @@ def evalShuttlePose(frame: Int): ShuttlePose = {
       ShuttlePose {
         x: midX, y: 340.0, groundY: 386.0, jumpH: 0.0,
         sx: 1.0 - breathe * 0.7, sy: 1.0 + breathe, tiltDeg: 0.0,
-        lookX: tx, lookY: ty, blinkLid: pulseBlink(frame, 760, 768),
-        eyeScaleY: 1.06, anchorBottom: true,
+        lookX: tx, lookY: ty, blinkLid: pulseBlink(frame, 760, 768), eyeScaleY: 1.06, anchorBottom: true,
       }
     }
-  }
-
-  // =========================================================================
-  // ACT 3 (13–19s, f=786..1140): Structured Approval Card & Cursor Click Unlock
-  // =========================================================================
-  else if (frame < 798) {
-    // Spots `Needs you` release gate on `ios-oauth`
+  } else if (frame < 798) {
     let (tx, ty) = lookVec(midX, 340.0, 1340.0, c1Y);
     ShuttlePose {
-      x: midX, y: 340.0, groundY: 386.0, jumpH: 0.0,
-      sx: 1.10, sy: 0.90, tiltDeg: 3.5,
+      x: midX, y: 340.0, groundY: 386.0, jumpH: 0.0, sx: 1.10, sy: 0.90, tiltDeg: 3.5,
       lookX: tx, lookY: ty, blinkLid: 0.0, eyeScaleY: 1.16, anchorBottom: true,
     }
   } else if (frame < 842) {
-    // Swoops down-left delivering the structured `Ship to TestFlight?` card to Left Chat!
     evalHop(frame, 798, 842, midX, 340.0, apprX, apprY, 115.0, 360.0, apprY)
   } else if (frame < 972) {
-    // Waits expectantly beside the approval card, eyes tracking the cursor gliding onto `[ Ship ]`!
-    let curTargetX = if (frame < 892) 320.0
-      else if (frame < 944) interpolateEased(frame, 892, 944, 540.0, 168.0, EaseInOutCubic)
-      else 168.0;
-    let curTargetY = if (frame < 892) 630.0
-      else if (frame < 944) interpolateEased(frame, 892, 944, 748.0, 658.0, EaseInOutCubic)
-      else 658.0;
+    let curTargetX = if (frame < 892) 320.0 else if (frame < 944) interpolateEased(frame, 892, 944, 540.0, 168.0, InOutCubic) else 168.0;
+    let curTargetY = if (frame < 892) 630.0 else if (frame < 944) interpolateEased(frame, 892, 944, 748.0, 658.0, InOutCubic) else 658.0;
     let (tx, ty) = lookVec(apprX, apprY, curTargetX, curTargetY);
     if (frame < 854) {
       evalLandingBounce(frame, 842, 12, apprX, apprY, tx, ty, 0.20)
     } else if (frame >= 956) {
-      // Excited crouch right as `[ Ship ]` clicks!
-      let cp = interpolateEased(frame, 956, 972, 0.0, 1.0, EaseOutQuad);
+      let cp = interpolateEased(frame, 956, 972, 0.0, 1.0, OutQuad);
       ShuttlePose {
         x: apprX, y: apprY, groundY: apprY + 46.0, jumpH: 0.0,
         sx: clampSquashScale(1.0 + 0.28 * cp), sy: clampSquashScale(1.0 - 0.26 * cp),
-        tiltDeg: 6.0 * cp, lookX: 0.82, lookY: -0.58,
-        blinkLid: 0.0, eyeScaleY: 1.22, anchorBottom: true,
+        tiltDeg: 6.0 * cp, lookX: 0.82, lookY: -0.58, blinkLid: 0.0, eyeScaleY: 1.22, anchorBottom: true,
       }
     } else {
       let breathe = sin(intToFloat(frame - 854) * 0.14) * 0.025;
       ShuttlePose {
         x: apprX, y: apprY, groundY: apprY + 46.0, jumpH: 0.0,
         sx: 1.0 - breathe * 0.6, sy: 1.0 + breathe, tiltDeg: -2.0,
-        lookX: tx, lookY: ty, blinkLid: pulseBlink(frame, 882, 890),
-        eyeScaleY: 1.08, anchorBottom: true,
+        lookX: tx, lookY: ty, blinkLid: pulseBlink(frame, 882, 890), eyeScaleY: 1.08, anchorBottom: true,
       }
     }
   } else if (frame < 1034) {
-    // Rockets back across stage carrying vibrant emerald silk to unlock `ios-oauth` -> `TestFlight ✓`!
     evalHop(frame, 972, 1034, apprX, apprY, c1X, c1Y, 152.0, 1420.0, c1Y)
   } else if (frame < 1044) {
     evalLandingBounce(frame, 1034, 10, c1X, c1Y, 0.92, 0.0, 0.24)
   } else if (frame < 1084) {
-    // Proud hop back to center stage
     evalHop(frame, 1044, 1084, c1X, c1Y, midX, midY, 120.0, 1460.0, 420.0)
   } else if (frame < 1146) {
     let (tx, ty) = lookVec(midX, midY, 1460.0, 420.0);
@@ -711,128 +523,82 @@ def evalShuttlePose(frame: Int): ShuttlePose = {
       ShuttlePose {
         x: midX, y: midY, groundY: midY + 46.0, jumpH: 0.0,
         sx: 1.0 - breathe * 0.7, sy: 1.0 + breathe, tiltDeg: 0.0,
-        lookX: tx, lookY: ty, blinkLid: pulseBlink(frame, 1116, 1124),
-        eyeScaleY: 1.04, anchorBottom: true,
+        lookX: tx, lookY: ty, blinkLid: pulseBlink(frame, 1116, 1124), eyeScaleY: 1.04, anchorBottom: true,
       }
     }
-  }
-
-  // =========================================================================
-  // ACT 4 (19–25s, f=1146..1500): Cross-Week Memory Dive (`LAST WEEK · DEC 19`)
-  // =========================================================================
-  else if (frame < 1164) {
-    // Msg 4 ("continue the idea from last week") lands -> eyes turn curiously left!
-    let spotP = interpolateEased(frame, 1146, 1162, 0.0, 1.0, EaseOutCubic);
+  } else if (frame < 1164) {
+    let spotP = interpolateEased(frame, 1146, 1162, 0.0, 1.0, OutCubic);
     ShuttlePose {
-      x: midX, y: midY, groundY: midY + 46.0, jumpH: 0.0,
-      sx: 1.0, sy: 1.0, tiltDeg: -3.0 * spotP,
-      lookX: -0.92 * spotP, lookY: 0.32 * spotP,
+      x: midX, y: midY, groundY: midY + 46.0, jumpH: 0.0, sx: 1.0, sy: 1.0,
+      tiltDeg: -3.0 * spotP, lookX: -0.92 * spotP, lookY: 0.32 * spotP,
       blinkLid: 0.0, eyeScaleY: 1.08, anchorBottom: true,
     }
   } else if (frame < 1224) {
-    // `?` THINKING PERFORMANCE: Head tilts side-to-side, eyes roll upward thinking...
     let t = intToFloat(frame - 1164) / 60.0;
-    let tilt = if (t < 0.45) {
-      let u = clampUnit(t / 0.45);
-      (0.0 - 11.5) * sin(u * pi() * 0.5)
-    } else if (t < 0.82) {
-      let u = clampUnit((t - 0.45) / 0.37);
-      (0.0 - 11.5) + 21.0 * (0.5 - 0.5 * cos(u * pi()))
-    } else {
-      let u = clampUnit((t - 0.82) / 0.18);
-      9.5 * (1.0 - u) - 4.0 * u
-    };
-    let lx = if (t < 0.48) -0.70 else 0.65;
-    let ly = -0.82 - 0.12 * sin(t * pi() * 2.0);
+    let tilt = if (t < 0.45) (0.0 - 11.5) * sin(clampUnit(t / 0.45) * pi() * 0.5)
+      else if (t < 0.82) (0.0 - 11.5) + 21.0 * (0.5 - 0.5 * cos(clampUnit((t - 0.45) / 0.37) * pi()))
+      else 9.5 * (1.0 - clampUnit((t - 0.82) / 0.18)) - 4.0 * clampUnit((t - 0.82) / 0.18);
     let bob = sin(t * pi() * 3.0) * 0.035;
     ShuttlePose {
       x: midX, y: midY, groundY: midY + 46.0, jumpH: 0.0,
       sx: clampSquashScale(1.0 + bob), sy: clampSquashScale(1.0 - bob),
-      tiltDeg: tilt, lookX: lx, lookY: ly,
-      blinkLid: pulseBlink(frame, 1192, 1200),
-      eyeScaleY: 0.90, anchorBottom: true,
+      tiltDeg: tilt, lookX: if (t < 0.48) -0.70 else 0.65, lookY: -0.82 - 0.12 * sin(t * pi() * 2.0),
+      blinkLid: pulseBlink(frame, 1192, 1200), eyeScaleY: 0.90, anchorBottom: true,
     }
   } else if (frame < 1244) {
-    // `!` EUREKA LIGHTBULB MOMENT — wide bright eyes + joyful pop hop in place!
-    let h = evalHop(frame, 1224, 1244, midX, midY, midX, midY, 50.0, midX, midY - 600.0);
-    ShuttlePose { ..h, lookX: 0.08, lookY: -0.95, eyeScaleY: 1.22 }
+    ShuttlePose { ..evalHop(frame, 1224, 1244, midX, midY, midX, midY, 50.0, midX, midY - 600.0), lookX: 0.08, lookY: -0.95, eyeScaleY: 1.22 }
   } else if (frame < 1258) {
-    // Deep launch crouch staring STRAIGHT UP into history!
-    let cp = interpolateEased(frame, 1244, 1258, 0.0, 1.0, EaseOutQuad);
+    let cp = interpolateEased(frame, 1244, 1258, 0.0, 1.0, OutQuad);
     ShuttlePose {
       x: midX, y: midY, groundY: midY + 46.0, jumpH: 0.0,
       sx: clampSquashScale(1.0 + 0.30 * cp), sy: clampSquashScale(1.0 - 0.28 * cp),
-      tiltDeg: 3.0 * cp, lookX: 0.12, lookY: -1.0,
-      blinkLid: 0.0, eyeScaleY: 1.20, anchorBottom: true,
+      tiltDeg: 3.0 * cp, lookX: 0.12, lookY: -1.0, blinkLid: 0.0, eyeScaleY: 1.20, anchorBottom: true,
     }
   } else if (frame < 1286) {
-    // UPWARD CLIMB HOP 1 (BOING!) -> camera begins panning up!
     evalHop(frame, 1258, 1286, midX, midY, climb1X, climb1Y, 120.0, climb1X, climb1Y - 400.0)
   } else if (frame < 1314) {
-    // UPWARD CLIMB HOP 2 (BOING!) -> flying past `YESTERDAY` & `3 DAYS AGO`!
     evalHop(frame, 1286, 1314, climb1X, climb1Y, climb2X, climb2Y, 135.0, climb2X + 120.0, climb2Y - 400.0)
   } else if (frame < 1344) {
-    // UPWARD CLIMB HOP 3 (BOING!) -> landing right beside the dusty `LAST WEEK · DEC 19` card!
     evalHop(frame, 1314, 1344, climb2X, climb2Y, archX, archY, 140.0, 1360.0, archY)
   } else if (frame < 1372) {
-    // Boops dusty old `voice-notes` card awake & hooks the warm amber tow-rope!
     let p = evalLandingBounce(frame, 1344, 18, archX, archY, 0.92, -0.05, 0.24);
-    let prepP = interpolateEased(frame, 1362, 1372, 0.0, 1.0, EaseOutQuad);
+    let prepP = interpolateEased(frame, 1362, 1372, 0.0, 1.0, OutQuad);
     ShuttlePose {
-      ..p,
-      sx: clampSquashScale(p.sx + 0.18 * prepP),
-      sy: clampSquashScale(p.sy - 0.16 * prepP),
-      lookX: if (frame < 1362) 0.92 else 0.35,
-      lookY: if (frame < 1362) -0.05 else 0.90,
-      eyeScaleY: 1.15,
+      ..p, sx: clampSquashScale(p.sx + 0.18 * prepP), sy: clampSquashScale(p.sy - 0.16 * prepP),
+      lookX: if (frame < 1362) 0.92 else 0.35, lookY: if (frame < 1362) -0.05 else 0.90, eyeScaleY: 1.15,
     }
   } else if (frame < 1428) {
-    // PULLING THE AWAKENED OLD CARD ALL THE WAY BACK DOWN TO `TODAY`!
     let u = clampUnit(intToFloat(frame - 1372) / 56.0);
-    let bowX = (0.0 - 200.0) * sin(u * pi());
-    let x = archX + (c4X - archX) * u + bowX;
+    let x = archX + (c4X - archX) * u - 200.0 * sin(u * pi());
     let baseY = archY + (c4Y - archY) * u;
     let jh = parabolicArcLift(u, 115.0);
-    let y = baseY - jh;
-    let tiltDeg = clampFloat((1.0 - 2.0 * u) * -14.0, -18.0, 18.0) * sin(u * pi());
     let endStretch = (1.0 - sin(u * pi())) * 0.15;
     ShuttlePose {
-      x: x, y: y, groundY: baseY + 46.0, jumpH: jh,
+      x: x, y: baseY - jh, groundY: baseY + 46.0, jumpH: jh,
       sx: clampSquashScale(1.0 - endStretch), sy: clampSquashScale(1.0 + endStretch),
-      tiltDeg: tiltDeg, lookX: 0.85, lookY: -0.20,
-      blinkLid: 0.0, eyeScaleY: 1.14, anchorBottom: false,
+      tiltDeg: clampFloat((1.0 - 2.0 * u) * -14.0, -18.0, 18.0) * sin(u * pi()),
+      lookX: 0.85, lookY: -0.20, blinkLid: 0.0, eyeScaleY: 1.14, anchorBottom: false,
     }
   } else if (frame < 1434) {
     evalLandingBounce(frame, 1428, 8, c4X, c4Y, 0.85, 0.0, 0.22)
   } else if (frame < 1464) {
-    // Proud hop back into center of all 4 glowing parallel threads!
     evalHop(frame, 1434, 1464, c4X, c4Y, midX, midY, 130.0, 1480.0, 620.0)
   } else if (frame < 1506) {
-    // Watches final tasks flip green (4/4 complete!)
-    let targetY = if (frame < 1474) 654.0 else 884.0;
-    let (tx, ty) = lookVec(midX, midY, 1460.0, targetY);
+    let (tx, ty) = lookVec(midX, midY, 1460.0, if (frame < 1474) 654.0 else 884.0);
     if (frame < 1474) {
       evalLandingBounce(frame, 1464, 12, midX, midY, tx, ty, 0.16)
     } else {
       let sway = sin(intToFloat(frame - 1474) * 0.24) * 0.036;
       ShuttlePose {
         x: midX, y: midY, groundY: midY + 46.0, jumpH: 0.0,
-        sx: 1.0 - sway, sy: 1.0 + sway, tiltDeg: 0.0,
-        lookX: tx, lookY: ty, blinkLid: 0.0, eyeScaleY: 1.12, anchorBottom: true,
+        sx: 1.0 - sway, sy: 1.0 + sway, tiltDeg: 0.0, lookX: tx, lookY: ty,
+        blinkLid: 0.0, eyeScaleY: 1.12, anchorBottom: true,
       }
     }
-  }
-
-  // =========================================================================
-  // ACT 5 (25–30s, f=1506..1800): Seamless Mac + iPhone E2EE Sync + Finale
-  // =========================================================================
-  else if (frame < 1544) {
-    // Hops right onto the Mac <-> iPhone E2EE sync bridge!
+  } else if (frame < 1544) {
     evalHop(frame, 1506, 1544, midX, midY, syncX, syncY, 138.0, 1610.0, syncY)
   } else if (frame < 1646) {
-    // Bridges Mac Desktop (left) and iPhone (right), glancing happily between both!
-    let lookCycle = sin(intToFloat(frame - 1544) * 0.09);
-    let lx = if (lookCycle >= 0.0) 0.85 else -0.85;
+    let lx = if (sin(intToFloat(frame - 1544) * 0.09) >= 0.0) 0.85 else -0.85;
     if (frame < 1558) {
       evalLandingBounce(frame, 1544, 14, syncX, syncY, 0.85, 0.0, 0.20)
     } else {
@@ -840,1584 +606,955 @@ def evalShuttlePose(frame: Int): ShuttlePose = {
       ShuttlePose {
         x: syncX, y: syncY, groundY: syncY + 46.0, jumpH: 0.0,
         sx: 1.0 - bob * 0.7, sy: 1.0 + bob, tiltDeg: lx * 3.0,
-        lookX: lx, lookY: -0.06, blinkLid: pulseBlink(frame, 1592, 1600),
-        eyeScaleY: 1.08, anchorBottom: true,
+        lookX: lx, lookY: -0.06, blinkLid: pulseBlink(frame, 1592, 1600), eyeScaleY: 1.08, anchorBottom: true,
       }
     }
   } else if (frame < 1658) {
-    // Launch crouch for grand finale convergence arc
-    let cp = interpolateEased(frame, 1646, 1658, 0.0, 1.0, EaseOutQuad);
+    let cp = interpolateEased(frame, 1646, 1658, 0.0, 1.0, OutQuad);
     ShuttlePose {
       x: syncX, y: syncY, groundY: syncY + 46.0, jumpH: 0.0,
       sx: clampSquashScale(1.0 + 0.24 * cp), sy: clampSquashScale(1.0 - 0.22 * cp),
-      tiltDeg: -5.0 * cp, lookX: -0.65, lookY: -0.55,
-      blinkLid: 0.0, eyeScaleY: 1.12, anchorBottom: true,
+      tiltDeg: -5.0 * cp, lookX: -0.65, lookY: -0.55, blinkLid: 0.0, eyeScaleY: 1.12, anchorBottom: true,
     }
   } else if (frame < 1692) {
-    // Grand Finale Arc right onto dead-center Loom emblem!
     evalHop(frame, 1658, 1692, syncX, syncY, finX, finY, 168.0, finX, finY - 20.0)
   } else if (frame < 1708) {
     evalLandingBounce(frame, 1692, 16, finX, finY, 0.0, 0.0, 0.22)
   } else {
-    // Poised hero finish — warm double-blink looking straight at viewer!
     let breathe = sin(intToFloat(frame - 1708) * 0.10) * 0.018;
     let dblBlink = pulseBlink(frame, 1718, 1730) + pulseBlink(frame, 1738, 1750);
     ShuttlePose {
       x: finX, y: finY, groundY: finY + 46.0, jumpH: 0.0,
       sx: 1.0 - breathe * 0.6, sy: 1.0 + breathe, tiltDeg: 0.0,
-      lookX: 0.0, lookY: 0.0,
-      blinkLid: clampUnit(dblBlink), eyeScaleY: 1.04, anchorBottom: true,
+      lookX: 0.0, lookY: 0.0, blinkLid: clampUnit(dblBlink), eyeScaleY: 1.04, anchorBottom: true,
     }
   }
 }
 
 // ============================================================================
-// Reusable Stage Visual Sub-Components (Flat Architectural, Zero Gradients)
+// Reusable Stage Visual Sub-Components (L1 `Emit SceneNode` + UFCS)
 // ============================================================================
 
-/// Infinite scrolling woven warp & weft architectural grid (tracks `camY` seamlessly!).
-def wovenStageBackground(pal: StagePalette, camY: Float): SceneNode = {
-  let ch: Vec SceneNode = vecNew();
+def emitWovenStageBackground(pal: StagePalette, camY: Float): Void / Emit SceneNode = {
   let gridCol = lineRgba(pal, 10);
   let tickCol = lineRgba(pal, 22);
-
   let off80 = camY - floor(camY / 80.0) * 80.0;
   let off160 = camY - floor(camY / 160.0) * 160.0;
 
-  for (gx = 80) {
-    if (gx < 1920) {
-      let fx = intToFloat(gx);
-      vecPush(ch, lineNode("bg.v_" + show(gx), fx, 0.0, fx, 1080.0, gridCol, 1.0));
-      continue(gx + 80)
+  layer("stage.grid", () -> {
+    for (gx = 80) {
+      if (gx < 1920) {
+        let fx = intToFloat(gx);
+        line(fx, 0.0, fx, 1080.0).id("bg.v_" + show(gx)).stroke(gridCol, 1.0).emit();
+        continue(gx + 80)
+      }
+    };
+    for (gy = 0) {
+      if (gy < 1160) {
+        let fy = intToFloat(gy) + off80 - 80.0;
+        if (fy >= 0.0 && fy <= 1080.0) {
+          line(0.0, fy, 1920.0, fy).id("bg.h_" + show(gy)).stroke(gridCol, 1.0).emit()
+        };
+        continue(gy + 80)
+      }
+    };
+    for (tx = 160) {
+      if (tx < 1920) {
+        for (ty = 0) {
+          if (ty < 1240) {
+            let ftx = intToFloat(tx);
+            let fty = intToFloat(ty) + off160 - 160.0;
+            if (fty >= 8.0 && fty <= 1072.0) {
+              line(ftx - 4.0, fty, ftx + 4.0, fty).id("bg.tx_" + show(tx) + "_" + show(ty)).stroke(tickCol, 1.0).emit();
+              line(ftx, fty - 4.0, ftx, fty + 4.0).id("bg.ty_" + show(tx) + "_" + show(ty)).stroke(tickCol, 1.0).emit()
+            };
+            continue(ty + 160)
+          }
+        };
+        continue(tx + 160)
+      }
     }
-  };
-  for (gy = 0) {
-    if (gy < 1160) {
-      let fy = intToFloat(gy) + off80 - 80.0;
-      if (fy >= 0.0 && fy <= 1080.0) {
-        vecPush(ch, lineNode("bg.h_" + show(gy), 0.0, fy, 1920.0, fy, gridCol, 1.0))
-      };
-      continue(gy + 80)
-    }
-  };
-  let tx = cell 160;
-  for () {
-    if (@tx < 1920) {
-      for (ty = 0) {
-        if (ty < 1240) {
-          let ftx = intToFloat(@tx);
-          let fty = intToFloat(ty) + off160 - 160.0;
-          if (fty >= 8.0 && fty <= 1072.0) {
-            vecPush(ch, lineNode("bg.tx_" + show(@tx) + "_" + show(ty), ftx - 4.0, fty, ftx + 4.0, fty, tickCol, 1.0));
-            vecPush(ch, lineNode("bg.ty_" + show(@tx) + "_" + show(ty), ftx, fty - 4.0, ftx, fty + 4.0, tickCol, 1.0))
-          };
-          continue(ty + 160)
-        }
-      };
-      tx <- @tx + 160;
-      continue()
-    }
-  };
-  groupNode("stage.grid", transformIdentity(), 1.0, None, vecToList(ch))
+  }).emit()
 }
 
-/// Mobile-readable right-aligned punchy human chat bubble (31px Sans, adaptive single-line width).
-def userChatBubble(
-  pal: StagePalette,
-  id: String,
-  rightX: Float,
-  y: Float,
-  text: String,
-  boopPulse: Float
-): SceneNode = {
+def userChatBubble(pal: StagePalette, prefix: String, rightX: Float, y: Float, msg: String, boopPulse: Float): SceneNode = {
   let fontSize = 31.0;
-  let tracking = -0.35;
+  let trk = -0.35;
   let maxTextW = 640.0;
-  let lines = wrapTextLines(text, maxTextW, FontSans, fontSize, 500, tracking);
+  let lines = wrapTextLines(msg, Some(maxTextW), Sans, fontSize, Medium, trk);
   let widest = cell 0.0;
   let lineCnt = cell 0;
-  let cur = cell lines;
-  boundary loopDone {
-    for () {
-      match @cur {
-        Nil -> exit loopDone,
-        Cons(ln, rest) -> {
-          let m = measureTextLine(ln, FontSans, fontSize, 500, tracking);
-          if (m.width > @widest) widest <- m.width;
-          lineCnt <- @lineCnt + 1;
-          cur <- rest
-        },
-      };
-      continue()
-    }
+  for ln in lines {
+    let m = measureTextLine(ln, Sans, fontSize, Medium, trk);
+    if (m.width > @widest) widest <- m.width;
+    lineCnt <- @lineCnt + 1
   };
-  let padX = 26.0;
-  let padY = 16.0;
-  let stepY = fontSize * 1.24;
-  let textH = if (@lineCnt <= 1) fontSize * 1.18 else intToFloat(@lineCnt - 1) * stepY + fontSize * 1.18;
-  let w = clampFloat(@widest + padX * 2.0, 220.0, 704.0);
-  let h = clampFloat(textH + padY * 2.0, 70.0, 108.0);
+  let textH = if (@lineCnt <= 1) fontSize * 1.18 else intToFloat(@lineCnt - 1) * fontSize * 1.24 + fontSize * 1.18;
+  let w = clampFloat(@widest + 52.0, 220.0, 704.0);
+  let h = clampFloat(textH + 32.0, 70.0, 108.0);
   let x = rightX - w;
-  let sc = 1.0 + boopPulse * 0.026;
-  let fillCol = lerpColor(pal.chatUserBg, pal.chatUserBoop, clampUnit(boopPulse));
-  let ch: Vec SceneNode = vecNew();
-  vecPush(ch, rectNode(id + ".bg", x, y, w, h, 22.0, fillCol, None, None));
-  vecPush(ch, rectNode(id + ".tail", x + w - 22.0, y + h - 22.0, 22.0, 22.0, 6.0, fillCol, None, None));
-  vecPush(ch, NodeText {
-    id: id + ".txt",
-    x: x + padX, y: y + padY, maxWidth: maxTextW, maxHeight: h - 10.0,
-    text: text, family: FontSans, size: fontSize, weight: 500,
-    tracking: tracking, lineHeight: 1.24, color: pal.inkPrimary, align: AlignLeft,
-    revealChars: -1, highlightWord: "", highlightColor: pal.inkPrimary, highlightBg: None,
-  });
-  groupNode(
-    id,
-    transformTranslateScaleAt(0.0, 0.0, sc, sc, x + w * 0.5, y + h * 0.5),
-    1.0, None, vecToList(ch)
-  )
+  let fillCol = pal.chatUserBg.lerp(pal.chatUserBoop, clampUnit(boopPulse));
+  layer(prefix, () -> {
+    rect(w, h).id(prefix + ".bg").at(x, y).radius(22.0).fill(fillCol).emit();
+    rect(22.0, 22.0).id(prefix + ".tail").at(x + w - 22.0, y + h - 22.0).radius(6.0).fill(fillCol).emit();
+    text(msg).id(prefix + ".txt").at(x + 26.0, y + 16.0).box(maxTextW, h - 10.0)
+    .sans().size(fontSize).weight(Medium).tracking(trk).lineHeight(1.24)
+    .color(pal.inkPrimary).align(Left).emit()
+  }).scaleUniform(1.0 + boopPulse * 0.026, x + w * 0.5, y + h * 0.5)
 }
 
-/// Mobile-readable left-aligned instant assistant reply bubble (26px Sans, matching Topic dot).
-def assistantReplyBubble(pal: StagePalette, id: String, leftX: Float, y: Float, text: String, dotCol: Rgba): SceneNode = {
-  let m = measureTextLine(text, FontSans, 26.0, 500, -0.25);
+def assistantReplyBubble(pal: StagePalette, prefix: String, leftX: Float, y: Float, msg: String, dotCol: Rgba): SceneNode = {
+  let m = measureTextLine(msg, Sans, 26.0, Medium, -0.25);
   let w = clampFloat(m.width + 74.0, 210.0, 690.0);
   let h = 54.0;
-  groupNode(id, transformIdentity(), 1.0, None, [
-    rectNode(id + ".bg", leftX, y, w, h, 18.0, pal.chatReplyBg, Some(hairline(lineRgba(pal, 18))), Some(softShadow(5.0, 14.0, 12))),
-    rectNode(id + ".tail", leftX, y + h - 18.0, 18.0, 18.0, 5.0, pal.chatReplyBg, None, None),
-    circleNode(id + ".dot", leftX + 26.0, y + h * 0.5, 5.5, dotCol, None),
-    NodeText {
-      id: id + ".txt",
-      x: leftX + 44.0, y: y + 12.0, maxWidth: w - 50.0, maxHeight: 34.0,
-      text: text, family: FontSans, size: 26.0, weight: 500,
-      tracking: -0.25, lineHeight: 1.2, color: pal.inkPrimary, align: AlignLeft,
-      revealChars: -1, highlightWord: "", highlightColor: pal.inkPrimary, highlightBg: None,
-    },
-  ])
+  layer(prefix, () -> {
+    rect(w, h).id(prefix + ".bg").at(leftX, y).radius(18.0)
+    .fill(pal.chatReplyBg).hairline(lineRgba(pal, 18)).elevation(5.0, 14.0, 12).emit();
+    rect(18.0, 18.0).id(prefix + ".tail").at(leftX, y + h - 18.0).radius(5.0).fill(pal.chatReplyBg).emit();
+    circle(5.5).id(prefix + ".dot").at(leftX + 26.0, y + h * 0.5).fill(dotCol).emit();
+    text(msg).id(prefix + ".txt").at(leftX + 44.0, y + 12.0).box(w - 50.0, 34.0)
+    .sans().size(26.0).weight(Medium).tracking(-0.25).lineHeight(1.2)
+    .color(pal.inkPrimary).align(Left).emit()
+  })
 }
 
-/// Minimalist structured interactive approval card in Left Chat (`Ship to TestFlight?`, `[ Ship ]` / `[ Later ]`).
 def interactiveApprovalCard(
-  pal: StagePalette,
-  id: String,
-  x: Float,
-  y: Float,
-  w: Float,
-  h: Float,
-  isApproved: Bool,
-  approveFlipP: Float,
-  pressPulse: Float
+  pal: StagePalette, prefix: String, x: Float, y: Float, w: Float, h: Float,
+  isApproved: Bool, approveFlipP: Float, pressPulse: Float
 ): SceneNode = {
-  let ch: Vec SceneNode = vecNew();
-  let cardBg = lerpColor(pal.cardBg, pal.doneBg, approveFlipP);
-  let cardBorder = lerpColor(withAlpha(pal.amber, 0.42), withAlpha(pal.emerald, 0.58), approveFlipP);
-  vecPush(ch, rectCard(
-    id + ".card", x, y, w, h, 22.0,
-    cardBg, Some(hairline(cardBorder)), Some(softShadow(12.0, 26.0, 20))
-  ));
+  let cardBg = pal.cardBg.lerp(pal.doneBg, approveFlipP);
+  let cardBorder = pal.amber.alpha(0.42).lerp(pal.emerald.alpha(0.58), approveFlipP);
+  layer(prefix, () -> {
+    card(w, h).id(prefix + ".card").at(x, y).radius(22.0)
+    .fill(cardBg).hairline(cardBorder).elevation(12.0, 26.0, 20).emit();
+    circle(5.5).id(prefix + ".dot").at(x + 26.0, y + 28.0)
+    .fill(if (isApproved) pal.emerald else pal.amber).emit();
+    text("ios-oauth · #ios").id(prefix + ".meta").at(x + 42.0, y + 18.0)
+    .mono().size(18.0).weight(SemiBold).color(pal.inkMuted).align(Left).emit();
 
-  // Top row: status dot + `ios-oauth · #ios` + status pill (`Needs you` -> `✓ Approved`)
-  let dotCol = if (isApproved) pal.emerald else pal.amber;
-  vecPush(ch, circleNode(id + ".dot", x + 26.0, y + 28.0, 5.5, dotCol, None));
-  vecPush(ch, textNode(id + ".meta", x + 42.0, y + 18.0, "ios-oauth · #ios", FontMono, 18.0, 600, pal.inkMuted, AlignLeft));
-
-  if (isApproved) {
-    let pW = 152.0;
+    let (pW, pBg, pTxt, pCol, pWt) = if (isApproved) (152.0, pal.donePillBg, "✓ Approved", pal.doneText, Bold)
+      else (136.0, pal.amberSoftBg, "Needs you", pal.amberDeep, SemiBold);
     let pX = x + w - 20.0 - pW;
-    vecPush(ch, rectNode(id + ".st_bg", pX, y + 13.0, pW, 30.0, 15.0, pal.donePillBg, None, None));
-    vecPush(ch, textNode(id + ".st_txt", pX + pW * 0.5, y + 18.5, "✓ Approved", FontMono, 17.0, 700, pal.doneText, AlignCenter))
-  } else {
-    let pW = 136.0;
-    let pX = x + w - 20.0 - pW;
-    vecPush(ch, rectNode(id + ".st_bg", pX, y + 13.0, pW, 30.0, 15.0, pal.amberSoftBg, None, None));
-    vecPush(ch, textNode(id + ".st_txt", pX + pW * 0.5, y + 18.5, "Needs you", FontMono, 17.0, 600, pal.amberDeep, AlignCenter))
-  };
+    rect(pW, 30.0).id(prefix + ".st_bg").at(pX, y + 13.0).pill().fill(pBg).emit();
+    text(pTxt).id(prefix + ".st_txt").at(pX + pW * 0.5, y + 18.5).mono().size(17.0).weight(pWt).color(pCol).align(Center).emit();
 
-  // Main prompt title (30px bold Sans)
-  vecPush(ch, textNode(
-    id + ".title", x + 22.0, y + 50.0,
-    "Ship to TestFlight?", FontSans, 30.0, 700, pal.inkPrimary, AlignLeft
-  ));
+    text("Ship to TestFlight?").id(prefix + ".title").at(x + 22.0, y + 50.0)
+    .sans().size(30.0).weight(Bold).color(pal.inkPrimary).align(Left).emit();
 
-  // Action row: `[ Ship ]` + `[ Later ]` (or confirmed `✓ Approved` state)
-  let btnY = y + 92.0;
-  if (isApproved) {
-    vecPush(ch, rectNode(id + ".ok_bg", x + 22.0, btnY, 276.0, 38.0, 12.0, pal.donePillBg, None, None));
-    vecPush(ch, textNode(
-      id + ".ok_txt", x + 40.0, btnY + 9.0,
-      "✓ Approved · Shipping", FontMono, 18.0, 700, pal.doneText, AlignLeft
-    ))
-  } else {
-    let bSc = 1.0 - pressPulse * 0.06;
-    let shipX = x + 22.0;
-    let shipW = 136.0;
-    let shipH = 40.0;
-    let shipBg = lerpColor(pal.shuttleInk, pal.emerald, pressPulse * 0.45);
-    vecPush(ch, groupNode(
-      id + ".ship_g",
-      transformTranslateScaleAt(0.0, 0.0, bSc, bSc, shipX + shipW * 0.5, btnY + shipH * 0.5),
-      1.0, None,
-      [
-        rectNode(id + ".ship_bg", shipX, btnY, shipW, shipH, 12.0, shipBg, None, None),
-        textNode(id + ".ship_txt", shipX + shipW * 0.5, btnY + 8.5, "Ship", FontSans, 21.0, 600, pal.onPrimaryBtn, AlignCenter),
-      ]
-    ));
-    let latX = shipX + shipW + 14.0;
-    vecPush(ch, rectNode(id + ".lat_bg", latX, btnY, 136.0, 40.0, 12.0, pal.cardBg, Some(hairline(lineRgba(pal, 34))), None));
-    vecPush(ch, textNode(id + ".lat_txt", latX + 68.0, btnY + 8.5, "Later", FontSans, 21.0, 500, pal.inkMuted, AlignCenter))
-  };
-
-  groupNode(id, transformIdentity(), 1.0, None, vecToList(ch))
+    let btnY = y + 92.0;
+    if (isApproved) {
+      rect(276.0, 38.0).id(prefix + ".ok_bg").at(x + 22.0, btnY).radius(12.0).fill(pal.donePillBg).emit();
+      text("✓ Approved · Shipping").id(prefix + ".ok_txt").at(x + 40.0, btnY + 9.0)
+      .mono().size(18.0).weight(Bold).color(pal.doneText).align(Left).emit()
+    } else {
+      let shipX = x + 22.0;
+      layer(prefix + ".ship_g", () -> {
+        rect(136.0, 40.0).id(prefix + ".ship_bg").at(shipX, btnY).radius(12.0)
+        .fill(pal.shuttleInk.lerp(pal.emerald, pressPulse * 0.45)).emit();
+        text("Ship").id(prefix + ".ship_txt").at(shipX + 68.0, btnY + 8.5)
+        .sans().size(21.0).weight(SemiBold).color(pal.onPrimaryBtn).align(Center).emit()
+      }).scaleUniform(1.0 - pressPulse * 0.06, shipX + 68.0, btnY + 20.0).emit();
+      let latX = shipX + 150.0;
+      rect(136.0, 40.0).id(prefix + ".lat_bg").at(latX, btnY).radius(12.0).fill(pal.cardBg).hairline(lineRgba(pal, 34)).emit();
+      text("Later").id(prefix + ".lat_txt").at(latX + 68.0, btnY + 8.5)
+      .sans().size(21.0).weight(Medium).color(pal.inkMuted).align(Center).emit()
+    }
+  })
 }
 
-/// Minimalist vector pointer cursor (clean arrow with contrasting hairline outline).
-def minimalistCursor(pal: StagePalette, id: String, tipX: Float, tipY: Float, scale: Float, opacity: Float): SceneNode = {
-  let sc = clampFloat(scale, 0.5, 1.4);
-  let pts: List Point2 = [
-    pt(tipX, tipY),
-    pt(tipX, tipY + 28.0 * sc),
-    pt(tipX + 7.5 * sc, tipY + 21.5 * sc),
-    pt(tipX + 13.5 * sc, tipY + 32.0 * sc),
-    pt(tipX + 18.0 * sc, tipY + 29.5 * sc),
-    pt(tipX + 12.0 * sc, tipY + 19.0 * sc),
-    pt(tipX + 21.0 * sc, tipY + 18.5 * sc),
-  ];
-  groupNode(id, transformIdentity(), clampUnit(opacity), None, [
-    NodePath {
-      id: id + ".ptr",
-      points: pts,
-      closed: true,
-      fill: Some(pal.shuttleInk),
-      stroke: Some(stroke(pal.cursorOutline, 2.4)),
-    },
-  ])
-}
-
-/// Minimalist bottom chat input prompt (`Message Loom...`, 25px Sans).
-def chatComposerBar(pal: StagePalette, id: String, x: Float, y: Float, w: Float, h: Float, sendFlash: Float): SceneNode = {
+def chatComposerBar(pal: StagePalette, prefix: String, x: Float, y: Float, w: Float, h: Float, sendFlash: Float): SceneNode = {
   let btnCx = x + w - 34.0;
   let btnCy = y + h * 0.5;
-  let btnBg = lerpColor(pal.composerIdleBg, pal.shuttleInk, clampUnit(sendFlash));
-  let arrowCol = lerpColor(pal.composerIdleArrow, pal.composerActiveArrow, clampUnit(sendFlash));
-  groupNode(id, transformIdentity(), 1.0, None, [
-    rectNode(id + ".bg", x, y, w, h, h * 0.5, pal.cardBg, Some(hairline(lineRgba(pal, 30))), None),
-    textNode(id + ".ph", x + 30.0, y + 18.5, "Message Loom...", FontSans, 25.0, 400, pal.inkLight, AlignLeft),
-    circleNode(id + ".send", btnCx, btnCy, 20.0, btnBg, None),
-    lineNode(id + ".arr_v", btnCx, btnCy + 7.5, btnCx, btnCy - 7.0, arrowCol, 2.6),
-    lineNode(id + ".arr_l", btnCx - 6.0, btnCy - 1.0, btnCx, btnCy - 7.0, arrowCol, 2.6),
-    lineNode(id + ".arr_r", btnCx + 6.0, btnCy - 1.0, btnCx, btnCy - 7.0, arrowCol, 2.6),
-  ])
+  let btnBg = pal.composerIdleBg.lerp(pal.shuttleInk, clampUnit(sendFlash));
+  let arrowCol = pal.composerIdleArrow.lerp(pal.composerActiveArrow, clampUnit(sendFlash));
+  layer(prefix, () -> {
+    rect(w, h).id(prefix + ".bg").at(x, y).pill().fill(pal.cardBg).hairline(lineRgba(pal, 30)).emit();
+    text("Message Loom...").id(prefix + ".ph").at(x + 30.0, y + 18.5).sans().size(25.0).weight(Regular).color(pal.inkLight).align(Left).emit();
+    circle(20.0).id(prefix + ".send").at(btnCx, btnCy).fill(btnBg).emit();
+    line(btnCx, btnCy + 7.5, btnCx, btnCy - 7.0).id(prefix + ".arr_v").stroke(arrowCol, 2.6).emit();
+    line(btnCx - 6.0, btnCy - 1.0, btnCx, btnCy - 7.0).id(prefix + ".arr_l").stroke(arrowCol, 2.6).emit();
+    line(btnCx + 6.0, btnCy - 1.0, btnCx, btnCy - 7.0).id(prefix + ".arr_r").stroke(arrowCol, 2.6).emit()
+  })
 }
 
-/// Floating Pixar-style `?` thinking bubble above Shuttle's head.
-def thinkingQuestionBadge(pal: StagePalette, id: String, cx: Float, cy: Float, popS: Float, frame: Int): SceneNode = {
+def emitThinkingQuestionBadge(pal: StagePalette, prefix: String, cx: Float, cy: Float, popS: Float, frame: Int): Void / Emit SceneNode = {
   let bob = sin(intToFloat(frame) * 0.18) * 6.0;
   let rock = sin(intToFloat(frame) * 0.14) * 7.5;
   let sc = clampFloat(popS, 0.1, 1.15);
-  let bx = cx;
   let by = cy - 98.0 + bob;
-  groupNode(
-    id,
-    transformTranslateScaleAt(0.0, 0.0, sc, sc, bx, by),
-    clampUnit(popS),
-    None,
-    [
-      circleNode(id + ".d1", cx - 5.0, cy - 52.0, 4.5, pal.cardBg, Some(hairline(lineRgba(pal, 36)))),
-      circleNode(id + ".d2", cx - 1.0, cy - 66.0, 6.5, pal.cardBg, Some(hairline(lineRgba(pal, 36)))),
-      groupNode(
-        id + ".orb",
-        Transform2D {
-          tx: 0.0, ty: 0.0, sx: 1.0, sy: 1.0,
-          rotDeg: rock, skewXDeg: 0.0, skewYDeg: 0.0,
-          anchorX: bx, anchorY: by,
-        },
-        1.0, None,
-        [
-          rectNode(
-            id + ".bg", bx - 33.0, by - 33.0, 66.0, 66.0, 33.0,
-            pal.cardBg, Some(stroke(pal.shuttleInk, 2.8)), Some(softShadow(10.0, 22.0, 24))
-          ),
-          textNode(id + ".q", bx, by - 21.0, "?", FontDisplay, 38.0, 700, pal.shuttleInk, AlignCenter),
-        ]
-      ),
-    ]
-  )
+  layer(prefix, () -> {
+    circle(4.5).id(prefix + ".d1").at(cx - 5.0, cy - 52.0).fill(pal.cardBg).hairline(lineRgba(pal, 36)).emit();
+    circle(6.5).id(prefix + ".d2").at(cx - 1.0, cy - 66.0).fill(pal.cardBg).hairline(lineRgba(pal, 36)).emit();
+    layer(prefix + ".orb", () -> {
+      rect(66.0, 66.0).id(prefix + ".bg").at(cx - 33.0, by - 33.0).pill()
+      .fill(pal.cardBg).stroke(pal.shuttleInk, 2.8).elevation(10.0, 22.0, 24).emit();
+      text("?").id(prefix + ".q").at(cx, by - 21.0).display().size(38.0).weight(Bold).color(pal.shuttleInk).align(Center).emit()
+    }).rotateAt(rock, cx, by).emit()
+  }).scaleUniform(sc, cx, by).opacity(popS).emit()
 }
 
-/// Radiant golden `!` Eureka / Alert sparkle burst above Shuttle's head.
-def eurekaSparkBadge(pal: StagePalette, id: String, cx: Float, cy: Float, startFrame: Int, durFrames: Int, frame: Int): SceneNode = {
+def emitEurekaSparkBadge(pal: StagePalette, prefix: String, cx: Float, cy: Float, startFrame: Int, durFrames: Int, frame: Int): Void / Emit SceneNode = {
   let lf = frame - startFrame;
   let popS = springDelayed(lf, 0, 60, springBouncy());
   let fadeStart = durFrames - 8;
-  let fadeOut = if (lf < fadeStart) 1.0 else interpolateEased(lf, fadeStart, durFrames, 1.0, 0.0, EaseOutCubic);
-  let rayP = interpolateEased(lf, 0, 14, 0.0, 1.0, EaseOutCubic);
-  let bx = cx;
+  let fadeOut = if (lf < fadeStart) 1.0 else interpolateEased(lf, fadeStart, durFrames, 1.0, 0.0, OutCubic);
+  let rayP = interpolateEased(lf, 0, 14, 0.0, 1.0, OutCubic);
   let by = cy - 96.0;
   let sc = clampFloat(popS, 0.2, 1.25);
 
-  let ch: Vec SceneNode = vecNew();
-  let rIn = 40.0 + rayP * 5.0;
-  let rOut = 44.0 + rayP * 22.0;
-  let rayCol = withAlpha(pal.amberBright, (1.0 - rayP * 0.45) * fadeOut);
-  let angles: List Float = [-150.0, -120.0, -90.0, -60.0, -30.0];
-  let cur = cell angles;
-  let idx = cell 0;
-  boundary loopDone {
-    for () {
-      match @cur {
-        Nil -> exit loopDone,
-        Cons(deg, rest) -> {
-          let rad = deg * pi() / 180.0;
-          let x0 = bx + cos(rad) * rIn;
-          let y0 = by + sin(rad) * rIn;
-          let x1 = bx + cos(rad) * rOut;
-          let y1 = by + sin(rad) * rOut;
-          vecPush(ch, lineNode(id + ".ray_" + show(@idx), x0, y0, x1, y1, rayCol, 4.0));
-          idx <- @idx + 1;
-          cur <- rest
-        },
-      };
-      continue()
-    }
-  };
-  vecPush(ch, rectNode(
-    id + ".bg", bx - 33.0, by - 33.0, 66.0, 66.0, 33.0,
-    pal.amberBright, None, Some(softShadow(10.0, 24.0, 28))
-  ));
-  vecPush(ch, textNode(id + ".bang", bx, by - 21.0, "!", FontDisplay, 39.0, 700, pal.onAccentTxt, AlignCenter));
-
-  groupNode(
-    id,
-    transformTranslateScaleAt(0.0, 0.0, sc, sc, bx, by),
-    clampUnit(popS) * fadeOut,
-    None,
-    vecToList(ch)
-  )
+  layer(prefix, () -> {
+    let rIn = 40.0 + rayP * 5.0;
+    let rOut = 44.0 + rayP * 22.0;
+    let rayCol = pal.amberBright.alpha((1.0 - rayP * 0.45) * fadeOut);
+    let idx = cell 0;
+    for deg in [-150.0, -120.0, -90.0, -60.0, -30.0] {
+      let rad = deg * pi() / 180.0;
+      line(cx + cos(rad) * rIn, by + sin(rad) * rIn, cx + cos(rad) * rOut, by + sin(rad) * rOut)
+      .id(prefix + ".ray_" + show(@idx)).stroke(rayCol, 4.0).emit();
+      idx <- @idx + 1
+    };
+    rect(66.0, 66.0).id(prefix + ".bg").at(cx - 33.0, by - 33.0).pill()
+    .fill(pal.amberBright).elevation(10.0, 24.0, 28).emit();
+    text("!").id(prefix + ".bang").at(cx, by - 21.0).display().size(39.0).weight(Bold).color(pal.onAccentTxt).align(Center).emit()
+  }).scaleUniform(sc, cx, by).opacity(clampUnit(popS) * fadeOut).emit()
 }
 
-/// Visual state of a structured Right-Column Parallel Task card.
-data CardVisualMode {
-  ModeActive,
-  ModeWarn,
-  ModeDone,
-  ModeArchive,
-} : Eq
+data CardVisualMode { ModeActive, ModeWarn, ModeDone, ModeArchive } : Eq
 
-/// Mobile-first structured right-lane parallel Task card (`740 × 204`):
-/// 34px slug + 19px model tag + 20px status pill + ultra-light Topic capsule (`#ios`/`#engine`/`#notes`) + 26px subtitle + progress bar.
 def parallelTaskCard(
-  pal: StagePalette,
-  id: String,
-  x: Float,
-  y: Float,
-  w: Float,
-  h: Float,
-  slug: String,
-  modelTag: String,
-  topicTag: String,
-  topicCol: Rgba,
-  subText: String,
-  badgeText: String,
-  mode: CardVisualMode,
-  modeBlend: Float,
-  awakeP: Float,
-  progress: Float,
-  frame: Int,
-  phase: Float
+  pal: StagePalette, prefix: String, x: Float, y: Float, w: Float, h: Float,
+  slug: String, modelTag: String, topicTag: String, topicCol: Rgba,
+  subText: String, badgeText: String, mode: CardVisualMode, modeBlend: Float,
+  awakeP: Float, progress: Float, frame: Int, phase: Float
 ): SceneNode = {
-  let ch: Vec SceneNode = vecNew();
   let aw = clampUnit(awakeP);
   let mb = clampUnit(modeBlend);
-  let baseFill = lerpColor(pal.archiveBg, pal.cardBg, aw);
+  let baseFill = pal.archiveBg.lerp(pal.cardBg, aw);
   let cardFill = match mode {
-    ModeDone -> lerpColor(baseFill, pal.doneBg, mb),
-    ModeWarn -> lerpColor(baseFill, pal.warnBg, mb),
+    ModeDone -> baseFill.lerp(pal.doneBg, mb),
+    ModeWarn -> baseFill.lerp(pal.warnBg, mb),
     _ -> baseFill,
   };
-  let baseBorder = lerpColor(pal.archiveBorder, pal.cardBorder, aw);
+  let baseBorder = pal.archiveBorder.lerp(pal.cardBorder, aw);
   let cardBorder = match mode {
-    ModeDone -> lerpColor(baseBorder, withAlpha(pal.emerald, 0.62), mb),
-    ModeWarn -> lerpColor(baseBorder, withAlpha(pal.amber, 0.56), mb),
+    ModeDone -> baseBorder.lerp(pal.emerald.alpha(0.62), mb),
+    ModeWarn -> baseBorder.lerp(pal.amber.alpha(0.56), mb),
     _ -> baseBorder,
   };
   let shAlpha = clampInt(floatToInt(12.0 + 12.0 * aw + 0.5), 10, 26);
 
-  vecPush(ch, rectCard(
-    id + ".card", x, y, w, h, 26.0,
-    cardFill, Some(hairline(cardBorder)), Some(softShadow(14.0, 30.0, shAlpha))
-  ));
+  layer(prefix, () -> {
+    card(w, h).id(prefix + ".card").at(x, y).radius(26.0)
+    .fill(cardFill).hairline(cardBorder).elevation(14.0, 30.0, shAlpha).emit();
 
-  // Top-left status indicator
-  let dotCx = x + 42.0;
-  let dotCy = y + 46.0;
-  match mode {
-    ModeDone -> {
-      vecPush(ch, circleNode(id + ".done_c", dotCx, dotCy, 16.0, pal.emerald, None));
-      vecPush(ch, textNode(id + ".done_chk", dotCx, dotCy - 13.0, "✓", FontMono, 21.0, 700, pal.onAccentTxt, AlignCenter))
-    },
-    ModeArchive -> {
-      vecPush(ch, circleNode(id + ".sleep_c", dotCx, dotCy, 7.5, pal.archiveInk, None))
-    },
-    ModeWarn -> {
-      let wave = 0.5 + 0.5 * sin(intToFloat(frame) * 0.22 + phase);
-      vecPush(ch, circleNode(id + ".dot_h", dotCx, dotCy, 14.0 + 5.5 * wave, withAlpha(pal.amber, 0.20 + 0.18 * wave), None));
-      vecPush(ch, circleNode(id + ".dot_c", dotCx, dotCy, 8.0, pal.amber, None))
-    },
-    ModeActive -> {
-      let wave = 0.5 + 0.5 * sin(intToFloat(frame) * 0.16 + phase);
-      vecPush(ch, circleNode(id + ".dot_h", dotCx, dotCy, 13.0 + 4.5 * wave, withAlpha(topicCol, (0.15 + 0.15 * wave) * aw), None));
-      vecPush(ch, circleNode(id + ".dot_c", dotCx, dotCy, 7.5, lerpColor(pal.archiveInk, topicCol, aw), None))
-    },
-  };
+    let dotCx = x + 42.0;
+    let dotCy = y + 46.0;
+    match mode {
+      ModeDone -> {
+        circle(16.0).id(prefix + ".done_c").at(dotCx, dotCy).fill(pal.emerald).emit();
+        text("✓").id(prefix + ".done_chk").at(dotCx, dotCy - 13.0).mono().size(21.0).weight(Bold).color(pal.onAccentTxt).align(Center).emit()
+      },
+      ModeArchive -> circle(7.5).id(prefix + ".sleep_c").at(dotCx, dotCy).fill(pal.archiveInk).emit(),
+      ModeWarn -> {
+        let wave = 0.5 + 0.5 * sin(intToFloat(frame) * 0.22 + phase);
+        circle(14.0 + 5.5 * wave).id(prefix + ".dot_h").at(dotCx, dotCy).fill(pal.amber.alpha(0.20 + 0.18 * wave)).emit();
+        circle(8.0).id(prefix + ".dot_c").at(dotCx, dotCy).fill(pal.amber).emit()
+      },
+      ModeActive -> {
+        let wave = 0.5 + 0.5 * sin(intToFloat(frame) * 0.16 + phase);
+        circle(13.0 + 4.5 * wave).id(prefix + ".dot_h").at(dotCx, dotCy).fill(topicCol.alpha((0.15 + 0.15 * wave) * aw)).emit();
+        circle(7.5).id(prefix + ".dot_c").at(dotCx, dotCy).fill(pal.archiveInk.lerp(topicCol, aw)).emit()
+      },
+    };
 
-  // Row 1: Task slug (34px bold Mono) + restrained model badge (19px Mono)
-  let slugCol = lerpColor(pal.archiveInk, pal.inkPrimary, aw);
-  vecPush(ch, textNode(
-    id + ".slug", x + 74.0, y + 25.0,
-    slug, FontMono, 34.0, 700, slugCol, AlignLeft
-  ));
-  if (strLen(modelTag) > 0) {
-    let slugM = measureTextLine(slug, FontMono, 34.0, 700, 0.0);
-    let modM = measureTextLine(modelTag, FontMono, 19.0, 600, 0.0);
-    let modX = x + 74.0 + slugM.width + 12.0;
-    let modW = modM.width + 22.0;
-    let modBg = lerpColor(pal.archivePillBg, pal.modPillBg, aw);
-    let modBorder = lerpColor(pal.archiveBorder, lineRgba(pal, 24), aw);
-    let modTxtCol = lerpColor(pal.archiveInk, pal.modPillTxt, aw);
-    vecPush(ch, rectNode(id + ".mod_bg", modX, y + 28.0, modW, 34.0, 9.0, modBg, Some(hairline(modBorder)), None));
-    vecPush(ch, textNode(id + ".mod_txt", modX + modW * 0.5, y + 34.0, modelTag, FontMono, 19.0, 600, modTxtCol, AlignCenter))
-  };
+    let slugCol = pal.archiveInk.lerp(pal.inkPrimary, aw);
+    text(slug).id(prefix + ".slug").at(x + 74.0, y + 25.0).mono().size(34.0).weight(Bold).color(slugCol).align(Left).emit();
+    if (strLen(modelTag) > 0) {
+      let slugM = measureTextLine(slug, Mono, 34.0, Bold, 0.0);
+      let modM = measureTextLine(modelTag, Mono, 19.0, SemiBold, 0.0);
+      let modX = x + 74.0 + slugM.width + 12.0;
+      let modW = modM.width + 22.0;
+      rect(modW, 34.0).id(prefix + ".mod_bg").at(modX, y + 28.0).radius(9.0)
+      .fill(pal.archivePillBg.lerp(pal.modPillBg, aw))
+      .hairline(pal.archiveBorder.lerp(lineRgba(pal, 24), aw)).emit();
+      text(modelTag).id(prefix + ".mod_txt").at(modX + modW * 0.5, y + 34.0)
+      .mono().size(19.0).weight(SemiBold).color(pal.archiveInk.lerp(pal.modPillTxt, aw)).align(Center).emit()
+    };
 
-  // Row 1 Right: Status pill (20px Mono)
-  let (pillBg, pillTxtCol, pillWt) = match mode {
-    ModeDone -> (pal.donePillBg, pal.doneText, 700),
-    ModeWarn -> (pal.amberSoftBg, pal.amberDeep, 700),
-    ModeArchive -> (pal.archivePillBg, pal.archiveInk, 600),
-    ModeActive -> (withAlpha(topicCol, if (pal.isDark) 0.16 else 0.11), topicCol, 600),
-  };
-  let bm = measureTextLine(badgeText, FontMono, 20.0, pillWt, 0.0);
-  let pW = clampFloat(bm.width + 32.0, 120.0, 246.0);
-  let pX = x + w - 26.0 - pW;
-  vecPush(ch, rectNode(id + ".st_bg", pX, y + 25.0, pW, 42.0, 21.0, pillBg, None, None));
-  vecPush(ch, textNode(id + ".st_txt", pX + pW * 0.5, y + 34.0, badgeText, FontMono, 20.0, pillWt, pillTxtCol, AlignCenter));
+    let (pillBg, pillTxtCol, pillWt) = match mode {
+      ModeDone -> (pal.donePillBg, pal.doneText, Bold),
+      ModeWarn -> (pal.amberSoftBg, pal.amberDeep, Bold),
+      ModeArchive -> (pal.archivePillBg, pal.archiveInk, SemiBold),
+      ModeActive -> (topicCol.alpha(if (pal.isDark) 0.16 else 0.11), topicCol, SemiBold),
+    };
+    let bm = measureTextLine(badgeText, Mono, 20.0, pillWt, 0.0);
+    let pW = clampFloat(bm.width + 32.0, 120.0, 246.0);
+    let pX = x + w - 26.0 - pW;
+    rect(pW, 42.0).id(prefix + ".st_bg").at(pX, y + 25.0).pill().fill(pillBg).emit();
+    text(badgeText).id(prefix + ".st_txt").at(pX + pW * 0.5, y + 34.0).mono().size(20.0).weight(pillWt).color(pillTxtCol).align(Center).emit();
 
-  // Row 2: Ultra-light Topic capsule (`#ios`, `#engine`, `#notes`) + 26px Subtitle
-  let subStartX = cell (x + 74.0);
-  if (strLen(topicTag) > 0) {
-    let tm = measureTextLine(topicTag, FontMono, 18.0, 600, 0.0);
-    let tw = tm.width + 20.0;
-    let tBg = lerpColor(pal.archivePillBg, withAlpha(topicCol, if (pal.isDark) 0.14 else 0.09), aw);
-    let tBorder = lerpColor(pal.archiveBorder, withAlpha(topicCol, if (pal.isDark) 0.30 else 0.24), aw);
-    let tCol = lerpColor(pal.archiveInk, topicCol, aw);
-    vecPush(ch, rectNode(id + ".top_bg", x + 74.0, y + 89.0, tw, 31.0, 9.0, tBg, Some(hairline(tBorder)), None));
-    vecPush(ch, textNode(id + ".top_txt", x + 74.0 + tw * 0.5, y + 94.0, topicTag, FontMono, 18.0, 600, tCol, AlignCenter));
-    subStartX <- x + 74.0 + tw + 14.0
-  };
-  let subCol = match mode {
-    ModeDone -> pal.doneText,
-    ModeWarn -> pal.amberDeep,
-    _ -> lerpColor(pal.archiveInk, pal.inkMuted, aw),
-  };
-  vecPush(ch, textNode(
-    id + ".sub", @subStartX, y + 89.5,
-    subText, FontSans, 26.0, 500, subCol, AlignLeft
-  ));
+    let subStartX = cell (x + 74.0);
+    if (strLen(topicTag) > 0) {
+      let tm = measureTextLine(topicTag, Mono, 18.0, SemiBold, 0.0);
+      let tw = tm.width + 20.0;
+      rect(tw, 31.0).id(prefix + ".top_bg").at(x + 74.0, y + 89.0).radius(9.0)
+      .fill(pal.archivePillBg.lerp(topicCol.alpha(if (pal.isDark) 0.14 else 0.09), aw))
+      .hairline(pal.archiveBorder.lerp(topicCol.alpha(if (pal.isDark) 0.30 else 0.24), aw)).emit();
+      text(topicTag).id(prefix + ".top_txt").at(x + 74.0 + tw * 0.5, y + 94.0)
+      .mono().size(18.0).weight(SemiBold).color(pal.archiveInk.lerp(topicCol, aw)).align(Center).emit();
+      subStartX <- x + 74.0 + tw + 14.0
+    };
+    let subCol = match mode {
+      ModeDone -> pal.doneText,
+      ModeWarn -> pal.amberDeep,
+      _ -> pal.archiveInk.lerp(pal.inkMuted, aw),
+    };
+    text(subText).id(prefix + ".sub").at(@subStartX, y + 89.5).sans().size(26.0).weight(Medium).color(subCol).align(Left).emit();
 
-  // Row 3: Chunky woven progress bar (20px tall for crisp mobile visibility)
-  let barX = x + 34.0;
-  let barY = y + 150.0;
-  let barW = w - 68.0;
-  let barH = 20.0;
-  let trkCol = lerpColor(pal.archiveTrack, pal.trackBg, aw);
-  vecPush(ch, rectNode(id + ".trk", barX, barY, barW, barH, 10.0, trkCol, None, None));
-  let p = clampUnit(progress);
-  let fillW = clampFloat(barW * p, 0.0, barW);
-  let awakeBarCol = lerpColor(pal.archiveBar, topicCol, aw);
-  let fillCol = match mode {
-    ModeDone -> lerpColor(awakeBarCol, pal.emerald, mb),
-    ModeWarn -> lerpColor(awakeBarCol, pal.amber, mb),
-    _ -> awakeBarCol,
-  };
-  if (fillW > 4.0) {
-    vecPush(ch, rectNode(id + ".fill", barX, barY, fillW, barH, 10.0, fillCol, None, None));
-    let isRunning = match mode { ModeActive -> true, _ -> false };
-    if (isRunning && aw > 0.6 && fillW > 46.0) {
-      let dashOff = intToFloat((frame * 4 + floatToInt(phase * 17.0)) % 64);
-      for (k = 0) {
-        if (k < 12) {
-          let dx = barX + 14.0 + intToFloat(k) * 64.0 + dashOff - 64.0;
-          if (dx > barX + 8.0 && dx + 20.0 < barX + fillW - 8.0) {
-            vecPush(ch, rectNode(
-              id + ".sh_" + show(k), dx, barY + 7.0, 20.0, 6.0, 3.0,
-              rgba(255, 255, 255, 120), None, None
-            ))
-          };
-          continue(k + 1)
+    let barX = x + 34.0;
+    let barY = y + 150.0;
+    let barW = w - 68.0;
+    rect(barW, 20.0).id(prefix + ".trk").at(barX, barY).pill().fill(pal.archiveTrack.lerp(pal.trackBg, aw)).emit();
+    let fillW = clampFloat(barW * clampUnit(progress), 0.0, barW);
+    let awakeBarCol = pal.archiveBar.lerp(topicCol, aw);
+    let fillCol = match mode {
+      ModeDone -> awakeBarCol.lerp(pal.emerald, mb),
+      ModeWarn -> awakeBarCol.lerp(pal.amber, mb),
+      _ -> awakeBarCol,
+    };
+    if (fillW > 4.0) {
+      rect(fillW, 20.0).id(prefix + ".fill").at(barX, barY).pill().fill(fillCol).emit();
+      if (mode == ModeActive && aw > 0.6 && fillW > 46.0) {
+        let dashOff = intToFloat((frame * 4 + floatToInt(phase * 17.0)) % 64);
+        for (k = 0) {
+          if (k < 12) {
+            let dx = barX + 14.0 + intToFloat(k) * 64.0 + dashOff - 64.0;
+            if (dx > barX + 8.0 && dx + 20.0 < barX + fillW - 8.0) {
+              rect(20.0, 6.0).id(prefix + ".sh_" + show(k)).at(dx, barY + 7.0).pill().fill(rgba(255, 255, 255, 120)).emit()
+            };
+            continue(k + 1)
+          }
         }
       }
     }
-  };
-
-  groupNode(id, transformIdentity(), 1.0, None, vecToList(ch))
+  })
 }
 
-/// Active silk thread in screen space (bold 5.2px mobile-visible silk!).
-def buildLiveThreadScreen(
-  pal: StagePalette,
-  id: String,
-  frame: Int,
-  startFrame: Int,
-  attachFrame: Int,
-  doneFrame: Int,
-  retractStart: Int,
-  retractEnd: Int,
-  srcX: Float, srcWorldY: Float,
-  dstX: Float, dstWorldY: Float,
-  shuttle: ShuttlePose,
-  camY: Float,
-  color: Rgba,
-  speed: Float,
-  phase: Float,
-  opacityScale: Float
-): Option SceneNode = {
+def emitLiveThreadScreen(
+  pal: StagePalette, prefix: String, frame: Int,
+  startFrame: Int, attachFrame: Int, doneFrame: Int, retractStart: Int, retractEnd: Int,
+  srcX: Float, srcWorldY: Float, dstX: Float, dstWorldY: Float,
+  shuttle: ShuttlePose, camY: Float, col: Rgba, speed: Float, phase: Float, opacityScale: Float
+): Void / Emit SceneNode = {
   if (frame < startFrame || frame >= retractEnd || opacityScale <= 0.02) {
-    None
+    ()
   } else if (frame < attachFrame) {
-    let endX = shuttle.x - 20.0;
-    let endY = shuttle.y + 10.0 + camY;
-    let dragSag = 26.0 + shuttle.jumpH * 0.22;
-    Some(groupNode(id + ".g", transformIdentity(), opacityScale, None, [
-      weaveThreadComponent(WeaveThreadSpec {
-        id: id,
-        x0: srcX, y0: srcWorldY + camY, x1: endX, y1: endY,
-        progress: 1.0,
-        sagY: dragSag,
-        pulseT1: -1.0, pulseT2: -1.0,
-        color: color, lineWidth: 5.4, glowAlpha: 0.16,
-        showStartDot: true, showEndDot: false,
-      }),
-    ]))
+    weaveThreadComponent(WeaveThreadSpec {
+      id: prefix, x0: srcX, y0: srcWorldY + camY, x1: shuttle.x - 20.0, y1: shuttle.y + 10.0 + camY,
+      progress: 1.0, sagY: 26.0 + shuttle.jumpH * 0.22, pulse1: None, pulse2: None,
+      color: col, lineWidth: 5.4, glowAlpha: 0.16, showStartDot: true, showEndDot: false,
+    }).opacity(opacityScale).emit()
   } else {
     let dt = intToFloat(frame - attachFrame) / 60.0;
     let twang = exp(-dt * 7.0) * sin(dt * 34.0) * 30.0;
     let gentleWave = sin(intToFloat(frame) * 0.08 + phase) * 4.5;
-    let retractP = if (frame >= retractStart) {
-      interpolateEased(frame, retractStart, retractEnd, 1.0, 0.0, EaseInOutCubic)
-    } else {
-      1.0
-    };
+    let retractP = if (frame >= retractStart) interpolateEased(frame, retractStart, retractEnd, 1.0, 0.0, InOutCubic) else 1.0;
     let isDone = frame >= doneFrame;
-    let doneP = interpolateEased(frame, doneFrame, doneFrame + 16, 0.0, 1.0, EaseOutCubic);
-    let threadCol = lerpColor(color, pal.emerald, doneP * 0.72);
-
+    let doneP = interpolateEased(frame, doneFrame, doneFrame + 16, 0.0, 1.0, OutCubic);
+    let threadCol = col.lerp(pal.emerald, doneP * 0.72);
     let rawP1 = (intToFloat(frame - attachFrame) * speed + phase) / 100.0;
-    let fracP1 = rawP1 - floor(rawP1);
-    let p1 = if (!isDone && frame < retractStart) fracP1 else -1.0;
     let rawP2 = (intToFloat(frame - attachFrame) * speed + phase + 50.0) / 100.0;
-    let fracP2 = rawP2 - floor(rawP2);
-    let p2 = if (!isDone && frame < retractStart) fracP2 else -1.0;
+    let p1 = if (!isDone && frame < retractStart) Some(rawP1 - floor(rawP1)) else None;
+    let p2 = if (!isDone && frame < retractStart) Some(rawP2 - floor(rawP2)) else None;
     let glow = if (frame >= doneFrame && frame < doneFrame + 24) 0.24 else if (isDone) 0.09 else 0.16;
 
-    Some(groupNode(id + ".g", transformIdentity(), opacityScale, None, [
-      weaveThreadComponent(WeaveThreadSpec {
-        id: id,
-        x0: srcX, y0: srcWorldY + camY, x1: dstX, y1: dstWorldY + camY,
-        progress: retractP,
-        sagY: twang + gentleWave,
-        pulseT1: p1, pulseT2: p2,
-        color: threadCol, lineWidth: 5.0, glowAlpha: glow,
-        showStartDot: true, showEndDot: true,
-      }),
-    ]))
+    weaveThreadComponent(WeaveThreadSpec {
+      id: prefix, x0: srcX, y0: srcWorldY + camY, x1: dstX, y1: dstWorldY + camY,
+      progress: retractP, sagY: twang + gentleWave, pulse1: p1, pulse2: p2,
+      color: threadCol, lineWidth: 5.0, glowAlpha: glow, showStartDot: true, showEndDot: true,
+    }).opacity(opacityScale).emit()
   }
 }
 
-/// Curved vertical ping-pong review silk arc connecting Card 2 (`pr-review`) and Card 1 (`ios-oauth`).
-def pingPongArcNode(
-  pal: StagePalette,
-  id: String,
-  x0: Float, y0: Float,
-  x1: Float, y1: Float,
-  ctrlBowX: Float,
-  progress: Float,
-  pulseT: Float,
-  color: Rgba,
-  opacity: Float
-): SceneNode = {
+def emitPingPongArc(
+  pal: StagePalette, prefix: String, x0: Float, y0: Float, x1: Float, y1: Float,
+  ctrlBowX: Float, progress: Float, pulse: Option Float, col: Rgba, op: Float
+): Void / Emit SceneNode = {
   let p = clampUnit(progress);
-  let ch: Vec SceneNode = vecNew();
-  if (p > 0.01 && opacity > 0.02) {
+  if (p > 0.01 && op > 0.02) {
     let p0 = pt(x0, y0);
     let p3 = pt(x1, y1);
     let p1 = pt(ctrlBowX, y0 + (y1 - y0) * 0.25);
     let p2 = pt(ctrlBowX, y0 + (y1 - y0) * 0.75);
-    let steps = 30;
-    let pts: Vec Point2 = vecNew();
+    let pts: Vec Point = vecNew();
     for (i = 0) {
-      if (i <= steps) {
-        let t = (intToFloat(i) / intToFloat(steps)) * p;
-        vecPush(pts, evalCubicBezier(p0, p1, p2, p3, t));
+      if (i <= 30) {
+        vecPush(pts, evalCubicBezier(p0, p1, p2, p3, (intToFloat(i) / 30.0) * p));
         continue(i + 1)
       }
     };
     let ptList = vecToList(pts);
-    vecPush(ch, NodePath {
-      id: id + ".glow",
-      points: ptList, closed: false, fill: None,
-      stroke: Some(stroke(withAlpha(color, 0.20), 14.0)),
-    });
-    vecPush(ch, NodePath {
-      id: id + ".silk",
-      points: ptList, closed: false, fill: None,
-      stroke: Some(stroke(color, 5.2)),
-    });
-    vecPush(ch, circleNode(id + ".s", x0, y0, 5.5, pal.portFill, Some(stroke(color, 2.4))));
-    if (p >= 0.94) {
-      vecPush(ch, circleNode(id + ".e", x1, y1, 5.5, pal.portFill, Some(stroke(color, 2.4))))
-    };
-    if (pulseT >= 0.0 && pulseT <= p) {
-      let pos = evalCubicBezier(p0, p1, p2, p3, pulseT);
-      vecPush(ch, circleNode(id + ".ph", pos.x, pos.y, 11.0, withAlpha(color, 0.24), None));
-      vecPush(ch, circleNode(id + ".pc", pos.x, pos.y, 5.2, color, None))
-    }
-  };
-  groupNode(id, transformIdentity(), clampUnit(opacity), None, vecToList(ch))
+    layer(prefix, () -> {
+      path(ptList).id(prefix + ".glow").stroke(col.alpha(0.20), 14.0).emit();
+      path(ptList).id(prefix + ".silk").stroke(col, 5.2).emit();
+      circle(5.5).id(prefix + ".s").at(x0, y0).fill(pal.portFill).stroke(col, 2.4).emit();
+      if (p >= 0.94) circle(5.5).id(prefix + ".e").at(x1, y1).fill(pal.portFill).stroke(col, 2.4).emit();
+      match pulse {
+        Some(t) if (t >= 0.0 && t <= p) -> {
+          let pos = evalCubicBezier(p0, p1, p2, p3, t);
+          circle(11.0).id(prefix + ".ph").at(pos.x, pos.y).fill(col.alpha(0.24)).emit();
+          circle(5.2).id(prefix + ".pc").at(pos.x, pos.y).fill(col).emit()
+        },
+        _ -> (),
+      }
+    }).opacity(op).emit()
+  }
 }
 
-/// Mobile-readable archival timeline divider strip (`↑ YESTERDAY`, `↑ 3 DAYS AGO`, `LAST WEEK · DEC 19`).
-def historyMilestoneStrip(pal: StagePalette, id: String, worldY: Float, camY: Float, label: String, highlight: Bool): Option SceneNode = {
+def emitHistoryMilestoneStrip(pal: StagePalette, prefix: String, worldY: Float, camY: Float, label: String, hi: Bool): Void / Emit SceneNode = {
   let sy = worldY + camY;
   let a = camSafeAlpha(sy - 28.0, sy + 30.0);
-  if (a <= 0.02) {
-    None
-  } else {
-    let m = measureTextLine(label, FontMono, 25.0, 700, 0.4);
-    let pillW = m.width + 44.0;
+  if (a > 0.02) {
+    let pillW = measureTextLine(label, Mono, 25.0, Bold, 0.4).width + 44.0;
     let pillX = 52.0;
-    let pillBg = if (highlight) pal.amberSoftBg else pal.trackBg;
-    let pillTxtCol = if (highlight) pal.amberDeep else pal.inkMuted;
-    let lineCol = if (highlight) withAlpha(pal.amber, 0.48) else lineRgba(pal, 26);
-    Some(groupNode(id, transformIdentity(), a, None, [
-      rectNode(id + ".pbg", pillX, sy - 25.0, pillW, 50.0, 25.0, pillBg, None, None),
-      textNode(id + ".ptxt", pillX + pillW * 0.5, sy - 14.5, label, FontMono, 25.0, 700, pillTxtCol, AlignCenter),
-      dashedLineNode(id + ".line", pillX + pillW + 22.0, sy, 1868.0, sy, lineCol, 2.2),
-    ]))
+    layer(prefix, () -> {
+      rect(pillW, 50.0).id(prefix + ".pbg").at(pillX, sy - 25.0).pill()
+      .fill(if (hi) pal.amberSoftBg else pal.trackBg).emit();
+      text(label).id(prefix + ".ptxt").at(pillX + pillW * 0.5, sy - 14.5)
+      .mono().size(25.0).weight(Bold).color(if (hi) pal.amberDeep else pal.inkMuted).align(Center).emit();
+      dashedLine(pillX + pillW + 22.0, sy, 1868.0, sy).id(prefix + ".line")
+      .stroke(if (hi) pal.amber.alpha(0.48) else lineRgba(pal, 26), 2.2).emit()
+    }).opacity(a).emit()
   }
 }
 
 // ============================================================================
-// Act 5A Cross-Device Sync Components (Mac Desktop + Minimalist iPhone Silhouette)
+// Act 5A Cross-Device Sync Components (Mac Desktop + iPhone Silhouette)
 // ============================================================================
 
-def miniChatUserBubble(pal: StagePalette, id: String, rightX: Float, y: Float, text: String, fontSize: Float, h: Float): SceneNode = {
-  let m = measureTextLine(text, FontSans, fontSize, 500, -0.2);
-  let w = clampFloat(m.width + 38.0, 140.0, 480.0);
+def emitMiniChatUser(pal: StagePalette, prefix: String, rightX: Float, y: Float, msg: String, fontSize: Float, h: Float): Void / Emit SceneNode = {
+  let w = clampFloat(measureTextLine(msg, Sans, fontSize, Medium, -0.2).width + 38.0, 140.0, 480.0);
   let x = rightX - w;
-  groupNode(id, transformIdentity(), 1.0, None, [
-    rectNode(id + ".bg", x, y, w, h, 16.0, pal.chatUserBg, None, None),
-    textNode(id + ".t", x + 19.0, y + (h - fontSize * 1.18) * 0.5, text, FontSans, fontSize, 500, pal.inkPrimary, AlignLeft),
-  ])
+  rect(w, h).id(prefix + ".bg").at(x, y).radius(16.0).fill(pal.chatUserBg).emit();
+  text(msg).id(prefix + ".t").at(x + 19.0, y + (h - fontSize * 1.18) * 0.5).sans().size(fontSize).weight(Medium).color(pal.inkPrimary).align(Left).emit()
 }
 
-def miniChatReplyBubble(pal: StagePalette, id: String, leftX: Float, y: Float, text: String, dotCol: Rgba, fontSize: Float, h: Float): SceneNode = {
-  let m = measureTextLine(text, FontSans, fontSize, 500, -0.15);
-  let w = clampFloat(m.width + 52.0, 140.0, 460.0);
-  groupNode(id, transformIdentity(), 1.0, None, [
-    rectNode(id + ".bg", leftX, y, w, h, 14.0, pal.cardBg, Some(hairline(lineRgba(pal, 20))), None),
-    circleNode(id + ".d", leftX + 18.0, y + h * 0.5, 4.2, dotCol, None),
-    textNode(id + ".t", leftX + 31.0, y + (h - fontSize * 1.18) * 0.5, text, FontSans, fontSize, 500, pal.inkPrimary, AlignLeft),
-  ])
+def emitMiniChatReply(pal: StagePalette, prefix: String, leftX: Float, y: Float, msg: String, dotCol: Rgba, fontSize: Float, h: Float): Void / Emit SceneNode = {
+  let w = clampFloat(measureTextLine(msg, Sans, fontSize, Medium, -0.15).width + 52.0, 140.0, 460.0);
+  rect(w, h).id(prefix + ".bg").at(leftX, y).radius(14.0).fill(pal.cardBg).hairline(lineRgba(pal, 20)).emit();
+  circle(4.2).id(prefix + ".d").at(leftX + 18.0, y + h * 0.5).fill(dotCol).emit();
+  text(msg).id(prefix + ".t").at(leftX + 31.0, y + (h - fontSize * 1.18) * 0.5).sans().size(fontSize).weight(Medium).color(pal.inkPrimary).align(Left).emit()
 }
 
-def compactDoneTaskRow(
-  pal: StagePalette,
-  id: String,
-  x: Float, y: Float, w: Float, h: Float,
+def emitCompactDoneRow(
+  pal: StagePalette, prefix: String, x: Float, y: Float, w: Float, h: Float,
   slug: String, modelTag: String, topicTag: String, sub: String, statusPill: String,
   slugSize: Float, subSize: Float, pillSize: Float, showBar: Bool
-): SceneNode = {
-  let ch: Vec SceneNode = vecNew();
-  vecPush(ch, rectNode(id + ".bg", x, y, w, h, 18.0, pal.doneBg, Some(hairline(withAlpha(pal.emerald, 0.45))), None));
-  vecPush(ch, circleNode(id + ".ck_c", x + 26.0, y + 30.0, 11.5, pal.emerald, None));
-  vecPush(ch, textNode(id + ".ck_t", x + 26.0, y + 20.5, "✓", FontMono, 15.0, 700, pal.onAccentTxt, AlignCenter));
-
-  vecPush(ch, textNode(id + ".slug", x + 48.0, y + 16.0, slug, FontMono, slugSize, 700, pal.inkPrimary, AlignLeft));
+): Void / Emit SceneNode = {
+  rect(w, h).id(prefix + ".bg").at(x, y).radius(18.0).fill(pal.doneBg).hairline(pal.emerald.alpha(0.45)).emit();
+  circle(11.5).id(prefix + ".ck_c").at(x + 26.0, y + 30.0).fill(pal.emerald).emit();
+  text("✓").id(prefix + ".ck_t").at(x + 26.0, y + 20.5).mono().size(15.0).weight(Bold).color(pal.onAccentTxt).align(Center).emit();
+  text(slug).id(prefix + ".slug").at(x + 48.0, y + 16.0).mono().size(slugSize).weight(Bold).color(pal.inkPrimary).align(Left).emit();
   if (strLen(modelTag) > 0) {
-    let sm = measureTextLine(slug, FontMono, slugSize, 700, 0.0);
-    let mm = measureTextLine(modelTag, FontMono, 15.0, 600, 0.0);
+    let sm = measureTextLine(slug, Mono, slugSize, Bold, 0.0);
+    let mm = measureTextLine(modelTag, Mono, 15.0, SemiBold, 0.0);
     let mx = x + 48.0 + sm.width + 10.0;
     let mw = mm.width + 16.0;
-    vecPush(ch, rectNode(id + ".mb", mx, y + 18.0, mw, 26.0, 7.0, pal.modPillBg, Some(hairline(lineRgba(pal, 22))), None));
-    vecPush(ch, textNode(id + ".mt", mx + mw * 0.5, y + 22.5, modelTag, FontMono, 15.0, 600, pal.modPillTxt, AlignCenter))
+    rect(mw, 26.0).id(prefix + ".mb").at(mx, y + 18.0).radius(7.0).fill(pal.modPillBg).hairline(lineRgba(pal, 22)).emit();
+    text(modelTag).id(prefix + ".mt").at(mx + mw * 0.5, y + 22.5).mono().size(15.0).weight(SemiBold).color(pal.modPillTxt).align(Center).emit()
   };
-
-  let pm = measureTextLine(statusPill, FontMono, pillSize, 700, 0.0);
-  let pw = clampFloat(pm.width + 22.0, 92.0, 160.0);
+  let pw = clampFloat(measureTextLine(statusPill, Mono, pillSize, Bold, 0.0).width + 22.0, 92.0, 160.0);
   let px = x + w - 16.0 - pw;
-  vecPush(ch, rectNode(id + ".pb", px, y + 15.0, pw, 30.0, 15.0, pal.donePillBg, None, None));
-  vecPush(ch, textNode(id + ".pt", px + pw * 0.5, y + 21.0, statusPill, FontMono, pillSize, 700, pal.doneText, AlignCenter));
-
+  rect(pw, 30.0).id(prefix + ".pb").at(px, y + 15.0).pill().fill(pal.donePillBg).emit();
+  text(statusPill).id(prefix + ".pt").at(px + pw * 0.5, y + 21.0).mono().size(pillSize).weight(Bold).color(pal.doneText).align(Center).emit();
   let subLabel = if (strLen(topicTag) > 0) topicTag + " · " + sub else sub;
-  let subY = if (showBar) y + 60.0 else y + h - subSize - 16.0;
-  vecPush(ch, textNode(id + ".sub", x + 48.0, subY, subLabel, FontSans, subSize, 500, pal.doneText, AlignLeft));
-  if (showBar) {
-    vecPush(ch, rectNode(id + ".bar", x + 22.0, y + h - 24.0, w - 44.0, 10.0, 5.0, pal.emerald, None, None))
-  };
-  groupNode(id, transformIdentity(), 1.0, None, vecToList(ch))
+  text(subLabel).id(prefix + ".sub").at(x + 48.0, if (showBar) y + 60.0 else y + h - subSize - 16.0)
+  .sans().size(subSize).weight(Medium).color(pal.doneText).align(Left).emit();
+  if (showBar) rect(w - 44.0, 10.0).id(prefix + ".bar").at(x + 22.0, y + h - 24.0).pill().fill(pal.emerald).emit()
 }
 
-/// Minimalist Mac Desktop Window displaying the unified live stream + 4 all-green tasks (`x=44..1228`).
-def macDesktopSyncWindow(pal: StagePalette, id: String, x: Float, y: Float, w: Float, h: Float): SceneNode = {
-  let ch: Vec SceneNode = vecNew();
-  vecPush(ch, rectCard(
-    id + ".win", x, y, w, h, 24.0,
-    pal.cardBg, Some(hairline(lineRgba(pal, 30))), Some(softShadow(16.0, 36.0, 22))
-  ));
-  // Clean titlebar (`y..y+56`)
-  vecPush(ch, circleNode(id + ".tr_r", x + 28.0, y + 28.0, 6.0, lineRgba(pal, 34), None));
-  vecPush(ch, circleNode(id + ".tr_y", x + 48.0, y + 28.0, 6.0, lineRgba(pal, 26), None));
-  vecPush(ch, circleNode(id + ".tr_g", x + 68.0, y + 28.0, 6.0, lineRgba(pal, 20), None));
-  vecPush(ch, textNode(id + ".brand", x + 98.0, y + 14.0, "Loom", FontDisplay, 24.0, 700, pal.inkPrimary, AlignLeft));
-  vecPush(ch, rectNode(id + ".loc_bg", x + 178.0, y + 13.0, 146.0, 30.0, 15.0, pal.trackBg, None, None));
-  vecPush(ch, textNode(id + ".loc_t", x + 251.0, y + 18.5, "Mac · Local", FontMono, 16.0, 600, pal.inkMuted, AlignCenter));
-  vecPush(ch, circleNode(id + ".ok_d", x + w - 182.0, y + 28.0, 5.0, pal.emerald, None));
-  vecPush(ch, textNode(id + ".ok_t", x + w - 24.0, y + 18.0, "4 / 4 complete", FontMono, 17.0, 700, pal.doneText, AlignRight));
-  vecPush(ch, lineNode(id + ".tsep", x + 1.0, y + 56.0, x + w - 1.0, y + 56.0, lineRgba(pal, 18), 1.0));
+def macDesktopSyncWindow(pal: StagePalette, prefix: String, x: Float, y: Float, w: Float, h: Float): SceneNode =
+  layer(prefix, () -> {
+    card(w, h).id(prefix + ".win").at(x, y).radius(24.0)
+    .fill(pal.cardBg).hairline(lineRgba(pal, 30)).elevation(16.0, 36.0, 22).emit();
+    circle(6.0).id(prefix + ".tr_r").at(x + 28.0, y + 28.0).fill(lineRgba(pal, 34)).emit();
+    circle(6.0).id(prefix + ".tr_y").at(x + 48.0, y + 28.0).fill(lineRgba(pal, 26)).emit();
+    circle(6.0).id(prefix + ".tr_g").at(x + 68.0, y + 28.0).fill(lineRgba(pal, 20)).emit();
+    text("Loom").id(prefix + ".brand").at(x + 98.0, y + 14.0).display().size(24.0).weight(Bold).color(pal.inkPrimary).align(Left).emit();
+    rect(146.0, 30.0).id(prefix + ".loc_bg").at(x + 178.0, y + 13.0).pill().fill(pal.trackBg).emit();
+    text("Mac · Local").id(prefix + ".loc_t").at(x + 251.0, y + 18.5).mono().size(16.0).weight(SemiBold).color(pal.inkMuted).align(Center).emit();
+    circle(5.0).id(prefix + ".ok_d").at(x + w - 182.0, y + 28.0).fill(pal.emerald).emit();
+    text("4 / 4 complete").id(prefix + ".ok_t").at(x + w - 24.0, y + 18.0).mono().size(17.0).weight(Bold).color(pal.doneText).align(Right).emit();
+    line(x + 1.0, y + 56.0, x + w - 1.0, y + 56.0).id(prefix + ".tsep").stroke(lineRgba(pal, 18), 1.0).emit();
 
-  // Left pane: Live Chat Stream (`x+24..x+574`)
-  let lx = x + 26.0;
-  let lRight = x + 572.0;
-  vecPush(ch, textNode(id + ".ch_h", lx, y + 76.0, "CHAT", FontMono, 17.0, 700, pal.inkLight, AlignLeft));
-  vecPush(ch, miniChatUserBubble(pal, id + ".u1", lRight, y + 110.0, "iOS login is broken!!", 21.0, 48.0));
-  vecPush(ch, miniChatReplyBubble(pal, id + ".r1", lx, y + 166.0, "I'm fixing it now!", pal.topicIos, 19.0, 42.0));
-  vecPush(ch, miniChatUserBubble(pal, id + ".u2", lRight, y + 224.0, "this time let GPT review it", 21.0, 48.0));
-  vecPush(ch, miniChatReplyBubble(pal, id + ".r2", lx, y + 280.0, "Sure, GPT is on it!", pal.topicIos, 19.0, 42.0));
-  vecPush(ch, miniChatUserBubble(pal, id + ".u3", lRight, y + 338.0, "i wanna build a new game engine", 21.0, 48.0));
-  vecPush(ch, miniChatReplyBubble(pal, id + ".r3", lx, y + 394.0, "Swarming it — let's explore!", pal.topicEngine, 19.0, 42.0));
+    let lx = x + 26.0;
+    let lRight = x + 572.0;
+    text("CHAT").id(prefix + ".ch_h").at(lx, y + 76.0).mono().size(17.0).weight(Bold).color(pal.inkLight).align(Left).emit();
+    emitMiniChatUser(pal, prefix + ".u1", lRight, y + 110.0, "iOS login is broken!!", 21.0, 48.0);
+    emitMiniChatReply(pal, prefix + ".r1", lx, y + 166.0, "I'm fixing it now!", pal.topicIos, 19.0, 42.0);
+    emitMiniChatUser(pal, prefix + ".u2", lRight, y + 224.0, "this time let GPT review it", 21.0, 48.0);
+    emitMiniChatReply(pal, prefix + ".r2", lx, y + 280.0, "Sure, GPT is on it!", pal.topicIos, 19.0, 42.0);
+    emitMiniChatUser(pal, prefix + ".u3", lRight, y + 338.0, "i wanna build a new game engine", 21.0, 48.0);
+    emitMiniChatReply(pal, prefix + ".r3", lx, y + 394.0, "Swarming it — let's explore!", pal.topicEngine, 19.0, 42.0);
+    rect(408.0, 44.0).id(prefix + ".ap_bg").at(lx, y + 454.0).radius(14.0).fill(pal.doneBg).hairline(pal.emerald.alpha(0.45)).emit();
+    text("✓ Ship to TestFlight · Approved").id(prefix + ".ap_t").at(lx + 18.0, y + 465.0).mono().size(18.0).weight(Bold).color(pal.doneText).align(Left).emit();
+    emitMiniChatUser(pal, prefix + ".u4", lRight, y + 516.0, "continue the idea from last week", 21.0, 48.0);
+    emitMiniChatReply(pal, prefix + ".r4", lx, y + 572.0, "Got it, keep going!", pal.topicNotes, 19.0, 42.0);
 
-  // Compact approved chip in Mac stream
-  vecPush(ch, rectNode(id + ".ap_bg", lx, y + 454.0, 408.0, 44.0, 14.0, pal.doneBg, Some(hairline(withAlpha(pal.emerald, 0.45))), None));
-  vecPush(ch, textNode(id + ".ap_t", lx + 18.0, y + 465.0, "✓ Ship to TestFlight · Approved", FontMono, 18.0, 700, pal.doneText, AlignLeft));
+    let compY = y + h - 76.0;
+    rect(lRight - lx, 52.0).id(prefix + ".comp").at(lx, compY).pill().fill(pal.stageBg).hairline(lineRgba(pal, 24)).emit();
+    text("Message Loom...").id(prefix + ".cph").at(lx + 22.0, compY + 14.5).sans().size(19.0).weight(Regular).color(pal.inkLight).align(Left).emit();
+    line(x + 596.0, y + 72.0, x + 596.0, y + h - 24.0).id(prefix + ".vdiv").stroke(lineRgba(pal, 16), 1.0).emit();
 
-  vecPush(ch, miniChatUserBubble(pal, id + ".u4", lRight, y + 516.0, "continue the idea from last week", 21.0, 48.0));
-  vecPush(ch, miniChatReplyBubble(pal, id + ".r4", lx, y + 572.0, "Got it, keep going!", pal.topicNotes, 19.0, 42.0));
+    let rx = x + 618.0;
+    let rw = w - 644.0;
+    text("PARALLEL TASKS").id(prefix + ".tk_h").at(rx, y + 76.0).mono().size(17.0).weight(Bold).color(pal.inkLight).align(Left).emit();
+    emitCompactDoneRow(pal, prefix + ".t1", rx, y + 110.0, rw, 146.0, "ios-oauth", "Claude", "#ios", "Build 44 live on TestFlight", "TestFlight ✓", 24.0, 19.0, 16.0, true);
+    emitCompactDoneRow(pal, prefix + ".t2", rx, y + 276.0, rw, 146.0, "pr-review", "GPT", "#ios", "LGTM · zero issues", "Approved ✓", 24.0, 19.0, 16.0, true);
+    emitCompactDoneRow(pal, prefix + ".t3", rx, y + 442.0, rw, 146.0, "game-engine-survey", "Gemini", "#engine", "Engine shortlist ready", "✓ done", 21.0, 19.0, 16.0, true);
+    emitCompactDoneRow(pal, prefix + ".t4", rx, y + 608.0, rw, 146.0, "voice-notes", "Claude", "#notes", "Voice sync shipped", "✓ done", 24.0, 19.0, 16.0, true);
 
-  // Compact bottom composer
-  let compY = y + h - 76.0;
-  vecPush(ch, rectNode(id + ".comp", lx, compY, lRight - lx, 52.0, 26.0, pal.stageBg, Some(hairline(lineRgba(pal, 24))), None));
-  vecPush(ch, textNode(id + ".cph", lx + 22.0, compY + 14.5, "Message Loom...", FontSans, 19.0, 400, pal.inkLight, AlignLeft));
+    rect(rw, 52.0).id(prefix + ".foot_bg").at(rx, y + h - 76.0).radius(14.0).fill(pal.stageBg).hairline(lineRgba(pal, 16)).emit();
+    text("Heavy agents on Mac · streamed live").id(prefix + ".foot_t").at(rx + 20.0, y + h - 60.5).sans().size(19.0).weight(Medium).color(pal.inkMuted).align(Left).emit()
+  })
 
-  // Vertical divider
-  let divX = x + 596.0;
-  vecPush(ch, lineNode(id + ".vdiv", divX, y + 72.0, divX, y + h - 24.0, lineRgba(pal, 16), 1.0));
+def iphoneSyncFrame(pal: StagePalette, prefix: String, x: Float, y: Float, w: Float, h: Float, frame: Int): SceneNode =
+  layer(prefix, () -> {
+    card(w, h).id(prefix + ".shell").at(x, y).radius(62.0)
+    .fill(pal.iphoneShell).hairlineOpt(if (pal.isDark) Some(rgba(255, 255, 255, 36)) else None)
+    .elevation(20.0, 44.0, 32).emit();
+    let sx = x + 14.0;
+    let sy = y + 14.0;
+    let sw = w - 28.0;
+    let sh = h - 28.0;
+    rect(sw, sh).id(prefix + ".scr").at(sx, sy).radius(50.0).fill(pal.stageBg).emit();
+    rect(116.0, 26.0).id(prefix + ".di").at(x + (w - 116.0) * 0.5, sy + 16.0).pill().fill(pal.iphoneIsland).emit();
 
-  // Right pane: 4 All-Green Parallel Tasks (`x+618..x+1158`, spacious balanced rhythm!)
-  let rx = x + 618.0;
-  let rw = w - 644.0;
-  vecPush(ch, textNode(id + ".tk_h", rx, y + 76.0, "PARALLEL TASKS", FontMono, 17.0, 700, pal.inkLight, AlignLeft));
-  vecPush(ch, compactDoneTaskRow(pal, id + ".t1", rx, y + 110.0, rw, 146.0, "ios-oauth", "Claude", "#ios", "Build 44 live on TestFlight", "TestFlight ✓", 24.0, 19.0, 16.0, true));
-  vecPush(ch, compactDoneTaskRow(pal, id + ".t2", rx, y + 276.0, rw, 146.0, "pr-review", "GPT", "#ios", "LGTM · zero issues", "Approved ✓", 24.0, 19.0, 16.0, true));
-  vecPush(ch, compactDoneTaskRow(pal, id + ".t3", rx, y + 442.0, rw, 146.0, "game-engine-survey", "Gemini", "#engine", "Engine shortlist ready", "✓ done", 21.0, 19.0, 16.0, true));
-  vecPush(ch, compactDoneTaskRow(pal, id + ".t4", rx, y + 608.0, rw, 146.0, "voice-notes", "Claude", "#notes", "Voice sync shipped", "✓ done", 24.0, 19.0, 16.0, true));
+    let topY = sy + 60.0;
+    text("Loom").id(prefix + ".brand").at(sx + 24.0, topY).display().size(28.0).weight(Bold).color(pal.inkPrimary).align(Left).emit();
+    let wave = 0.5 + 0.5 * sin(intToFloat(frame) * 0.18);
+    let badgeX = sx + sw - 234.0;
+    rect(212.0, 36.0).id(prefix + ".e2ee_bg").at(badgeX, topY - 1.0).pill().fill(pal.donePillBg).emit();
+    circle(8.0 + 3.0 * wave).id(prefix + ".e2ee_h").at(badgeX + 20.0, topY + 17.0).fill(pal.emerald.alpha(0.24)).emit();
+    circle(4.5).id(prefix + ".e2ee_d").at(badgeX + 20.0, topY + 17.0).fill(pal.emerald).emit();
+    text("Synced · E2EE").id(prefix + ".e2ee_t").at(badgeX + 34.0, topY + 7.5).mono().size(17.0).weight(Bold).color(pal.doneText).align(Left).emit();
 
-  // Bottom Mac status strip (`Running locally · Zero New Chat`)
-  vecPush(ch, rectNode(id + ".foot_bg", rx, y + h - 76.0, rw, 52.0, 14.0, pal.stageBg, Some(hairline(lineRgba(pal, 16))), None));
-  vecPush(ch, textNode(id + ".foot_t", rx + 20.0, y + h - 60.5, "Heavy agents on Mac · streamed live", FontSans, 19.0, 500, pal.inkMuted, AlignLeft));
+    let ix = sx + 22.0;
+    let iRight = sx + sw - 22.0;
+    let iw = sw - 44.0;
+    emitMiniChatUser(pal, prefix + ".mu", iRight, topY + 56.0, "continue the idea from last week", 19.0, 46.0);
+    emitMiniChatReply(pal, prefix + ".mr", ix, topY + 112.0, "Got it, keep going!", pal.topicNotes, 18.5, 42.0);
+    rect(iw, 40.0).id(prefix + ".map_bg").at(ix, topY + 166.0).radius(12.0).fill(pal.doneBg).hairline(pal.emerald.alpha(0.42)).emit();
+    text("✓ TestFlight shipped · Build 44").id(prefix + ".map_t").at(ix + 16.0, topY + 176.0).mono().size(16.5).weight(Bold).color(pal.doneText).align(Left).emit();
 
-  groupNode(id, transformIdentity(), 1.0, None, vecToList(ch))
-}
+    let divY = topY + 224.0;
+    line(ix, divY, iRight, divY).id(prefix + ".sep").stroke(lineRgba(pal, 18), 1.0).emit();
+    text("LIVE TASKS · ALL GREEN").id(prefix + ".th").at(ix, divY + 14.0).mono().size(15.5).weight(Bold).color(pal.doneText).align(Left).emit();
 
-/// Minimalist iPhone hardware silhouette synced live with Desktop (`Synced · E2EE` + all green tasks).
-def iphoneSyncFrame(pal: StagePalette, id: String, x: Float, y: Float, w: Float, h: Float, frame: Int): SceneNode = {
-  let ch: Vec SceneNode = vecNew();
-  let shellStroke = if (pal.isDark) Some(hairline(rgba(255, 255, 255, 36))) else None;
-  vecPush(ch, rectCard(
-    id + ".shell", x, y, w, h, 62.0,
-    pal.iphoneShell, shellStroke, Some(softShadow(20.0, 44.0, 32))
-  ));
-  // Crisp inner display
-  let sx = x + 14.0;
-  let sy = y + 14.0;
-  let sw = w - 28.0;
-  let sh = h - 28.0;
-  vecPush(ch, rectNode(id + ".scr", sx, sy, sw, sh, 50.0, pal.stageBg, None, None));
+    let tBase = divY + 46.0;
+    emitCompactDoneRow(pal, prefix + ".it1", ix, tBase, iw, 82.0, "ios-oauth", "", "", "Build 44 live", "TestFlight ✓", 20.0, 16.5, 14.5, false);
+    emitCompactDoneRow(pal, prefix + ".it2", ix, tBase + 94.0, iw, 82.0, "pr-review", "", "", "LGTM · zero issues", "Approved ✓", 20.0, 16.5, 14.5, false);
+    emitCompactDoneRow(pal, prefix + ".it3", ix, tBase + 188.0, iw, 82.0, "game-engine-survey", "", "", "Shortlist ready", "✓ done", 17.5, 16.5, 14.5, false);
+    emitCompactDoneRow(pal, prefix + ".it4", ix, tBase + 282.0, iw, 82.0, "voice-notes", "", "", "Voice sync shipped", "✓ done", 20.0, 16.5, 14.5, false);
 
-  // Minimal Dynamic Island
-  vecPush(ch, rectNode(id + ".di", x + (w - 116.0) * 0.5, sy + 16.0, 116.0, 26.0, 13.0, pal.iphoneIsland, None, None));
-
-  // Top bar: `Loom` + glowing `Synced · E2EE` emerald badge
-  let topY = sy + 60.0;
-  vecPush(ch, textNode(id + ".brand", sx + 24.0, topY, "Loom", FontDisplay, 28.0, 700, pal.inkPrimary, AlignLeft));
-  let wave = 0.5 + 0.5 * sin(intToFloat(frame) * 0.18);
-  let badgeW = 212.0;
-  let badgeX = sx + sw - 22.0 - badgeW;
-  vecPush(ch, rectNode(id + ".e2ee_bg", badgeX, topY - 1.0, badgeW, 36.0, 18.0, pal.donePillBg, None, None));
-  vecPush(ch, circleNode(id + ".e2ee_h", badgeX + 20.0, topY + 17.0, 8.0 + 3.0 * wave, withAlpha(pal.emerald, 0.24), None));
-  vecPush(ch, circleNode(id + ".e2ee_d", badgeX + 20.0, topY + 17.0, 4.5, pal.emerald, None));
-  vecPush(ch, textNode(id + ".e2ee_t", badgeX + 34.0, topY + 7.5, "Synced · E2EE", FontMono, 17.0, 700, pal.doneText, AlignLeft));
-
-  // Mirrored live stream snippet inside iPhone
-  let ix = sx + 22.0;
-  let iRight = sx + sw - 22.0;
-  let iw = sw - 44.0;
-  vecPush(ch, miniChatUserBubble(pal, id + ".mu", iRight, topY + 56.0, "continue the idea from last week", 19.0, 46.0));
-  vecPush(ch, miniChatReplyBubble(pal, id + ".mr", ix, topY + 112.0, "Got it, keep going!", pal.topicNotes, 18.5, 42.0));
-  vecPush(ch, rectNode(id + ".map_bg", ix, topY + 166.0, iw, 40.0, 12.0, pal.doneBg, Some(hairline(withAlpha(pal.emerald, 0.42))), None));
-  vecPush(ch, textNode(id + ".map_t", ix + 16.0, topY + 176.0, "✓ TestFlight shipped · Build 44", FontMono, 16.5, 700, pal.doneText, AlignLeft));
-
-  // Hairline divider + synced all-green tasks
-  let divY = topY + 224.0;
-  vecPush(ch, lineNode(id + ".sep", ix, divY, iRight, divY, lineRgba(pal, 18), 1.0));
-  vecPush(ch, textNode(id + ".th", ix, divY + 14.0, "LIVE TASKS · ALL GREEN", FontMono, 15.5, 700, pal.doneText, AlignLeft));
-
-  let tBase = divY + 46.0;
-  vecPush(ch, compactDoneTaskRow(pal, id + ".it1", ix, tBase, iw, 82.0, "ios-oauth", "", "", "Build 44 live", "TestFlight ✓", 20.0, 16.5, 14.5, false));
-  vecPush(ch, compactDoneTaskRow(pal, id + ".it2", ix, tBase + 94.0, iw, 82.0, "pr-review", "", "", "LGTM · zero issues", "Approved ✓", 20.0, 16.5, 14.5, false));
-  vecPush(ch, compactDoneTaskRow(pal, id + ".it3", ix, tBase + 188.0, iw, 82.0, "game-engine-survey", "", "", "Shortlist ready", "✓ done", 17.5, 16.5, 14.5, false));
-  vecPush(ch, compactDoneTaskRow(pal, id + ".it4", ix, tBase + 282.0, iw, 82.0, "voice-notes", "", "", "Voice sync shipped", "✓ done", 20.0, 16.5, 14.5, false));
-
-  // Bottom mobile composer + crisp up-arrow + home indicator
-  let mCompY = sy + sh - 92.0;
-  let msCx = iRight - 24.0;
-  let msCy = mCompY + 24.0;
-  vecPush(ch, rectNode(id + ".mcomp", ix, mCompY, iw, 48.0, 24.0, pal.cardBg, Some(hairline(lineRgba(pal, 26))), None));
-  vecPush(ch, textNode(id + ".mph", ix + 20.0, mCompY + 13.0, "Message Loom...", FontSans, 18.0, 400, pal.inkLight, AlignLeft));
-  vecPush(ch, circleNode(id + ".msend", msCx, msCy, 15.0, pal.shuttleInk, None));
-  vecPush(ch, lineNode(id + ".marr_v", msCx, msCy + 5.5, msCx, msCy - 5.5, pal.composerActiveArrow, 2.2));
-  vecPush(ch, lineNode(id + ".marr_l", msCx - 4.5, msCy - 1.0, msCx, msCy - 5.5, pal.composerActiveArrow, 2.2));
-  vecPush(ch, lineNode(id + ".marr_r", msCx + 4.5, msCy - 1.0, msCx, msCy - 5.5, pal.composerActiveArrow, 2.2));
-  vecPush(ch, rectNode(id + ".home", x + (w - 140.0) * 0.5, sy + sh - 18.0, 140.0, 5.0, 2.5, lineRgba(pal, 46), None, None));
-
-  groupNode(id, transformIdentity(), 1.0, None, vecToList(ch))
-}
+    let mCompY = sy + sh - 92.0;
+    let msCx = iRight - 24.0;
+    let msCy = mCompY + 24.0;
+    rect(iw, 48.0).id(prefix + ".mcomp").at(ix, mCompY).pill().fill(pal.cardBg).hairline(lineRgba(pal, 26)).emit();
+    text("Message Loom...").id(prefix + ".mph").at(ix + 20.0, mCompY + 13.0).sans().size(18.0).weight(Regular).color(pal.inkLight).align(Left).emit();
+    circle(15.0).id(prefix + ".msend").at(msCx, msCy).fill(pal.shuttleInk).emit();
+    line(msCx, msCy + 5.5, msCx, msCy - 5.5).id(prefix + ".marr_v").stroke(pal.composerActiveArrow, 2.2).emit();
+    line(msCx - 4.5, msCy - 1.0, msCx, msCy - 5.5).id(prefix + ".marr_l").stroke(pal.composerActiveArrow, 2.2).emit();
+    line(msCx + 4.5, msCy - 1.0, msCx, msCy - 5.5).id(prefix + ".marr_r").stroke(pal.composerActiveArrow, 2.2).emit();
+    rect(140.0, 5.0).id(prefix + ".home").at(x + (w - 140.0) * 0.5, sy + sh - 18.0).pill().fill(lineRgba(pal, 46)).emit()
+  })
 
 // ============================================================================
-// Root Frame Evaluation: `(frame, fps[, dark]) -> Scene`
+// Root Frame Evaluator: `(frame, fps[, dark]) -> Scene`
 // ============================================================================
 
-/// Evaluate the 5-act Loom Shuttle film in either Light (`dark = false`) or Dark (`dark = true`) studio-paper theme.
-pub def loomShuttleWeaveSceneThemed(frame: Int, fps: Int, dark: Bool): Scene = {
-  let pal = if (dark) darkStagePalette() else lightStagePalette();
-  let nodes: Vec SceneNode = vecNew();
-  let camY = evalCameraPanY(frame);
+def renderShuttleStage(pal: StagePalette): Void / { Emit SceneNode, Ask FrameCtx } = {
+  let frame = localFrame();
+  let fpsVal = fps();
+  let camY = evalCameraPanY();
 
-  // 1. Infinite scrolling woven loom stage (warp/weft grid tracking camera pan!)
-  vecPush(nodes, wovenStageBackground(pal, camY));
+  emitWovenStageBackground(pal, camY);
 
   let shuttle = evalShuttlePose(frame);
   let shScreenX = shuttle.x;
   let shScreenY = shuttle.y + camY;
   let shGroundScreenY = shuttle.groundY + camY;
-
-  // Acts 1–4 full-bleed stage clears cleanly (`f = 1496..1514`) before Act 5A Mac+iPhone sync (`f >= 1516`)
   let stagePanelAlpha = if (frame < 1496) 1.0
-    else if (frame < 1514) interpolateEased(frame, 1496, 1514, 1.0, 0.0, EaseInOutCubic)
-    else 0.0;
+    else if (frame < 1514) interpolateEased(frame, 1496, 1514, 1.0, 0.0, InOutCubic) else 0.0;
 
-  // 2. Act 1 starting home Loom thread beneath resting Shuttle
   if (frame < 62) {
-    let homeA = if (frame < 44) 1.0 else interpolateEased(frame, 44, 62, 1.0, 0.0, EaseOutCubic);
-    vecPush(nodes, groupNode("act1.home_loom", transformIdentity(), homeA, None, [
-      rectNode("act1.weft", 816.0, 534.0, 268.0, 8.0, 4.0, withAlpha(pal.topicIos, 0.80), None, None),
-      rectNode("act1.warp0", 906.0, 420.0, 4.0, 162.0, 2.0, lineRgba(pal, 28), None, None),
-      rectNode("act1.warp1", 990.0, 420.0, 4.0, 162.0, 2.0, lineRgba(pal, 28), None, None),
-      rectNode("act1.ko", 896.0, 533.0, 24.0, 10.0, 0.0, pal.stageBg, None, None),
-      rectNode("act1.over", 896.0, 534.0, 24.0, 8.0, 0.0, withAlpha(pal.topicIos, 0.80), None, None),
-    ]))
+    let homeA = if (frame < 44) 1.0 else interpolateEased(frame, 44, 62, 1.0, 0.0, OutCubic);
+    layer("act1.home_loom", () -> {
+      rect(268.0, 8.0).id("act1.weft").at(816.0, 534.0).pill().fill(pal.topicIos.alpha(0.80)).emit();
+      rect(4.0, 162.0).id("act1.warp0").at(906.0, 420.0).pill().fill(lineRgba(pal, 28)).emit();
+      rect(4.0, 162.0).id("act1.warp1").at(990.0, 420.0).pill().fill(lineRgba(pal, 28)).emit();
+      rect(24.0, 10.0).id("act1.ko").at(896.0, 533.0).fill(pal.stageBg).emit();
+      rect(24.0, 8.0).id("act1.over").at(896.0, 534.0).fill(pal.topicIos.alpha(0.80)).emit()
+    }).opacity(homeA).emit()
   };
 
-  // 3. Historical Timeline Milestones visible as the camera pans UP into the past (Act 4, `camY > 15`)!
   if (camY > 15.0) {
-    match historyMilestoneStrip(pal, "hist.yest", -48.0, camY, "↑ YESTERDAY", false) {
-      Some(n) -> vecPush(nodes, n),
-      None -> (),
-    };
-    match historyMilestoneStrip(pal, "hist.3d", -320.0, camY, "↑ 3 DAYS AGO", false) {
-      Some(n) -> vecPush(nodes, n),
-      None -> (),
-    };
-    match historyMilestoneStrip(pal, "hist.lw", -684.0, camY, "LAST WEEK · DEC 19", true) {
-      Some(n) -> vecPush(nodes, n),
-      None -> (),
-    }
+    emitHistoryMilestoneStrip(pal, "hist.yest", -48.0, camY, "↑ YESTERDAY", false);
+    emitHistoryMilestoneStrip(pal, "hist.3d", -320.0, camY, "↑ 3 DAYS AGO", false);
+    emitHistoryMilestoneStrip(pal, "hist.lw", -684.0, camY, "LAST WEEK · DEC 19", true)
   };
 
-  // 4. Acts 1–4 Main World Stage (Left Chat x=44..752 | Center Stage x=752..1136 | Right Tasks x=1136..1876)
   if (stagePanelAlpha > 0.01) {
-    let sideSlide = interpolateEased(frame, 1496, 1514, 0.0, 42.0, EaseInOutCubic);
+    let sideSlide = interpolateEased(frame, 1496, 1514, 0.0, 42.0, InOutCubic);
     let chatRight = 752.0;
     let cardLeft = 1136.0;
     let cardW = 740.0;
     let cardH = 204.0;
 
-    // Column Eyebrows (24px bold Mono)
-    let msgHdrSy = 34.0 + camY;
-    let msgHdrA = interpolateEased(frame, 10, 24, 0.0, 1.0, EaseOutCubic)
-      * stagePanelAlpha * camSafeAlpha(msgHdrSy, msgHdrSy + 30.0);
+    let msgHdrA = interpolateEased(frame, 10, 24, 0.0, 1.0, OutCubic) * stagePanelAlpha * camSafeAlpha(34.0 + camY, 64.0 + camY);
     if (msgHdrA > 0.01) {
-      vecPush(nodes, groupNode("hdr.msg", transformTranslate(0.0 - sideSlide, camY), msgHdrA, None, [
-        textNode("hdr.msg_t", 48.0, 34.0, "CHAT", FontMono, 24.0, 700, pal.inkLight, AlignLeft),
-      ]))
+      text("CHAT").id("hdr.msg_t").at(48.0, 34.0).mono().size(24.0).weight(Bold).color(pal.inkLight).align(Left)
+      .translate(0.0 - sideSlide, camY).opacity(msgHdrA).emit()
     };
-    let tskHdrSy = 34.0 + camY;
-    let tskHdrA = interpolateEased(frame, 104, 120, 0.0, 1.0, EaseOutCubic)
-      * stagePanelAlpha * camSafeAlpha(tskHdrSy, tskHdrSy + 30.0);
+    let tskHdrA = interpolateEased(frame, 104, 120, 0.0, 1.0, OutCubic) * stagePanelAlpha * camSafeAlpha(34.0 + camY, 64.0 + camY);
     if (tskHdrA > 0.01) {
-      vecPush(nodes, groupNode("hdr.tsk", transformTranslate(sideSlide, camY), tskHdrA, None, [
-        textNode("hdr.tsk_t", cardLeft + 4.0, 34.0, "PARALLEL TASKS", FontMono, 24.0, 700, pal.inkLight, AlignLeft),
-      ]))
+      text("PARALLEL TASKS").id("hdr.tsk_t").at(cardLeft + 4.0, 34.0).mono().size(24.0).weight(Bold).color(pal.inkLight).align(Left)
+      .translate(sideSlide, camY).opacity(tskHdrA).emit()
     };
 
-    // Bottom Chat Composer Bar (`Message Loom...`, 25px Sans, aligned cleanly with Card 4 bottom)
-    let compSy = 918.0 + camY;
-    let compA = interpolateEased(frame, 8, 22, 0.0, 1.0, EaseOutCubic)
-      * stagePanelAlpha * camSafeAlpha(compSy, compSy + 68.0);
+    let compA = interpolateEased(frame, 8, 22, 0.0, 1.0, OutCubic) * stagePanelAlpha * camSafeAlpha(918.0 + camY, 986.0 + camY);
     if (compA > 0.01) {
-      let sendFlash = clampUnit(
-        pulseBlink(frame, 18, 28)
-        + pulseBlink(frame, 128, 138)
-        + pulseBlink(frame, 200, 210)
-        + pulseBlink(frame, 1138, 1148)
-      );
-      vecPush(nodes, groupNode(
-        "chat.comp_g",
-        transformTranslate(0.0 - sideSlide, camY),
-        compA,
-        None,
-        [chatComposerBar(pal, "chat.comp", 44.0, 918.0, 708.0, 68.0, sendFlash)]
-      ))
+      let sendFlash = clampUnit(pulseBlink(frame, 18, 28) + pulseBlink(frame, 128, 138) + pulseBlink(frame, 200, 210) + pulseBlink(frame, 1138, 1148));
+      chatComposerBar(pal, "chat.comp", 44.0, 918.0, 708.0, 68.0, sendFlash)
+      .translate(0.0 - sideSlide, camY).opacity(compA).emit()
     };
 
-    // --- Turn 1 (`#ios` · Claude): `"iOS login is broken!!"` -> `● I'm fixing it now!` ---
-    let m1S = springDelayed(frame, 22, fps, springBouncy());
+    // Chat Turns 1..4 + Replies
+    let m1S = springDelayed(frame, 22, fpsVal, springBouncy());
     let m1A = clampUnit(m1S) * stagePanelAlpha * camSafeAlpha(82.0 + camY, 152.0 + camY);
-    if (m1A > 0.02) {
-      let boop1 = pulseBlink(frame, 70, 82);
-      vecPush(nodes, groupNode(
-        "msg.1_g",
-        transformTranslate(0.0 - sideSlide, camY + (1.0 - m1S) * 18.0),
-        m1A,
-        None,
-        [userChatBubble(pal, "msg.1", chatRight, 82.0, "iOS login is broken!!", boop1)]
-      ))
-    };
-    let r1S = springDelayed(frame, 108, fps, springBouncy());
+    if (m1A > 0.02) userChatBubble(pal, "msg.1", chatRight, 82.0, "iOS login is broken!!", pulseBlink(frame, 70, 82)).translate(0.0 - sideSlide, camY + (1.0 - m1S) * 18.0).opacity(m1A).emit();
+    let r1S = springDelayed(frame, 108, fpsVal, springBouncy());
     let r1A = clampUnit(r1S) * stagePanelAlpha * camSafeAlpha(162.0 + camY, 216.0 + camY);
-    if (r1A > 0.02) {
-      vecPush(nodes, groupNode(
-        "msg.rep1_g",
-        transformTranslate(0.0 - sideSlide, camY + (1.0 - r1S) * 12.0),
-        r1A,
-        None,
-        [assistantReplyBubble(pal, "msg.rep1", 48.0, 162.0, "I'm fixing it now!", pal.topicIos)]
-      ))
-    };
+    if (r1A > 0.02) assistantReplyBubble(pal, "msg.rep1", 48.0, 162.0, "I'm fixing it now!", pal.topicIos).translate(0.0 - sideSlide, camY + (1.0 - r1S) * 12.0).opacity(r1A).emit();
 
-    // --- Turn 2 (`#ios` · GPT): `"this time let GPT review it"` -> `● Sure, GPT is on it!` ---
-    let m2S = springDelayed(frame, 132, fps, springBouncy());
+    let m2S = springDelayed(frame, 132, fpsVal, springBouncy());
     let m2A = clampUnit(m2S) * stagePanelAlpha * camSafeAlpha(236.0 + camY, 306.0 + camY);
-    if (m2A > 0.02) {
-      let boop2 = pulseBlink(frame, 142, 154);
-      vecPush(nodes, groupNode(
-        "msg.2_g",
-        transformTranslate(0.0 - sideSlide, camY + (1.0 - m2S) * 18.0),
-        m2A,
-        None,
-        [userChatBubble(pal, "msg.2", chatRight, 236.0, "this time let GPT review it", boop2)]
-      ))
-    };
-    let r2S = springDelayed(frame, 180, fps, springBouncy());
+    if (m2A > 0.02) userChatBubble(pal, "msg.2", chatRight, 236.0, "this time let GPT review it", pulseBlink(frame, 142, 154)).translate(0.0 - sideSlide, camY + (1.0 - m2S) * 18.0).opacity(m2A).emit();
+    let r2S = springDelayed(frame, 180, fpsVal, springBouncy());
     let r2A = clampUnit(r2S) * stagePanelAlpha * camSafeAlpha(316.0 + camY, 370.0 + camY);
-    if (r2A > 0.02) {
-      vecPush(nodes, groupNode(
-        "msg.rep2_g",
-        transformTranslate(0.0 - sideSlide, camY + (1.0 - r2S) * 12.0),
-        r2A,
-        None,
-        [assistantReplyBubble(pal, "msg.rep2", 48.0, 316.0, "Sure, GPT is on it!", pal.topicIos)]
-      ))
-    };
+    if (r2A > 0.02) assistantReplyBubble(pal, "msg.rep2", 48.0, 316.0, "Sure, GPT is on it!", pal.topicIos).translate(0.0 - sideSlide, camY + (1.0 - r2S) * 12.0).opacity(r2A).emit();
 
-    // --- Turn 3 (`#engine` · Gemini): `"i wanna build a new game engine"` -> `● Swarming it — let's explore!` ---
-    let m3S = springDelayed(frame, 204, fps, springBouncy());
+    let m3S = springDelayed(frame, 204, fpsVal, springBouncy());
     let m3A = clampUnit(m3S) * stagePanelAlpha * camSafeAlpha(390.0 + camY, 460.0 + camY);
-    if (m3A > 0.02) {
-      let boop3 = pulseBlink(frame, 216, 228);
-      vecPush(nodes, groupNode(
-        "msg.3_g",
-        transformTranslate(0.0 - sideSlide, camY + (1.0 - m3S) * 18.0),
-        m3A,
-        None,
-        [userChatBubble(pal, "msg.3", chatRight, 390.0, "i wanna build a new game engine", boop3)]
-      ))
-    };
-    let r3S = springDelayed(frame, 258, fps, springBouncy());
+    if (m3A > 0.02) userChatBubble(pal, "msg.3", chatRight, 390.0, "i wanna build a new game engine", pulseBlink(frame, 216, 228)).translate(0.0 - sideSlide, camY + (1.0 - m3S) * 18.0).opacity(m3A).emit();
+    let r3S = springDelayed(frame, 258, fpsVal, springBouncy());
     let r3A = clampUnit(r3S) * stagePanelAlpha * camSafeAlpha(470.0 + camY, 524.0 + camY);
-    if (r3A > 0.02) {
-      vecPush(nodes, groupNode(
-        "msg.rep3_g",
-        transformTranslate(0.0 - sideSlide, camY + (1.0 - r3S) * 12.0),
-        r3A,
-        None,
-        [assistantReplyBubble(pal, "msg.rep3", 48.0, 470.0, "Swarming it — let's explore!", pal.topicEngine)]
-      ))
-    };
+    if (r3A > 0.02) assistantReplyBubble(pal, "msg.rep3", 48.0, 470.0, "Swarming it — let's explore!", pal.topicEngine).translate(0.0 - sideSlide, camY + (1.0 - r3S) * 12.0).opacity(r3A).emit();
 
-    // --- Act 3 Structured Interactive Approval Card (`Ship to TestFlight?`, `y = 542..686`) ---
-    let apS = springDelayed(frame, 840, fps, springBouncy());
+    let apS = springDelayed(frame, 840, fpsVal, springBouncy());
     let apA = clampUnit(apS) * stagePanelAlpha * camSafeAlpha(542.0 + camY, 686.0 + camY);
     if (apA > 0.02) {
-      let isAppr = frame >= 960;
-      let flipP = interpolateEased(frame, 960, 976, 0.0, 1.0, EaseOutCubic);
-      let pressP = pulseBlink(frame, 946, 960);
-      vecPush(nodes, groupNode(
-        "chat.appr_g",
-        transformTranslate(0.0 - sideSlide, camY + (1.0 - apS) * 18.0),
-        apA,
-        None,
-        [interactiveApprovalCard(pal, "chat.appr", 48.0, 542.0, 620.0, 144.0, isAppr, flipP, pressP)]
-      ));
-      // Subtle tactile click ripple on `[ Ship ]` button (`f = 948..976`)
+      interactiveApprovalCard(pal, "chat.appr", 48.0, 542.0, 620.0, 144.0, frame >= 960,
+        interpolateEased(frame, 960, 976, 0.0, 1.0, OutCubic), pulseBlink(frame, 946, 960))
+      .translate(0.0 - sideSlide, camY + (1.0 - apS) * 18.0).opacity(apA).emit();
       if (frame >= 948 && frame <= 976 && camY < 20.0) {
-        let rp = interpolateEased(frame, 948, 976, 0.0, 1.0, EaseOutCubic);
-        vecPush(nodes, circleNode(
-          "chat.appr_ripple", 138.0, 654.0 + camY, 12.0 + rp * 48.0,
-          rgba(0, 0, 0, 0), Some(stroke(withAlpha(pal.emerald, (1.0 - rp) * 0.72), 3.0))
-        ))
+        let rp = interpolateEased(frame, 948, 976, 0.0, 1.0, OutCubic);
+        circle(12.0 + rp * 48.0).id("chat.appr_ripple").at(138.0, 654.0 + camY)
+        .stroke(pal.emerald.alpha((1.0 - rp) * 0.72), 3.0).emit()
       }
     };
 
-    // --- Turn 4 (Act 4): `"continue the idea from last week"` -> `● Got it, keep going!` ---
-    let m4S = springDelayed(frame, 1142, fps, springBouncy());
+    let m4S = springDelayed(frame, 1142, fpsVal, springBouncy());
     let m4A = clampUnit(m4S) * stagePanelAlpha * camSafeAlpha(704.0 + camY, 774.0 + camY);
-    if (m4A > 0.02) {
-      let boop4 = pulseBlink(frame, 1422, 1434);
-      vecPush(nodes, groupNode(
-        "msg.4_g",
-        transformTranslate(0.0 - sideSlide, camY + (1.0 - m4S) * 18.0),
-        m4A,
-        None,
-        [userChatBubble(pal, "msg.4", chatRight, 704.0, "continue the idea from last week", boop4)]
-      ))
-    };
-    let repS = springDelayed(frame, 1424, fps, springBouncy());
+    if (m4A > 0.02) userChatBubble(pal, "msg.4", chatRight, 704.0, "continue the idea from last week", pulseBlink(frame, 1422, 1434)).translate(0.0 - sideSlide, camY + (1.0 - m4S) * 18.0).opacity(m4A).emit();
+    let repS = springDelayed(frame, 1424, fpsVal, springBouncy());
     let repA = clampUnit(repS) * stagePanelAlpha * camSafeAlpha(784.0 + camY, 838.0 + camY);
-    if (repA > 0.02) {
-      vecPush(nodes, groupNode(
-        "msg.reply_g",
-        transformTranslate(0.0 - sideSlide, camY + (1.0 - repS) * 12.0),
-        repA,
-        None,
-        [assistantReplyBubble(pal, "msg.reply", 48.0, 784.0, "Got it, keep going!", pal.topicNotes)]
-      ))
-    };
+    if (repA > 0.02) assistantReplyBubble(pal, "msg.reply", 48.0, 784.0, "Got it, keep going!", pal.topicNotes).translate(0.0 - sideSlide, camY + (1.0 - repS) * 12.0).opacity(repA).emit();
 
-    // =====================================================================
-    // Right Column: 4 Structured Parallel Task Cards (`740 × 204`)
-    // =====================================================================
-
-    // CARD 1: `ios-oauth [Claude]` (`#ios`) — evolves across Acts 1 -> 2 -> 3!
-    let c1S = springDelayed(frame, 106, fps, springBouncy());
+    // Right Column: 4 Parallel Task Cards
+    let c1S = springDelayed(frame, 106, fpsVal, springBouncy());
     let c1A = clampUnit(c1S) * stagePanelAlpha * camSafeAlpha(92.0 + camY, 92.0 + cardH + camY);
     if (c1A > 0.02) {
-      let (c1Sub, c1Badge, c1Mode, c1Blend, c1Prog) = if (frame < 510) {
-        ("Patching OAuth callback", "weaving", ModeActive, 0.0,
-          interpolateEased(frame, 110, 510, 0.08, 0.62, EaseOutQuad))
-      } else if (frame < 576) {
-        ("Fixing token refresh check", "Fixing...", ModeActive, 0.0,
-          interpolateEased(frame, 510, 576, 0.62, 0.90, EaseOutQuad))
-      } else if (frame < 698) {
-        ("Fix pushed to PR #42", "Pushed ✓", ModeActive, 0.0, 0.94)
-      } else if (frame < 786) {
-        ("PR approved · ready", "Approved ✓", ModeDone,
-          interpolateEased(frame, 698, 714, 0.0, 1.0, EaseOutCubic), 1.0)
-      } else if (frame < 1034) {
-        ("Ready for TestFlight build", "Needs you", ModeWarn,
-          interpolateEased(frame, 786, 804, 0.0, 1.0, EaseOutCubic), 0.96)
-      } else {
-        ("Build 44 live on TestFlight", "TestFlight ✓", ModeDone,
-          interpolateEased(frame, 1034, 1050, 0.0, 1.0, EaseOutCubic), 1.0)
-      };
-      vecPush(nodes, groupNode(
-        "tsk.1_g",
-        transformTranslate((1.0 - c1S) * 40.0 + sideSlide, camY),
-        c1A,
-        None,
-        [
-          parallelTaskCard(
-            pal,
-            "tsk.1", cardLeft, 92.0, cardW, cardH,
-            "ios-oauth", "Claude", "#ios", pal.topicIos,
-            c1Sub, c1Badge, c1Mode, c1Blend, 1.0, c1Prog, frame, 0.0
-          ),
-        ]
-      ));
-      // Celebratory emerald unlock ring when `TestFlight ✓` lands (`f = 1034..1060`)
+      let (c1Sub, c1Badge, c1Mode, c1Blend, c1Prog) = if (frame < 510) ("Patching OAuth callback", "weaving", ModeActive, 0.0, interpolateEased(frame, 110, 510, 0.08, 0.62, OutQuad))
+        else if (frame < 576) ("Fixing token refresh check", "Fixing...", ModeActive, 0.0, interpolateEased(frame, 510, 576, 0.62, 0.90, OutQuad))
+        else if (frame < 698) ("Fix pushed to PR #42", "Pushed ✓", ModeActive, 0.0, 0.94)
+        else if (frame < 786) ("PR approved · ready", "Approved ✓", ModeDone, interpolateEased(frame, 698, 714, 0.0, 1.0, OutCubic), 1.0)
+        else if (frame < 1034) ("Ready for TestFlight build", "Needs you", ModeWarn, interpolateEased(frame, 786, 804, 0.0, 1.0, OutCubic), 0.96)
+        else ("Build 44 live on TestFlight", "TestFlight ✓", ModeDone, interpolateEased(frame, 1034, 1050, 0.0, 1.0, OutCubic), 1.0);
+      parallelTaskCard(pal, "tsk.1", cardLeft, 92.0, cardW, cardH, "ios-oauth", "Claude", "#ios", pal.topicIos,
+        c1Sub, c1Badge, c1Mode, c1Blend, 1.0, c1Prog, frame, 0.0)
+      .translate((1.0 - c1S) * 40.0 + sideSlide, camY).opacity(c1A).emit();
       if (frame >= 1034 && frame <= 1060 && camY < 20.0) {
-        let rp = interpolateEased(frame, 1034, 1060, 0.0, 1.0, EaseOutCubic);
-        vecPush(nodes, circleNode(
-          "tsk.1_tf_ring", cardLeft + 42.0, 92.0 + 46.0 + camY, 18.0 + rp * 56.0,
-          rgba(0, 0, 0, 0), Some(stroke(withAlpha(pal.emerald, (1.0 - rp) * 0.72), 3.4))
-        ))
+        let rp = interpolateEased(frame, 1034, 1060, 0.0, 1.0, OutCubic);
+        circle(18.0 + rp * 56.0).id("tsk.1_tf_ring").at(cardLeft + 42.0, 138.0 + camY).stroke(pal.emerald.alpha((1.0 - rp) * 0.72), 3.4).emit()
       }
     };
 
-    // CARD 2: `pr-review [GPT]` (`#ios`) — Act 2 `1 issue` -> `Re-checking...` -> `Approved ✓`!
-    let c2S = springDelayed(frame, 178, fps, springBouncy());
+    let c2S = springDelayed(frame, 178, fpsVal, springBouncy());
     let c2A = clampUnit(c2S) * stagePanelAlpha * camSafeAlpha(322.0 + camY, 322.0 + cardH + camY);
     if (c2A > 0.02) {
-      let (c2Sub, c2Badge, c2Mode, c2Blend, c2Prog) = if (frame < 376) {
-        ("Reviewing iOS login fix", "reviewing", ModeActive, 0.0,
-          interpolateEased(frame, 182, 376, 0.10, 0.56, EaseOutQuad))
-      } else if (frame < 642) {
-        ("Null check in OAuth refresh", "1 issue", ModeWarn,
-          interpolateEased(frame, 376, 392, 0.0, 1.0, EaseOutCubic), 0.64)
-      } else if (frame < 684) {
-        ("Re-checking PR #42", "reviewing", ModeActive, 0.0,
-          interpolateEased(frame, 642, 684, 0.68, 0.96, EaseOutQuad))
-      } else {
-        ("LGTM · zero issues", "Approved ✓", ModeDone,
-          interpolateEased(frame, 684, 700, 0.0, 1.0, EaseOutCubic), 1.0)
-      };
-      vecPush(nodes, groupNode(
-        "tsk.2_g",
-        transformTranslate((1.0 - c2S) * 40.0 + sideSlide, camY),
-        c2A,
-        None,
-        [
-          parallelTaskCard(
-            pal,
-            "tsk.2", cardLeft, 322.0, cardW, cardH,
-            "pr-review", "GPT", "#ios", pal.topicIos,
-            c2Sub, c2Badge, c2Mode, c2Blend, 1.0, c2Prog, frame, 1.5
-          ),
-        ]
-      ));
-      // Amber alert ripple when `1 issue` fires (`f = 376..404`)
+      let (c2Sub, c2Badge, c2Mode, c2Blend, c2Prog) = if (frame < 376) ("Reviewing iOS login fix", "reviewing", ModeActive, 0.0, interpolateEased(frame, 182, 376, 0.10, 0.56, OutQuad))
+        else if (frame < 642) ("Null check in OAuth refresh", "1 issue", ModeWarn, interpolateEased(frame, 376, 392, 0.0, 1.0, OutCubic), 0.64)
+        else if (frame < 684) ("Re-checking PR #42", "reviewing", ModeActive, 0.0, interpolateEased(frame, 642, 684, 0.68, 0.96, OutQuad))
+        else ("LGTM · zero issues", "Approved ✓", ModeDone, interpolateEased(frame, 684, 700, 0.0, 1.0, OutCubic), 1.0);
+      parallelTaskCard(pal, "tsk.2", cardLeft, 322.0, cardW, cardH, "pr-review", "GPT", "#ios", pal.topicIos,
+        c2Sub, c2Badge, c2Mode, c2Blend, 1.0, c2Prog, frame, 1.5)
+      .translate((1.0 - c2S) * 40.0 + sideSlide, camY).opacity(c2A).emit();
       if (frame >= 376 && frame <= 404 && camY < 20.0) {
-        let rp = interpolateEased(frame, 376, 404, 0.0, 1.0, EaseOutCubic);
-        vecPush(nodes, circleNode(
-          "tsk.2_warn_ring", cardLeft + 42.0, 322.0 + 46.0 + camY, 16.0 + rp * 54.0,
-          rgba(0, 0, 0, 0), Some(stroke(withAlpha(pal.amber, (1.0 - rp) * 0.72), 3.4))
-        ))
+        let rp = interpolateEased(frame, 376, 404, 0.0, 1.0, OutCubic);
+        circle(16.0 + rp * 54.0).id("tsk.2_warn_ring").at(cardLeft + 42.0, 368.0 + camY).stroke(pal.amber.alpha((1.0 - rp) * 0.72), 3.4).emit()
       }
     };
 
-    // CARD 3: `game-engine-survey [Gemini]` (`#engine`, public generic example!)
-    let c3S = springDelayed(frame, 256, fps, springBouncy());
+    let c3S = springDelayed(frame, 256, fpsVal, springBouncy());
     let c3A = clampUnit(c3S) * stagePanelAlpha * camSafeAlpha(552.0 + camY, 552.0 + cardH + camY);
     if (c3A > 0.02) {
       let done3 = frame >= 1450;
-      let flip3 = interpolateEased(frame, 1450, 1466, 0.0, 1.0, EaseOutCubic);
-      let prog3 = interpolateEased(frame, 260, 1450, 0.08, 1.0, EaseOutQuad);
-      vecPush(nodes, groupNode(
-        "tsk.3_g",
-        transformTranslate((1.0 - c3S) * 40.0 + sideSlide, camY),
-        c3A,
-        None,
-        [
-          parallelTaskCard(
-            pal,
-            "tsk.3", cardLeft, 552.0, cardW, cardH,
-            "game-engine-survey", "Gemini", "#engine", pal.topicEngine,
-            if (done3) "Engine shortlist ready" else "Survey brand new game engine",
-            if (done3) "✓ done" else "weaving",
-            if (done3) ModeDone else ModeActive,
-            flip3, 1.0, prog3, frame, 2.9
-          ),
-        ]
-      ))
+      parallelTaskCard(pal, "tsk.3", cardLeft, 552.0, cardW, cardH, "game-engine-survey", "Gemini", "#engine", pal.topicEngine,
+        if (done3) "Engine shortlist ready" else "Survey brand new game engine",
+        if (done3) "✓ done" else "weaving", if (done3) ModeDone else ModeActive,
+        interpolateEased(frame, 1450, 1466, 0.0, 1.0, OutCubic), 1.0,
+        interpolateEased(frame, 260, 1450, 0.08, 1.0, OutQuad), frame, 2.9)
+      .translate((1.0 - c3S) * 40.0 + sideSlide, camY).opacity(c3A).emit()
     };
 
-    // CARD 4: Archived `voice-notes [Claude]` (`#notes`, `LAST WEEK · DEC 19`)
-    let pullP = if (frame < 1374) 0.0
-      else if (frame < 1428) interpolateEased(frame, 1374, 1428, 0.0, 1.0, EaseInOutCubic)
-      else 1.0;
+    let pullP = if (frame < 1374) 0.0 else if (frame < 1428) interpolateEased(frame, 1374, 1428, 0.0, 1.0, InOutCubic) else 1.0;
     let c4WorldX = 1040.0 + (cardLeft - 1040.0) * pullP;
     let c4WorldY = -596.0 + (782.0 - (-596.0)) * pullP;
     let c4ScreenY = c4WorldY + camY;
     let c4A = stagePanelAlpha * camSafeAlpha(c4ScreenY, c4ScreenY + cardH);
     if (c4A > 0.02) {
-      let awakeP = if (frame < 1346) 0.0
-        else interpolateEased(frame, 1346, 1364, 0.0, 1.0, EaseOutCubic);
-      let prog4 = if (frame < 1352) 0.38
-        else interpolateEased(frame, 1352, 1470, 0.38, 1.0, EaseOutQuad);
+      let awakeP = if (frame < 1346) 0.0 else interpolateEased(frame, 1346, 1364, 0.0, 1.0, OutCubic);
+      let prog4 = if (frame < 1352) 0.38 else interpolateEased(frame, 1352, 1470, 0.38, 1.0, OutQuad);
       let done4 = frame >= 1470;
-      let flip4 = interpolateEased(frame, 1470, 1486, 0.0, 1.0, EaseOutCubic);
-      let wakeBounce = if (frame >= 1346 && frame <= 1362) {
-        1.0 + 0.040 * sin((intToFloat(frame - 1346) / 16.0) * pi())
-      } else {
-        1.0
-      };
-      let (c4Sub, c4Badge, c4Mode) = if (done4) {
-        ("Voice sync shipped", "✓ done", ModeDone)
-      } else if (awakeP < 0.5) {
-        ("Voice memo digest · Last week", "Dec 19 · paused", ModeArchive)
-      } else {
-        ("Resuming voice digest", "↻ Dec 19 · live", ModeActive)
-      };
-      vecPush(nodes, groupNode(
-        "tsk.4_g",
-        transformTranslateScaleAt(
-          sideSlide, camY, wakeBounce, wakeBounce,
-          c4WorldX + cardW * 0.5, c4WorldY + cardH * 0.5
-        ),
-        c4A,
-        None,
-        [
-          parallelTaskCard(
-            pal,
-            "tsk.4", c4WorldX, c4WorldY, cardW, cardH,
-            "voice-notes", "Claude", "#notes", pal.topicNotes,
-            c4Sub, c4Badge, c4Mode, flip4, awakeP, prog4, frame, 4.1
-          ),
-        ]
-      ));
+      let wakeBounce = if (frame >= 1346 && frame <= 1362) 1.0 + 0.040 * sin((intToFloat(frame - 1346) / 16.0) * pi()) else 1.0;
+      let (c4Sub, c4Badge, c4Mode) = if (done4) ("Voice sync shipped", "✓ done", ModeDone)
+        else if (awakeP < 0.5) ("Voice memo digest · Last week", "Dec 19 · paused", ModeArchive)
+        else ("Resuming voice digest", "↻ Dec 19 · live", ModeActive);
+      parallelTaskCard(pal, "tsk.4", c4WorldX, c4WorldY, cardW, cardH, "voice-notes", "Claude", "#notes", pal.topicNotes,
+        c4Sub, c4Badge, c4Mode, interpolateEased(frame, 1470, 1486, 0.0, 1.0, OutCubic), awakeP, prog4, frame, 4.1)
+      .scaleUniform(wakeBounce, c4WorldX + cardW * 0.5, c4WorldY + cardH * 0.5)
+      .translate(sideSlide, camY).opacity(c4A).emit();
       if (frame >= 1346 && frame <= 1370) {
-        let rp = interpolateEased(frame, 1346, 1370, 0.0, 1.0, EaseOutCubic);
-        vecPush(nodes, circleNode(
-          "tsk.4_wake_ring", c4WorldX + 42.0, c4ScreenY + 46.0, 18.0 + rp * 62.0,
-          rgba(0, 0, 0, 0), Some(stroke(withAlpha(pal.topicNotes, (1.0 - rp) * 0.75), 3.6))
-        ))
+        let rp = interpolateEased(frame, 1346, 1370, 0.0, 1.0, OutCubic);
+        circle(18.0 + rp * 62.0).id("tsk.4_wake_ring").at(c4WorldX + 42.0, c4ScreenY + 46.0)
+        .stroke(pal.topicNotes.alpha((1.0 - rp) * 0.75), 3.6).emit()
       }
     };
 
-    // =====================================================================
-    // Live Elastic Silk Threads (Topic-Colored: #ios Cobalt, #engine Indigo, #notes Ochre)
-    // =====================================================================
-    let th1Op = if (frame < 106) m1A else if (m1A < c1A) m1A else c1A;
-    match buildLiveThreadScreen(pal, "th.1", frame, 70, 106, 1034, 1492, 1514, chatRight, 117.0, cardLeft, 194.0, shuttle, camY, pal.topicIos, 1.40, 0.0, th1Op) {
-      Some(n) -> vecPush(nodes, n),
-      None -> (),
-    };
-    let th2Op = if (frame < 178) m2A else if (m2A < c2A) m2A else c2A;
-    match buildLiveThreadScreen(pal, "th.2", frame, 142, 178, 684, 1494, 1514, chatRight, 271.0, cardLeft, 424.0, shuttle, camY, pal.topicIos, 1.55, 22.0, th2Op) {
-      Some(n) -> vecPush(nodes, n),
-      None -> (),
-    };
-    let th3Op = if (frame < 256) m3A else if (m3A < c3A) m3A else c3A;
-    match buildLiveThreadScreen(pal, "th.3", frame, 218, 256, 1450, 1496, 1514, chatRight, 425.0, cardLeft, 654.0, shuttle, camY, pal.topicEngine, 1.50, 48.0, th3Op) {
-      Some(n) -> vecPush(nodes, n),
-      None -> (),
-    };
+    // Live Elastic Silk Threads
+    emitLiveThreadScreen(pal, "th.1", frame, 70, 106, 1034, 1492, 1514, chatRight, 117.0, cardLeft, 194.0, shuttle, camY, pal.topicIos, 1.40, 0.0, if (frame < 106) m1A else if (m1A < c1A) m1A else c1A);
+    emitLiveThreadScreen(pal, "th.2", frame, 142, 178, 684, 1494, 1514, chatRight, 271.0, cardLeft, 424.0, shuttle, camY, pal.topicIos, 1.55, 22.0, if (frame < 178) m2A else if (m2A < c2A) m2A else c2A);
+    emitLiveThreadScreen(pal, "th.3", frame, 218, 256, 1450, 1496, 1514, chatRight, 425.0, cardLeft, 654.0, shuttle, camY, pal.topicEngine, 1.50, 48.0, if (frame < 256) m3A else if (m3A < c3A) m3A else c3A);
 
-    // Act 2 Autonomous Ping-Pong Silk Arc (`pr-review` <-> `ios-oauth`, `f = 456..760`)
+    // Act 2 Ping-Pong Silk Arc
     if (frame >= 456 && frame < 760 && camY < 20.0) {
       if (frame < 510) {
-        // Shuttle carrying amber feedback silk UP to `ios-oauth`
-        vecPush(nodes, weaveThreadComponent(WeaveThreadSpec {
-          id: "th.pp_up",
-          x0: cardLeft, y0: 424.0, x1: shScreenX + 18.0, y1: shScreenY + 8.0,
-          progress: 1.0, sagY: -22.0, pulseT1: -1.0, pulseT2: -1.0,
-          color: pal.amber, lineWidth: 5.4, glowAlpha: 0.22,
-          showStartDot: true, showEndDot: false,
-        }))
+        weaveThreadComponent(WeaveThreadSpec {
+          id: "th.pp_up", x0: cardLeft, y0: 424.0, x1: shScreenX + 18.0, y1: shScreenY + 8.0,
+          progress: 1.0, sagY: -22.0, pulse1: None, pulse2: None,
+          color: pal.amber, lineWidth: 5.4, glowAlpha: 0.22, showStartDot: true, showEndDot: false,
+        }).emit()
       } else if (frame < 588) {
-        // Pulsing amber loop while Claude is `Fixing...`
         let rawP = intToFloat(frame - 510) * 0.022;
-        let pulse = rawP - floor(rawP);
-        let col = if (frame < 576) pal.amber else pal.topicIos;
-        vecPush(nodes, pingPongArcNode(
-          pal, "th.pp_loop", cardLeft, 424.0, cardLeft, 194.0, 996.0, 1.0, pulse, col, 0.92
-        ))
+        emitPingPongArc(pal, "th.pp_loop", cardLeft, 424.0, cardLeft, 194.0, 996.0, 1.0, Some(rawP - floor(rawP)),
+          if (frame < 576) pal.amber else pal.topicIos, 0.92)
       } else if (frame < 642) {
-        // Shuttle bouncing back DOWN to `pr-review` carrying fix silk!
-        vecPush(nodes, weaveThreadComponent(WeaveThreadSpec {
-          id: "th.pp_dn",
-          x0: cardLeft, y0: 194.0, x1: shScreenX + 18.0, y1: shScreenY + 8.0,
-          progress: 1.0, sagY: 22.0, pulseT1: -1.0, pulseT2: -1.0,
-          color: pal.emerald, lineWidth: 5.4, glowAlpha: 0.22,
-          showStartDot: true, showEndDot: false,
-        }))
+        weaveThreadComponent(WeaveThreadSpec {
+          id: "th.pp_dn", x0: cardLeft, y0: 194.0, x1: shScreenX + 18.0, y1: shScreenY + 8.0,
+          progress: 1.0, sagY: 22.0, pulse1: None, pulse2: None,
+          color: pal.emerald, lineWidth: 5.4, glowAlpha: 0.22, showStartDot: true, showEndDot: false,
+        }).emit()
       } else {
-        // Re-verify -> Dual-green glow -> clean retract
-        let greenP = interpolateEased(frame, 684, 702, 0.0, 1.0, EaseOutCubic);
-        let arcCol = lerpColor(pal.topicIos, pal.emerald, greenP);
-        let fade = if (frame < 726) 1.0 else interpolateEased(frame, 726, 760, 1.0, 0.0, EaseOutCubic);
+        let arcCol = pal.topicIos.lerp(pal.emerald, interpolateEased(frame, 684, 702, 0.0, 1.0, OutCubic));
+        let fade = if (frame < 726) 1.0 else interpolateEased(frame, 726, 760, 1.0, 0.0, OutCubic);
         let rawP = intToFloat(frame - 642) * 0.026;
-        let pulse = if (frame < 684) rawP - floor(rawP) else -1.0;
-        vecPush(nodes, pingPongArcNode(
-          pal, "th.pp_done", cardLeft, 194.0, cardLeft, 424.0, 996.0, 1.0, pulse, arcCol, fade
-        ))
+        emitPingPongArc(pal, "th.pp_done", cardLeft, 194.0, cardLeft, 424.0, 996.0, 1.0,
+          if (frame < 684) Some(rawP - floor(rawP)) else None, arcCol, fade)
       }
     };
 
-    // Act 3 Approval Gate & Green Unlock Silk Thread (`ios-oauth` <-> `Ship to TestFlight?`, `f = 800..1096`)
+    // Act 3 Approval Gate Silk Thread
     if (frame >= 800 && frame < 1096 && camY < 20.0) {
       if (frame < 842) {
-        vecPush(nodes, weaveThreadComponent(WeaveThreadSpec {
-          id: "th.ap_in",
-          x0: cardLeft, y0: 194.0, x1: shScreenX + 12.0, y1: shScreenY + 8.0,
-          progress: 1.0, sagY: 28.0, pulseT1: -1.0, pulseT2: -1.0,
-          color: pal.amber, lineWidth: 5.0, glowAlpha: 0.18,
-          showStartDot: true, showEndDot: false,
-        }))
+        weaveThreadComponent(WeaveThreadSpec {
+          id: "th.ap_in", x0: cardLeft, y0: 194.0, x1: shScreenX + 12.0, y1: shScreenY + 8.0,
+          progress: 1.0, sagY: 28.0, pulse1: None, pulse2: None,
+          color: pal.amber, lineWidth: 5.0, glowAlpha: 0.18, showStartDot: true, showEndDot: false,
+        }).emit()
       } else if (frame < 972) {
-        let isAp = frame >= 960;
-        let col = if (isAp) pal.emerald else pal.amber;
-        vecPush(nodes, weaveThreadComponent(WeaveThreadSpec {
-          id: "th.ap_wait",
-          x0: 668.0, y0: 614.0, x1: cardLeft, y1: 194.0,
-          progress: 1.0, sagY: 20.0, pulseT1: -1.0, pulseT2: -1.0,
-          color: col, lineWidth: 4.8, glowAlpha: 0.16,
+        weaveThreadComponent(WeaveThreadSpec {
+          id: "th.ap_wait", x0: 668.0, y0: 614.0, x1: cardLeft, y1: 194.0,
+          progress: 1.0, sagY: 20.0, pulse1: None, pulse2: None,
+          color: if (frame >= 960) pal.emerald else pal.amber, lineWidth: 4.8, glowAlpha: 0.16,
           showStartDot: true, showEndDot: true,
-        }))
+        }).emit()
       } else if (frame < 1034) {
-        // Shuttle rockets back right carrying vibrant green approval silk!
-        vecPush(nodes, weaveThreadComponent(WeaveThreadSpec {
-          id: "th.ap_go",
-          x0: 668.0, y0: 614.0, x1: shScreenX - 18.0, y1: shScreenY + 8.0,
-          progress: 1.0, sagY: 28.0, pulseT1: -1.0, pulseT2: -1.0,
-          color: pal.emerald, lineWidth: 5.6, glowAlpha: 0.24,
-          showStartDot: true, showEndDot: false,
-        }))
+        weaveThreadComponent(WeaveThreadSpec {
+          id: "th.ap_go", x0: 668.0, y0: 614.0, x1: shScreenX - 18.0, y1: shScreenY + 8.0,
+          progress: 1.0, sagY: 28.0, pulse1: None, pulse2: None,
+          color: pal.emerald, lineWidth: 5.6, glowAlpha: 0.24, showStartDot: true, showEndDot: false,
+        }).emit()
       } else {
-        let retP = interpolateEased(frame, 1064, 1096, 1.0, 0.0, EaseInOutCubic);
-        vecPush(nodes, weaveThreadComponent(WeaveThreadSpec {
-          id: "th.ap_ok",
-          x0: 668.0, y0: 614.0, x1: cardLeft, y1: 194.0,
-          progress: retP, sagY: 16.0, pulseT1: -1.0, pulseT2: -1.0,
-          color: pal.emerald, lineWidth: 5.2, glowAlpha: 0.20,
-          showStartDot: true, showEndDot: true,
-        }))
+        weaveThreadComponent(WeaveThreadSpec {
+          id: "th.ap_ok", x0: 668.0, y0: 614.0, x1: cardLeft, y1: 194.0,
+          progress: interpolateEased(frame, 1064, 1096, 1.0, 0.0, InOutCubic), sagY: 16.0, pulse1: None, pulse2: None,
+          color: pal.emerald, lineWidth: 5.2, glowAlpha: 0.20, showStartDot: true, showEndDot: true,
+        }).emit()
       }
     };
 
-    // Thread 4 (Act 4 Warm Ochre tow-rope during pull-back -> full fan-out silk at TODAY!)
+    // Thread 4 (Act 4 Tow-rope -> full fan-out silk)
     if (frame >= 1352 && frame < 1428) {
-      let towP = interpolateEased(frame, 1352, 1364, 0.0, 1.0, EaseOutCubic);
-      let cardPortX = c4WorldX;
-      let cardPortY = c4ScreenY + cardH * 0.5;
-      vecPush(nodes, weaveThreadComponent(WeaveThreadSpec {
-        id: "th.4_tow",
-        x0: shScreenX + 24.0, y0: shScreenY + 8.0,
-        x1: cardPortX, y1: cardPortY,
-        progress: towP, sagY: 40.0, pulseT1: -1.0, pulseT2: -1.0,
-        color: pal.topicNotes, lineWidth: 5.8, glowAlpha: 0.24,
-        showStartDot: false, showEndDot: true,
-      }))
+      weaveThreadComponent(WeaveThreadSpec {
+        id: "th.4_tow", x0: shScreenX + 24.0, y0: shScreenY + 8.0, x1: c4WorldX, y1: c4ScreenY + cardH * 0.5,
+        progress: interpolateEased(frame, 1352, 1364, 0.0, 1.0, OutCubic), sagY: 40.0, pulse1: None, pulse2: None,
+        color: pal.topicNotes, lineWidth: 5.8, glowAlpha: 0.24, showStartDot: false, showEndDot: true,
+      }).emit()
     } else if (frame >= 1428) {
-      let th4Op = if (m4A < c4A) m4A else c4A;
-      match buildLiveThreadScreen(pal, "th.4", frame, 1428, 1428, 1470, 1496, 1514, chatRight, 739.0, cardLeft, 884.0, shuttle, camY, pal.topicNotes, 1.75, 70.0, th4Op) {
-        Some(n) -> vecPush(nodes, n),
-        None -> (),
-      }
+      emitLiveThreadScreen(pal, "th.4", frame, 1428, 1428, 1470, 1496, 1514, chatRight, 739.0, cardLeft, 884.0, shuttle, camY, pal.topicNotes, 1.75, 70.0, if (m4A < c4A) m4A else c4A)
     }
   };
 
-  // 5. ACT 5A: Cross-Device Seamless Sync — Mac Desktop (left) + iPhone Silhouette (right, `f = 1516..1656`)
+  // Act 5A: Cross-Device Seamless Sync (Mac + iPhone)
   if (frame >= 1516 && frame < 1656) {
-    let enterP = interpolateEased(frame, 1516, 1546, 0.0, 1.0, EaseOutCubic);
-    let exitP = if (frame < 1636) 1.0 else interpolateEased(frame, 1636, 1656, 1.0, 0.0, EaseInOutCubic);
+    let enterP = interpolateEased(frame, 1516, 1546, 0.0, 1.0, OutCubic);
+    let exitP = if (frame < 1636) 1.0 else interpolateEased(frame, 1636, 1656, 1.0, 0.0, InOutCubic);
     let syncAlpha = enterP * exitP;
     if (syncAlpha > 0.02) {
       let macSlideX = (1.0 - enterP) * -28.0 - (1.0 - exitP) * 32.0;
-      let phoneSlideIn = interpolateEased(frame, 1520, 1558, 60.0, 0.0, EaseOutCubic);
-      let phoneSlideOut = if (frame < 1636) 0.0 else interpolateEased(frame, 1636, 1656, 0.0, 44.0, EaseInOutCubic);
-      let phoneAlpha = interpolateEased(frame, 1520, 1546, 0.0, 1.0, EaseOutCubic) * exitP;
+      let phoneSlide = interpolateEased(frame, 1520, 1558, 60.0, 0.0, OutCubic)
+        + (if (frame < 1636) 0.0 else interpolateEased(frame, 1636, 1656, 0.0, 44.0, InOutCubic));
+      let phoneAlpha = interpolateEased(frame, 1520, 1546, 0.0, 1.0, OutCubic) * exitP;
 
-      vecPush(nodes, groupNode(
-        "act5.mac_g",
-        transformTranslate(macSlideX, 0.0),
-        syncAlpha,
-        None,
-        [macDesktopSyncWindow(pal, "act5.mac", 44.0, 78.0, 1184.0, 924.0)]
-      ));
+      macDesktopSyncWindow(pal, "act5.mac", 44.0, 78.0, 1184.0, 924.0)
+      .translate(macSlideX, 0.0).opacity(syncAlpha).emit();
 
-      // Glowing emerald E2EE sync bridge thread between Mac (`1228, 540`) and iPhone (`1372, 540`)
       if (frame >= 1536) {
-        let bridgeP = interpolateEased(frame, 1536, 1562, 0.0, 1.0, EaseOutCubic);
         let rawPulse = intToFloat(frame - 1536) * 0.028;
         let pFwd = rawPulse - floor(rawPulse);
-        let pBack = 1.0 - pFwd;
-        vecPush(nodes, groupNode("act5.bridge_g", transformIdentity(), syncAlpha, None, [
-          weaveThreadComponent(WeaveThreadSpec {
-            id: "act5.sync_silk",
-            x0: 1228.0 + macSlideX, y0: 540.0,
-            x1: 1372.0 + phoneSlideIn + phoneSlideOut, y1: 540.0,
-            progress: bridgeP,
-            sagY: sin(intToFloat(frame) * 0.10) * 6.0,
-            pulseT1: pFwd, pulseT2: pBack,
-            color: pal.emerald, lineWidth: 5.4, glowAlpha: 0.24,
-            showStartDot: true, showEndDot: true,
-          }),
-        ]))
+        weaveThreadComponent(WeaveThreadSpec {
+          id: "act5.sync_silk", x0: 1228.0 + macSlideX, y0: 540.0, x1: 1372.0 + phoneSlide, y1: 540.0,
+          progress: interpolateEased(frame, 1536, 1562, 0.0, 1.0, OutCubic),
+          sagY: sin(intToFloat(frame) * 0.10) * 6.0, pulse1: Some(pFwd), pulse2: Some(1.0 - pFwd),
+          color: pal.emerald, lineWidth: 5.4, glowAlpha: 0.24, showStartDot: true, showEndDot: true,
+        }).opacity(syncAlpha).emit()
       };
-
       if (phoneAlpha > 0.02) {
-        vecPush(nodes, groupNode(
-          "act5.iphone_g",
-          transformTranslate(phoneSlideIn + phoneSlideOut, 0.0),
-          phoneAlpha,
-          None,
-          [iphoneSyncFrame(pal, "act5.iphone", 1372.0, 78.0, 480.0, 924.0, frame)]
-        ))
+        iphoneSyncFrame(pal, "act5.iphone", 1372.0, 78.0, 480.0, 924.0, frame)
+        .translate(phoneSlide, 0.0).opacity(phoneAlpha).emit()
       }
     }
   };
 
-  // 6. ACT 5B: All Silk Threads Gracefully Converge into Minimalist Loom Emblem (`f >= 1656`)
+  // Act 5B: Silk Convergence + Finale Loom Emblem
   if (frame >= 1656 && frame < 1706) {
-    let convP = interpolateEased(frame, 1656, 1692, 0.0, 1.0, EaseInOutCubic);
-    let convFade = if (frame < 1684) 1.0 else interpolateEased(frame, 1684, 1706, 1.0, 0.0, EaseOutCubic);
+    let convP = interpolateEased(frame, 1656, 1692, 0.0, 1.0, InOutCubic);
+    let convFade = if (frame < 1684) 1.0 else interpolateEased(frame, 1684, 1706, 1.0, 0.0, OutCubic);
     let lx = 180.0 + (780.0 - 180.0) * convP;
     let rx = 1740.0 - (1740.0 - 1140.0) * convP;
-    vecPush(nodes, groupNode("fin.conv_g", transformIdentity(), convFade, None, [
-      weaveThreadComponent(WeaveThreadSpec {
-        id: "fin.c1", x0: lx, y0: 250.0 + 136.0 * convP, x1: 960.0, y1: 386.0,
-        progress: 1.0, sagY: 18.0 * (1.0 - convP), pulseT1: -1.0, pulseT2: -1.0,
-        color: pal.topicIos, lineWidth: 4.8, glowAlpha: 0.16, showStartDot: false, showEndDot: false,
-      }),
-      weaveThreadComponent(WeaveThreadSpec {
-        id: "fin.c2", x0: lx, y0: 520.0 - 134.0 * convP, x1: 960.0, y1: 386.0,
-        progress: 1.0, sagY: -18.0 * (1.0 - convP), pulseT1: -1.0, pulseT2: -1.0,
-        color: pal.topicEngine, lineWidth: 4.8, glowAlpha: 0.16, showStartDot: false, showEndDot: false,
-      }),
-      weaveThreadComponent(WeaveThreadSpec {
-        id: "fin.c3", x0: rx, y0: 250.0 + 136.0 * convP, x1: 960.0, y1: 386.0,
-        progress: 1.0, sagY: 18.0 * (1.0 - convP), pulseT1: -1.0, pulseT2: -1.0,
-        color: pal.emerald, lineWidth: 4.8, glowAlpha: 0.16, showStartDot: false, showEndDot: false,
-      }),
-      weaveThreadComponent(WeaveThreadSpec {
-        id: "fin.c4", x0: rx, y0: 520.0 - 134.0 * convP, x1: 960.0, y1: 386.0,
-        progress: 1.0, sagY: -18.0 * (1.0 - convP), pulseT1: -1.0, pulseT2: -1.0,
-        color: pal.topicNotes, lineWidth: 4.8, glowAlpha: 0.16, showStartDot: false, showEndDot: false,
-      }),
-    ]))
+    layer("fin.conv_g", () -> {
+      let strands = [
+        ("fin.c1", lx, 250.0 + 136.0 * convP, 18.0 * (1.0 - convP), pal.topicIos),
+        ("fin.c2", lx, 520.0 - 134.0 * convP, -18.0 * (1.0 - convP), pal.topicEngine),
+        ("fin.c3", rx, 250.0 + 136.0 * convP, 18.0 * (1.0 - convP), pal.emerald),
+        ("fin.c4", rx, 520.0 - 134.0 * convP, -18.0 * (1.0 - convP), pal.topicNotes),
+      ];
+      for (sid, sx0, sy0, sag, scol) in strands {
+        weaveThreadComponent(WeaveThreadSpec {
+          id: sid, x0: sx0, y0: sy0, x1: 960.0, y1: 386.0,
+          progress: 1.0, sagY: sag, pulse1: None, pulse2: None,
+          color: scol, lineWidth: 4.8, glowAlpha: 0.16, showStartDot: false, showEndDot: false,
+        }).emit()
+      }
+    }).opacity(convFade).emit()
   };
 
   if (frame >= 1684) {
-    let weftP = interpolateEased(frame, 1684, 1712, 0.0, 1.0, EaseOutCubic);
-    let warpA = interpolateEased(frame, 1686, 1708, 0.0, 1.0, EaseOutCubic);
-    let halfW = 194.0 * weftP;
-    let finWeft: Vec SceneNode = vecNew();
-    vecPush(finWeft, rectNode("fin.weft", 960.0 - halfW, 384.0, halfW * 2.0, 11.0, 5.5, pal.topicIos, None, None));
-    vecPush(finWeft, rectNode("fin.warp0", 914.0, 258.0, 5.0, 182.0, 2.5, lineRgba(pal, floatToInt(36.0 * warpA)), None, None));
-    vecPush(finWeft, rectNode("fin.warp1", 1001.0, 258.0, 5.0, 182.0, 2.5, lineRgba(pal, floatToInt(36.0 * warpA)), None, None));
-    if (halfW > 56.0) {
-      vecPush(finWeft, rectNode("fin.ko", 902.0, 383.0, 30.0, 13.0, 0.0, pal.stageBg, None, None));
-      vecPush(finWeft, rectNode("fin.over", 902.0, 384.0, 30.0, 11.0, 0.0, pal.topicIos, None, None))
-    };
-    vecPush(nodes, groupNode("fin.loom_threads", transformIdentity(), 1.0, None, vecToList(finWeft)))
+    let halfW = 194.0 * interpolateEased(frame, 1684, 1712, 0.0, 1.0, OutCubic);
+    let warpA = interpolateEased(frame, 1686, 1708, 0.0, 1.0, OutCubic);
+    layer("fin.loom_threads", () -> {
+      rect(halfW * 2.0, 11.0).id("fin.weft").at(960.0 - halfW, 384.0).pill().fill(pal.topicIos).emit();
+      rect(5.0, 182.0).id("fin.warp0").at(914.0, 258.0).pill().fill(lineRgba(pal, floatToInt(36.0 * warpA))).emit();
+      rect(5.0, 182.0).id("fin.warp1").at(1001.0, 258.0).pill().fill(lineRgba(pal, floatToInt(36.0 * warpA))).emit();
+      if (halfW > 56.0) {
+        rect(30.0, 13.0).id("fin.ko").at(902.0, 383.0).fill(pal.stageBg).emit();
+        rect(30.0, 11.0).id("fin.over").at(902.0, 384.0).fill(pal.topicIos).emit()
+      }
+    }).emit()
   };
 
-  // 7. THE STAR CHARACTER: Expressive Loom Shuttle Actor (8.0x bold mobile scale!)
-  vecPush(nodes, shuttleActorComponent(ShuttleActorSpec {
-    id: "hero.shuttle",
-    cx: shScreenX,
-    cy: shScreenY,
-    groundY: shGroundScreenY,
-    jumpHeight: shuttle.jumpH,
-    scale: 8.0,
-    squashX: shuttle.sx,
-    squashY: shuttle.sy,
-    tiltDeg: shuttle.tiltDeg,
-    lookX: shuttle.lookX,
-    lookY: shuttle.lookY,
-    blinkLid: shuttle.blinkLid,
-    eyeScaleY: shuttle.eyeScaleY,
-    bodyColor: pal.shuttleInk,
-    eyeColor: pal.shuttleEye,
-    showShadow: true,
-    anchorBottom: shuttle.anchorBottom,
-  }));
+  // Hero Shuttle Actor
+  shuttleActorComponent(ShuttleActorSpec {
+    id: "hero.shuttle", cx: shScreenX, cy: shScreenY, groundY: shGroundScreenY,
+    jumpHeight: shuttle.jumpH, scale: 8.0, squashX: shuttle.sx, squashY: shuttle.sy,
+    tiltDeg: shuttle.tiltDeg, lookX: shuttle.lookX, lookY: shuttle.lookY,
+    blinkLid: shuttle.blinkLid, eyeScaleY: shuttle.eyeScaleY,
+    bodyColor: pal.shuttleInk, eyeColor: pal.shuttleEye, showShadow: true, anchorBottom: shuttle.anchorBottom,
+  }).emit();
 
-  // 8. Act 3 Minimalist Cursor gliding in to click `[ Ship ]` (`f = 892..1004`)
-  if (frame >= 892 && frame < 1004 && camY < 20.0) {
-    let curIn = interpolateEased(frame, 892, 910, 0.0, 1.0, EaseOutCubic);
-    let curOut = if (frame < 976) 1.0 else interpolateEased(frame, 976, 1004, 1.0, 0.0, EaseOutCubic);
-    let curX = if (frame < 944) interpolateEased(frame, 892, 944, 540.0, 168.0, EaseInOutCubic)
-      else if (frame < 972) 168.0
-      else interpolateEased(frame, 972, 1004, 168.0, 240.0, EaseOutCubic);
-    let curY = if (frame < 944) interpolateEased(frame, 892, 944, 748.0, 658.0, EaseInOutCubic)
-      else if (frame < 972) 658.0
-      else interpolateEased(frame, 972, 1004, 658.0, 710.0, EaseOutCubic);
-    let clickScale = 1.0 - pulseBlink(frame, 946, 960) * 0.16;
-    vecPush(nodes, minimalistCursor(pal, "act3.cursor", curX, curY, clickScale, curIn * curOut))
+  // Act 3 Declarative Minimalist Cursor clicking `[ Ship ]` (`14.87s..16.73s`)
+  if (camY < 20.0) {
+    emitCursor("act3.cursor", [
+      cursorMove(14.87, 540.0, 748.0),
+      cursorClick(15.77, 168.0, 658.0),
+      cursorMove(16.20, 168.0, 658.0),
+      cursorMove(16.55, 240.0, 710.0),
+    ], 0.84, pal.shuttleInk, pal.cursorOutline)
   };
 
-  // 9. Expressive Floating Badges: Act 2 Alert `!` (`382..418`), Act 4 Thinking `?` (`1164..1224`) & Eureka `!` (`1224..1254`)
-  if (frame >= 382 && frame < 418) {
-    vecPush(nodes, eurekaSparkBadge(pal, "hero.alert_bang", shScreenX, shScreenY, 382, 36, frame))
-  };
+  // Expressive Floating Badges
+  if (frame >= 382 && frame < 418) emitEurekaSparkBadge(pal, "hero.alert_bang", shScreenX, shScreenY, 382, 36, frame);
   if (frame >= 1164 && frame < 1224) {
-    let qPop = springDelayed(frame, 1164, fps, springBouncy());
-    let qFade = if (frame < 1216) 1.0 else interpolateEased(frame, 1216, 1224, 1.0, 0.0, EaseOutCubic);
-    vecPush(nodes, thinkingQuestionBadge(pal, "hero.q", shScreenX, shScreenY, qPop * qFade, frame))
+    let qPop = springDelayed(frame, 1164, fpsVal, springBouncy());
+    let qFade = if (frame < 1216) 1.0 else interpolateEased(frame, 1216, 1224, 1.0, 0.0, OutCubic);
+    emitThinkingQuestionBadge(pal, "hero.q", shScreenX, shScreenY, qPop * qFade, frame)
   };
-  if (frame >= 1224 && frame < 1254) {
-    vecPush(nodes, eurekaSparkBadge(pal, "hero.bang", shScreenX, shScreenY, 1224, 30, frame))
-  };
+  if (frame >= 1224 && frame < 1254) emitEurekaSparkBadge(pal, "hero.bang", shScreenX, shScreenY, 1224, 30, frame);
 
-  // 10. ACT 5B: Minimalist Brand Lockup (`One stream. Zero "New Chat".`, `f >= 1696`)
+  // Act 5B Minimalist Brand Lockup
   if (frame >= 1696) {
     let lf = frame - 1696;
-    let wordS = springDelayed(lf, 0, fps, springSmooth());
-    let tagS = springDelayed(lf, 10, fps, springSmooth());
-    let pillS = springDelayed(lf, 20, fps, springSnappy());
+    let wordS = springDelayed(lf, 0, fpsVal, springSmooth());
+    let tagS = springDelayed(lf, 10, fpsVal, springSmooth());
+    let pillS = springDelayed(lf, 20, fpsVal, springSnappy());
 
     if (wordS > 0.02) {
-      vecPush(nodes, groupNode(
-        "fin.word_g",
-        transformTranslate(0.0, (1.0 - wordS) * 24.0),
-        clampUnit(wordS),
-        None,
-        [
-          NodeText {
-            id: "fin.word",
-            x: 960.0, y: 462.0, maxWidth: 1100.0, maxHeight: 168.0,
-            text: "Loom",
-            family: FontDisplay, size: 132.0, weight: 700,
-            tracking: -4.0, lineHeight: 1.08, color: pal.inkPrimary, align: AlignCenter,
-            revealChars: -1, highlightWord: "", highlightColor: pal.inkPrimary, highlightBg: None,
-          },
-        ]
-      ))
+      text("Loom").id("fin.word").at(960.0, 462.0).box(1100.0, 168.0)
+      .display().size(132.0).weight(Bold).tracking(-4.0).lineHeight(1.08)
+      .color(pal.inkPrimary).align(Center).translate(0.0, (1.0 - wordS) * 24.0).opacity(wordS).emit()
     };
-
     if (tagS > 0.02) {
-      vecPush(nodes, groupNode(
-        "fin.tag_g",
-        transformTranslate(0.0, (1.0 - tagS) * 18.0),
-        clampUnit(tagS),
-        None,
-        [
-          NodeText {
-            id: "fin.tag",
-            x: 960.0, y: 630.0, maxWidth: 1500.0, maxHeight: 72.0,
-            text: "One stream. Zero \"New Chat\".",
-            family: FontSans, size: 46.0, weight: 500,
-            tracking: -0.6, lineHeight: 1.25, color: pal.inkMuted, align: AlignCenter,
-            revealChars: -1, highlightWord: "Zero \"New Chat\".", highlightColor: pal.inkPrimary, highlightBg: None,
-          },
-        ]
-      ))
+      text("One stream. Zero \"New Chat\".").id("fin.tag").at(960.0, 630.0).box(1500.0, 72.0)
+      .sans().size(46.0).weight(Medium).tracking(-0.6).lineHeight(1.25)
+      .color(pal.inkMuted).align(Center).highlight("Zero \"New Chat\".", pal.inkPrimary)
+      .translate(0.0, (1.0 - tagS) * 18.0).opacity(tagS).emit()
     };
-
     if (pillS > 0.02) {
       let ctaW = 286.0;
       let ctaX = (1920.0 - ctaW) * 0.5;
       let wave = 0.5 + 0.5 * sin(intToFloat(frame) * 0.16);
-      vecPush(nodes, groupNode(
-        "fin.cta_g",
-        transformTranslate(0.0, (1.0 - pillS) * 14.0),
-        clampUnit(pillS),
-        None,
-        [
-          rectNode(
-            "fin.cta_bg", ctaX, 736.0, ctaW, 72.0, 36.0,
-            pal.cardBg, Some(hairline(pal.cardBorder)), Some(softShadow(12.0, 26.0, 20))
-          ),
-          circleNode("fin.cta_halo", ctaX + 46.0, 772.0, 11.0 + 3.0 * wave, withAlpha(pal.emerald, 0.22), None),
-          circleNode("fin.cta_dot", ctaX + 46.0, 772.0, 6.0, pal.emerald, None),
-          textNode("fin.cta_txt", 980.0, 755.0, "loomd.dev", FontMono, 28.0, 600, pal.inkPrimary, AlignCenter),
-        ]
-      ))
+      layer("fin.cta_g", () -> {
+        rect(ctaW, 72.0).id("fin.cta_bg").at(ctaX, 736.0).pill()
+        .fill(pal.cardBg).hairline(pal.cardBorder).elevation(12.0, 26.0, 20).emit();
+        circle(11.0 + 3.0 * wave).id("fin.cta_halo").at(ctaX + 46.0, 772.0).fill(pal.emerald.alpha(0.22)).emit();
+        circle(6.0).id("fin.cta_dot").at(ctaX + 46.0, 772.0).fill(pal.emerald).emit();
+        text("loomd.dev").id("fin.cta_txt").at(980.0, 755.0).mono().size(28.0).weight(SemiBold).color(pal.inkPrimary).align(Center).emit()
+      }).translate(0.0, (1.0 - pillS) * 14.0).opacity(pillS).emit()
     }
-  };
-
-  canvasScene(1920, 1080, fps, frame, pal.stageBg, vecToList(nodes))
+  }
 }
 
-pub def loomShuttleWeaveScene(frame: Int, fps: Int): Scene =
-  loomShuttleWeaveSceneThemed(frame, fps, false)
+pub def loomShuttleWeaveSceneThemed(frame: Int, fpsVal: Int, dark: Bool): Scene = {
+  let pal = if (dark) darkStagePalette() else lightStagePalette();
+  let safeFps = clampInt(fpsVal, 1, 240);
+  let f = clampInt(frame, 0, 1799);
+  let ctx = FrameCtx {
+    frame: f, globalFrame: f, fps: safeFps, durationFrames: 1800,
+    palette: if (dark) zinc() else paper(),
+  };
+  scene(1920, 1080, safeFps, f, pal.stageBg, () -> withFrameCtx(ctx, () -> renderShuttleStage(pal)))
+}
+
+pub def loomShuttleWeaveScene(frame: Int, fpsVal: Int): Scene =
+  loomShuttleWeaveSceneThemed(frame, fpsVal, false)

@@ -3,11 +3,10 @@
 // and anti-aliased glyph masks; all word wrapping, UTF-8 slicing, and layout stay 100% pure Sidra.
 
 use std.option.{Option, Some, None}
-use std.bytes.{Bytes, bytesNew, bytesZeroed, bytesPushPtr}
+use std.bytes.{Bytes, bytesNew, bytesPushPtr}
 use std.vec.{Vec, vecNew, vecPush, vecToList, vecLen, vecAt}
 use sys.ffi.{withStack, readF64Le, readI32Le}
-use zoetrope.scene.node.{FontFamily, FontSans, FontMono, FontDisplay}
-use zoetrope.time.kernel.{clampInt}
+use zoetrope.scene.node.{FontFamily, Sans, Mono, Display, FontWeight, fontWeightValue}
 
 extern "zoe_font_measure" def c_zoe_font_measure(
   text: String, family: Int32, size: Float, weight: Int32, tracking: Float, outMetrics: local Ptr
@@ -37,9 +36,9 @@ pub data GlyphMask {
 pub verified def fontFamilyCode(f: FontFamily): Int
   ensures c -> c >= 0 && c <= 2
 = match f {
-  FontSans -> 0,
-  FontMono -> 1,
-  FontDisplay -> 2,
+  Sans -> 0,
+  Mono -> 1,
+  Display -> 2,
 }
 
 /// Measure a single UTF-8 line using real platform font metrics (CoreText on macOS).
@@ -47,7 +46,7 @@ pub def measureTextLine(
   text: String,
   family: FontFamily,
   size: Float,
-  weight: Int,
+  weight: FontWeight,
   tracking: Float
 ): TextMetrics = {
   if (strLen(text) == 0) {
@@ -60,7 +59,7 @@ pub def measureTextLine(
         text,
         intToI32(fontFamilyCode(family)),
         size,
-        intToI32(clampInt(weight, 100, 900)),
+        intToI32(fontWeightValue(weight)),
         tracking,
         buf
       );
@@ -77,7 +76,7 @@ pub def rasterizeTextLine(
   text: String,
   family: FontFamily,
   size: Float,
-  weight: Int,
+  weight: FontWeight,
   tracking: Float
 ): GlyphMask = {
   if (strLen(text) == 0) {
@@ -88,7 +87,7 @@ pub def rasterizeTextLine(
         text,
         intToI32(fontFamilyCode(family)),
         size,
-        intToI32(clampInt(weight, 100, 900)),
+        intToI32(fontWeightValue(weight)),
         tracking,
         meta
       ) {
@@ -180,40 +179,34 @@ pub def splitNewlines(s: String): List String = {
 }
 
 /// Pure-Sidra greedy word/CJK-character wrapper using exact CoreText metrics.
-/// Respects explicit newlines and wraps smoothly when `maxWidth > 0.0`.
+/// Respects explicit newlines and wraps smoothly when `maxWidth` is `Some(w)` (`w > 0`).
 pub def wrapTextLines(
   text: String,
-  maxWidth: Float,
+  maxWidth: Option Float,
   family: FontFamily,
   size: Float,
-  weight: Int,
+  weight: FontWeight,
   tracking: Float
 ): List String = {
   let hardLines = splitNewlines(text);
-  if (maxWidth <= 0.0) {
-    hardLines
-  } else {
-    let out: Vec String = vecNew();
-    let curHard = cell hardLines;
-    boundary loopDone {
-      for () {
-        match @curHard {
-          Nil -> exit loopDone,
-          Cons(line, rest) -> {
-            if (strLen(line) == 0) {
-              vecPush(out, "")
-            } else if (measureTextLine(line, family, size, weight, tracking).width <= maxWidth) {
-              vecPush(out, line)
-            } else {
-              wrapSingleParagraph(out, line, maxWidth, family, size, weight, tracking)
-            };
-            curHard <- rest
-          },
+  match maxWidth {
+    None -> hardLines,
+    Some(mw) ->
+      if (mw <= 0.0) {
+        hardLines
+      } else {
+        let out: Vec String = vecNew();
+        for line in hardLines {
+          if (strLen(line) == 0) {
+            vecPush(out, "")
+          } else if (measureTextLine(line, family, size, weight, tracking).width <= mw) {
+            vecPush(out, line)
+          } else {
+            wrapSingleParagraph(out, line, mw, family, size, weight, tracking)
+          }
         };
-        continue()
-      }
-    };
-    vecToList(out)
+        vecToList(out)
+      },
   }
 }
 
@@ -223,10 +216,9 @@ def wrapSingleParagraph(
   maxWidth: Float,
   family: FontFamily,
   size: Float,
-  weight: Int,
+  weight: FontWeight,
   tracking: Float
 ): Void = {
-  // Tokenize into words/spaces and individual CJK characters so both English & Chinese wrap cleanly.
   let tokens: Vec String = vecNew();
   let n = strLen(line);
   let i = cell 0;
@@ -234,7 +226,6 @@ def wrapSingleParagraph(
     if (@i < n) {
       let b = strByteAt(line, @i) & 255;
       if (b >= 128) {
-        // Non-ASCII (e.g. CJK): emit individual code point token.
         let step = utf8CharByteLen(b);
         let end = if (@i + step > n) n else @i + step;
         vecPush(tokens, strSlice(line, @i, end));
@@ -266,7 +257,6 @@ def wrapSingleParagraph(
     if (ti < tn) {
       let tok = vecAt(tokens, ti);
       if (strLen(@current) == 0 && tok == " ") {
-        // Drop leading space on wrapped line.
         ()
       } else {
         let cand = @current + tok;

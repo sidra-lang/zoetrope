@@ -1,22 +1,60 @@
 // Pure-Sidra Deterministic PCM16 WAV Audio Synthesizer (`zoetrope.audio.synth`).
-// Synthesizes crisp mechanical key clicks, subtle spring pops, soft transition whooshes,
-// and minimalist closing chimes synchronized to timeline frames.
+// Orthogonal `Sound` ADT + frame-stamped `AudioCue`, synthesized into 44.1 kHz 16-bit stereo WAV.
 
 use std.bytes.{Bytes, bytesWithCap, bytesPushByte, bytesPushStr}
-use std.vec.{Vec, vecNew, vecPush, vecLen, vecAt, vecSet}
+use std.vec.{Vec, vecNew, vecPush, vecAt, vecSet}
 use std.math.{sin, cos, exp, tanh, pi, isFinite}
 use std.result.{Result}
 use sys.fs.{writeFileBytes}
 use zoetrope.time.kernel.{clampInt, clampFloat, clampUnit}
 
-pub data AudioCue {
-  CueKeyClick { frame: Int, volume: Float, pitch: Float },
-  CueSpringPop { frame: Int, volume: Float, freqHz: Float },
-  CueWhoosh { frame: Int, durationFrames: Int, volume: Float },
-  CueChime { frame: Int, volume: Float },
-  CueBoing { frame: Int, volume: Float, startHz: Float, endHz: Float, durationMs: Int },
-  CueNote { frame: Int, volume: Float, freqHz: Float, durationMs: Int },
+/// Closed procedural sound taxonomy (zero magic codes).
+pub data Sound {
+  KeyClick { volume: Float, pitch: Float },
+  Pop { volume: Float, freqHz: Float },
+  Whoosh { durationSec: Float, volume: Float },
+  Chime { volume: Float },
+  Boing { volume: Float, startHz: Float, endHz: Float, durationMs: Int },
+  Note { volume: Float, freqHz: Float, durationMs: Int },
 } : Eq
+
+/// Timeline-positioned sound cue.
+pub data AudioCue {
+  frame: Int,
+  sound: Sound,
+} : Eq
+
+// ============================================================================
+// Ergonomic Sound Constructors & UFCS Modifiers
+// ============================================================================
+
+pub def keyClick(pitch: Float): Sound = KeyClick { volume: 0.30, pitch: pitch }
+pub def pop(freqHz: Float): Sound = Pop { volume: 0.38, freqHz: freqHz }
+pub def whoosh(durationSec: Float): Sound = Whoosh { durationSec: durationSec, volume: 0.32 }
+pub def chime(): Sound = Chime { volume: 0.48 }
+pub def boing(startHz: Float, endHz: Float, durationMs: Int): Sound =
+  Boing { volume: 0.44, startHz: startHz, endHz: endHz, durationMs: durationMs }
+pub def note(freqHz: Float, durationMs: Int): Sound =
+  Note { volume: 0.36, freqHz: freqHz, durationMs: durationMs }
+
+/// Adjust volume of any `Sound` (`pop(440.0).vol(0.45)`).
+pub def vol(s: Sound, v: Float): Sound = match s {
+  KeyClick { volume: _, pitch } -> KeyClick { volume: v, pitch: pitch },
+  Pop { volume: _, freqHz } -> Pop { volume: v, freqHz: freqHz },
+  Whoosh { durationSec, volume: _ } -> Whoosh { durationSec: durationSec, volume: v },
+  Chime { volume: _ } -> Chime { volume: v },
+  Boing { volume: _, startHz, endHz, durationMs } ->
+    Boing { volume: v, startHz: startHz, endHz: endHz, durationMs: durationMs },
+  Note { volume: _, freqHz, durationMs } ->
+    Note { volume: v, freqHz: freqHz, durationMs: durationMs },
+}
+
+/// Bind a `Sound` to an explicit frame (`pop(440.0).atFrame(12)`).
+pub def atFrame(s: Sound, frame: Int): AudioCue = AudioCue { frame: frame, sound: s }
+
+// ============================================================================
+// Verified PCM16 Clamping & Deterministic Stereo WAV Synthesizer
+// ============================================================================
 
 /// Verified 16-bit signed PCM sample clamping (`-32767..32767`).
 pub verified def clampPcm16(sample: Int): Int
@@ -63,157 +101,138 @@ pub def synthesizeWav(totalFrames: Int, fps: Int, cues: List AudioCue): Bytes = 
     }
   };
 
-  let cur = cell cues;
-  boundary loopDone {
-    for () {
-      match @cur {
-        Nil -> exit loopDone,
-        Cons(cue, rest) -> {
-          match cue {
-            CueKeyClick { frame, volume, pitch } -> {
-              let startS = (clampInt(frame, 0, safeFrames) * sr) / safeFps;
-              let durS = (sr * 22) / 1000; // 22ms crisp mechanical tick
-              let vol = clampFloat(volume, 0.0, 1.0);
-              let pScale = clampFloat(pitch, 0.5, 2.0);
-              for (i = 0) {
-                if (i < durS && (startS + i) < totalSamples) {
-                  let t = intToFloat(i) / intToFloat(sr);
-                  let attack = if (i < 16) intToFloat(i) / 16.0 else 1.0;
-                  let env = attack * exp(-t * 210.0);
-                  let clickBody = sin(2.0 * pi() * (1850.0 * pScale) * t) * 0.55
-                    + sin(2.0 * pi() * (3400.0 * pScale) * t) * 0.25;
-                  let transient = detNoise(startS + i) * exp(-t * 480.0) * 0.35;
-                  let s = (clickBody + transient) * env * vol * 0.42;
-                  let idx = startS + i;
-                  vecSet(mixL, idx, vecAt(mixL, idx) + s);
-                  vecSet(mixR, idx, vecAt(mixR, idx) + s);
-                  continue(i + 1)
-                }
-              }
-            },
-            CueSpringPop { frame, volume, freqHz } -> {
-              let startS = (clampInt(frame, 0, safeFrames) * sr) / safeFps;
-              let durS = (sr * 150) / 1000; // 150ms refined glass/pop chime
-              let vol = clampFloat(volume, 0.0, 1.0);
-              let f0 = clampFloat(freqHz, 120.0, 2400.0);
-              for (i = 0) {
-                if (i < durS && (startS + i) < totalSamples) {
-                  let t = intToFloat(i) / intToFloat(sr);
-                  let attack = clampUnit(t / 0.006);
-                  let env = attack * exp(-t * 26.0);
-                  // Gentle upward micro-chirp on initial transient.
-                  let freq = f0 * (1.0 + 0.08 * exp(-t * 75.0));
-                  let s = (sin(2.0 * pi() * freq * t) * 0.78
-                    + sin(2.0 * pi() * freq * 2.0 * t) * 0.18) * env * vol * 0.38;
-                  let idx = startS + i;
-                  vecSet(mixL, idx, vecAt(mixL, idx) + s);
-                  vecSet(mixR, idx, vecAt(mixR, idx) + s);
-                  continue(i + 1)
-                }
-              }
-            },
-            CueWhoosh { frame, durationFrames, volume } -> {
-              let startS = (clampInt(frame, 0, safeFrames) * sr) / safeFps;
-              let durS = (clampInt(durationFrames, 2, 180) * sr) / safeFps;
-              let vol = clampFloat(volume, 0.0, 1.0);
-              let lp = cell 0.0;
-              for (i = 0) {
-                if (i < durS && (startS + i) < totalSamples) {
-                  let u = intToFloat(i) / intToFloat(durS);
-                  // Smooth Hann bell envelope.
-                  let env = 0.5 * (1.0 - cos(2.0 * pi() * u));
-                  let n = detNoise(startS + i * 3);
-                  // 1-pole lowpass sweeps cutoff gently up then down.
-                  let alpha = 0.015 + 0.075 * env;
-                  lp <- @lp + alpha * (n - @lp);
-                  let t = intToFloat(i) / intToFloat(sr);
-                  let sub = sin(2.0 * pi() * (72.0 + 48.0 * env) * t) * 0.28;
-                  let s = (@lp * 1.15 + sub) * env * vol * 0.36;
-                  let idx = startS + i;
-                  vecSet(mixL, idx, vecAt(mixL, idx) + s * 0.96);
-                  vecSet(mixR, idx, vecAt(mixR, idx) + s * 1.04);
-                  continue(i + 1)
-                }
-              }
-            },
-            CueChime { frame, volume } -> {
-              let startS = (clampInt(frame, 0, safeFrames) * sr) / safeFps;
-              let durS = (sr * 680) / 1000;
-              let vol = clampFloat(volume, 0.0, 1.0);
-              for (i = 0) {
-                if (i < durS && (startS + i) < totalSamples) {
-                  let t = intToFloat(i) / intToFloat(sr);
-                  let attack = clampUnit(t / 0.012);
-                  let env = attack * exp(-t * 5.2);
-                  // Clean C5 (523.25Hz) + G5 (783.99Hz) minimalist lockup bell.
-                  let n1 = sin(2.0 * pi() * 523.25 * t) * 0.65;
-                  let n2 = sin(2.0 * pi() * 783.99 * t) * 0.35 * clampUnit((t - 0.04) / 0.02);
-                  let s = (n1 + n2) * env * vol * 0.34;
-                  let idx = startS + i;
-                  vecSet(mixL, idx, vecAt(mixL, idx) + s);
-                  vecSet(mixR, idx, vecAt(mixR, idx) + s);
-                  continue(i + 1)
-                }
-              }
-            },
-            CueBoing { frame, volume, startHz, endHz, durationMs } -> {
-              let startS = (clampInt(frame, 0, safeFrames) * sr) / safeFps;
-              let ms = clampInt(durationMs, 30, 500);
-              let durS = (sr * ms) / 1000;
-              let vol = clampFloat(volume, 0.0, 1.0);
-              let f0 = clampFloat(startHz, 90.0, 2000.0);
-              let f1 = clampFloat(endHz, 90.0, 3200.0);
-              let durSec = intToFloat(durS) / intToFloat(sr);
-              let phase = cell 0.0;
-              for (i = 0) {
-                if (i < durS && (startS + i) < totalSamples) {
-                  let t = intToFloat(i) / intToFloat(sr);
-                  let u = clampUnit(t / durSec);
-                  // Snappy exponential pitch glide with playful tiny elastic dip at start.
-                  let glide = 1.0 - exp(-u * 5.2);
-                  let wobble = sin(u * pi() * 3.0) * 0.035 * (1.0 - u);
-                  let freq = f0 + (f1 - f0) * glide * (1.0 + wobble);
-                  phase <- @phase + 2.0 * pi() * freq / intToFloat(sr);
-                  let attack = clampUnit(t / 0.005);
-                  let decay = exp(-u * 4.4) * (1.0 - u * u * u);
-                  let env = attack * decay;
-                  let body = sin(@phase) * 0.80 + sin(@phase * 2.0) * 0.16;
-                  let s = body * env * vol * 0.42;
-                  let idx = startS + i;
-                  vecSet(mixL, idx, vecAt(mixL, idx) + s * 0.97);
-                  vecSet(mixR, idx, vecAt(mixR, idx) + s * 1.03);
-                  continue(i + 1)
-                }
-              }
-            },
-            CueNote { frame, volume, freqHz, durationMs } -> {
-              let startS = (clampInt(frame, 0, safeFrames) * sr) / safeFps;
-              let ms = clampInt(durationMs, 40, 1400);
-              let durS = (sr * ms) / 1000;
-              let vol = clampFloat(volume, 0.0, 1.0);
-              let f0 = clampFloat(freqHz, 120.0, 3600.0);
-              for (i = 0) {
-                if (i < durS && (startS + i) < totalSamples) {
-                  let t = intToFloat(i) / intToFloat(sr);
-                  let attack = clampUnit(t / 0.006);
-                  let env = attack * exp(-t * 7.8);
-                  let mallet = exp(-t * 58.0);
-                  let tone = sin(2.0 * pi() * f0 * t) * 0.72
-                    + sin(2.0 * pi() * f0 * 2.0 * t) * 0.22 * exp(-t * 14.0)
-                    + sin(2.0 * pi() * f0 * 3.0 * t) * 0.14 * mallet;
-                  let s = tone * env * vol * 0.36;
-                  let idx = startS + i;
-                  vecSet(mixL, idx, vecAt(mixL, idx) + s);
-                  vecSet(mixR, idx, vecAt(mixR, idx) + s);
-                  continue(i + 1)
-                }
-              }
-            },
-          };
-          cur <- rest
-        },
-      };
-      continue()
+  for cue in cues {
+    let startS = (clampInt(cue.frame, 0, safeFrames) * sr) / safeFps;
+    match cue.sound {
+      KeyClick { volume, pitch } -> {
+        let durS = (sr * 22) / 1000;
+        let v = clampFloat(volume, 0.0, 1.0);
+        let pScale = clampFloat(pitch, 0.5, 2.0);
+        for (i = 0) {
+          if (i < durS && (startS + i) < totalSamples) {
+            let t = intToFloat(i) / intToFloat(sr);
+            let attack = if (i < 16) intToFloat(i) / 16.0 else 1.0;
+            let env = attack * exp(-t * 210.0);
+            let clickBody = sin(2.0 * pi() * (1850.0 * pScale) * t) * 0.55
+              + sin(2.0 * pi() * (3400.0 * pScale) * t) * 0.25;
+            let transient = detNoise(startS + i) * exp(-t * 480.0) * 0.35;
+            let s = (clickBody + transient) * env * v * 0.42;
+            let idx = startS + i;
+            vecSet(mixL, idx, vecAt(mixL, idx) + s);
+            vecSet(mixR, idx, vecAt(mixR, idx) + s);
+            continue(i + 1)
+          }
+        }
+      },
+      Pop { volume, freqHz } -> {
+        let durS = (sr * 150) / 1000;
+        let v = clampFloat(volume, 0.0, 1.0);
+        let f0 = clampFloat(freqHz, 120.0, 2400.0);
+        for (i = 0) {
+          if (i < durS && (startS + i) < totalSamples) {
+            let t = intToFloat(i) / intToFloat(sr);
+            let attack = clampUnit(t / 0.006);
+            let env = attack * exp(-t * 26.0);
+            let freq = f0 * (1.0 + 0.08 * exp(-t * 75.0));
+            let s = (sin(2.0 * pi() * freq * t) * 0.78
+              + sin(2.0 * pi() * freq * 2.0 * t) * 0.18) * env * v * 0.38;
+            let idx = startS + i;
+            vecSet(mixL, idx, vecAt(mixL, idx) + s);
+            vecSet(mixR, idx, vecAt(mixR, idx) + s);
+            continue(i + 1)
+          }
+        }
+      },
+      Whoosh { durationSec, volume } -> {
+        let clampedSec = clampFloat(durationSec, 0.03, 3.0);
+        let durS = clampInt(floatToInt(clampedSec * intToFloat(sr) + 0.5), 100, sr * 3);
+        let v = clampFloat(volume, 0.0, 1.0);
+        let lp = cell 0.0;
+        for (i = 0) {
+          if (i < durS && (startS + i) < totalSamples) {
+            let u = intToFloat(i) / intToFloat(durS);
+            let env = 0.5 * (1.0 - cos(2.0 * pi() * u));
+            let n = detNoise(startS + i * 3);
+            let alpha = 0.015 + 0.075 * env;
+            lp <- @lp + alpha * (n - @lp);
+            let t = intToFloat(i) / intToFloat(sr);
+            let sub = sin(2.0 * pi() * (72.0 + 48.0 * env) * t) * 0.28;
+            let s = (@lp * 1.15 + sub) * env * v * 0.36;
+            let idx = startS + i;
+            vecSet(mixL, idx, vecAt(mixL, idx) + s * 0.96);
+            vecSet(mixR, idx, vecAt(mixR, idx) + s * 1.04);
+            continue(i + 1)
+          }
+        }
+      },
+      Chime { volume } -> {
+        let durS = (sr * 680) / 1000;
+        let v = clampFloat(volume, 0.0, 1.0);
+        for (i = 0) {
+          if (i < durS && (startS + i) < totalSamples) {
+            let t = intToFloat(i) / intToFloat(sr);
+            let attack = clampUnit(t / 0.012);
+            let env = attack * exp(-t * 5.2);
+            let n1 = sin(2.0 * pi() * 523.25 * t) * 0.65;
+            let n2 = sin(2.0 * pi() * 783.99 * t) * 0.35 * clampUnit((t - 0.04) / 0.02);
+            let s = (n1 + n2) * env * v * 0.34;
+            let idx = startS + i;
+            vecSet(mixL, idx, vecAt(mixL, idx) + s);
+            vecSet(mixR, idx, vecAt(mixR, idx) + s);
+            continue(i + 1)
+          }
+        }
+      },
+      Boing { volume, startHz, endHz, durationMs } -> {
+        let ms = clampInt(durationMs, 30, 500);
+        let durS = (sr * ms) / 1000;
+        let v = clampFloat(volume, 0.0, 1.0);
+        let f0 = clampFloat(startHz, 90.0, 2000.0);
+        let f1 = clampFloat(endHz, 90.0, 3200.0);
+        let durSec = intToFloat(durS) / intToFloat(sr);
+        let phase = cell 0.0;
+        for (i = 0) {
+          if (i < durS && (startS + i) < totalSamples) {
+            let t = intToFloat(i) / intToFloat(sr);
+            let u = clampUnit(t / durSec);
+            let glide = 1.0 - exp(-u * 5.2);
+            let wobble = sin(u * pi() * 3.0) * 0.035 * (1.0 - u);
+            let freq = f0 + (f1 - f0) * glide * (1.0 + wobble);
+            phase <- @phase + 2.0 * pi() * freq / intToFloat(sr);
+            let attack = clampUnit(t / 0.005);
+            let decay = exp(-u * 4.4) * (1.0 - u * u * u);
+            let env = attack * decay;
+            let body = sin(@phase) * 0.80 + sin(@phase * 2.0) * 0.16;
+            let s = body * env * v * 0.42;
+            let idx = startS + i;
+            vecSet(mixL, idx, vecAt(mixL, idx) + s * 0.97);
+            vecSet(mixR, idx, vecAt(mixR, idx) + s * 1.03);
+            continue(i + 1)
+          }
+        }
+      },
+      Note { volume, freqHz, durationMs } -> {
+        let ms = clampInt(durationMs, 40, 1400);
+        let durS = (sr * ms) / 1000;
+        let v = clampFloat(volume, 0.0, 1.0);
+        let f0 = clampFloat(freqHz, 120.0, 3600.0);
+        for (i = 0) {
+          if (i < durS && (startS + i) < totalSamples) {
+            let t = intToFloat(i) / intToFloat(sr);
+            let attack = clampUnit(t / 0.006);
+            let env = attack * exp(-t * 7.8);
+            let mallet = exp(-t * 58.0);
+            let tone = sin(2.0 * pi() * f0 * t) * 0.72
+              + sin(2.0 * pi() * f0 * 2.0 * t) * 0.22 * exp(-t * 14.0)
+              + sin(2.0 * pi() * f0 * 3.0 * t) * 0.14 * mallet;
+            let s = tone * env * v * 0.36;
+            let idx = startS + i;
+            vecSet(mixL, idx, vecAt(mixL, idx) + s);
+            vecSet(mixR, idx, vecAt(mixR, idx) + s);
+            continue(i + 1)
+          }
+        }
+      },
     }
   };
 
@@ -224,13 +243,13 @@ pub def synthesizeWav(totalFrames: Int, fps: Int, cues: List AudioCue): Bytes = 
   pushLe32(out, 36 + dataBytes);
   bytesPushStr(out, "WAVE");
   bytesPushStr(out, "fmt ");
-  pushLe32(out, 16); // PCM chunk size
-  pushLe16(out, 1); // AudioFormat = 1 (PCM)
-  pushLe16(out, 2); // NumChannels = 2 (Stereo)
-  pushLe32(out, sr); // SampleRate = 44100
-  pushLe32(out, sr * 4); // ByteRate
-  pushLe16(out, 4); // BlockAlign
-  pushLe16(out, 16); // BitsPerSample
+  pushLe32(out, 16);
+  pushLe16(out, 1);
+  pushLe16(out, 2);
+  pushLe32(out, sr);
+  pushLe32(out, sr * 4);
+  pushLe16(out, 4);
+  pushLe16(out, 16);
   bytesPushStr(out, "data");
   pushLe32(out, dataBytes);
 

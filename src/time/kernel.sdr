@@ -31,6 +31,11 @@ pub verified def clampUnit(t: Float): Float
   ensures r -> isFinite(r) && r >= 0.0 && r <= 1.0
 = clampFloat(t, 0.0, 1.0)
 
+/// Clamp a camera zoom factor into strictly positive finite bounds `[0.1, 16.0]`.
+pub verified def clampZoom(z: Float): Float
+  ensures r -> isFinite(r) && r >= 0.1 && r <= 16.0
+= if (!isFinite(z) || z <= 0.0) 1.0 else clampFloat(z, 0.1, 16.0)
+
 /// Compute normalized clamped progress in `[0.0, 1.0]` for `frame` over `[inStart, inEnd]`.
 /// Degenerate or reversed input ranges (`inEnd <= inStart`) safely snap to `0.0` or `1.0`.
 pub verified def interpolateProgress(frame: Float, inStart: Float, inEnd: Float): Float

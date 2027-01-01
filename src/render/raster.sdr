@@ -4,24 +4,21 @@
 // and CoreText glyph alpha masks with full clipping, opacity, and 2D/2.5D transforms.
 
 use std.option.{Option, Some, None}
-use std.bytes.{Bytes, bytesZeroed, bytesLen, bytesWithPtr}
+use std.bytes.{Bytes, bytesZeroed, bytesWithPtr}
 use std.vec.{Vec, vecNew, vecPush, vecLen, vecAt, vecSet}
-use std.math.{sqrt, abs, floor, ceil, sin, cos, pi, isFinite}
-use sys.ffi.{byteAt, setByte, writeU32Le}
+use std.math.{sqrt, abs, floor, ceil, sin, cos, pi}
+use sys.ffi.{byteAt, writeU32Le}
 use zoetrope.time.kernel.{clampInt, clampFloat, clampUnit}
-use zoetrope.scene.color.{Rgba, clampChannel, blendChannel8, combineAlpha8, mulOpacity}
-use zoetrope.scene.geom.{
-  Point2, Rect2, Transform2D, pt, rect2,
-  transformIdentity, applyTransformPoint, clipCoord
-}
+use zoetrope.scene.color.{Rgba, clampChannel, blendChannel8, combineAlpha8, fade}
+use zoetrope.scene.geom.{Point, Transform, pt, applyTransformPoint, clipCoord}
 use zoetrope.scene.node.{
-  Scene, SceneNode, NodeRect, NodeCircle, NodeLine, NodePath, NodeText, NodeRichText, NodeGroup,
-  FontFamily, TextAlign, AlignLeft, AlignCenter, AlignRight,
-  Stroke, Shadow, TextSpan
+  Scene, SceneNode, Rect, Circle, Line, Path, Text, RichText, Group,
+  FontFamily, FontWeight, Regular, TextAlign, Left, Center, Right,
+  TextReveal, Full, Chars, TextHighlight, LineStyle, Dashed,
+  Stroke, Shadow
 }
 use zoetrope.render.font.{
-  TextMetrics, GlyphMask, measureTextLine, rasterizeTextLine,
-  utf8TakeChars, wrapTextLines
+  GlyphMask, measureTextLine, rasterizeTextLine, utf8TakeChars, wrapTextLines
 }
 
 pub data FrameBuffer {
@@ -48,40 +45,24 @@ data RenderState {
 }
 
 def rootRenderState(w: Int, h: Int): RenderState = RenderState {
-  tx: 0.0,
-  ty: 0.0,
-  sx: 1.0,
-  sy: 1.0,
-  rotDeg: 0.0,
-  skewXDeg: 0.0,
-  skewYDeg: 0.0,
-  anchorX: 0.0,
-  anchorY: 0.0,
-  opacity: 1.0,
-  clipX0: 0,
-  clipY0: 0,
-  clipX1: w,
-  clipY1: h,
+  tx: 0.0, ty: 0.0, sx: 1.0, sy: 1.0,
+  rotDeg: 0.0, skewXDeg: 0.0, skewYDeg: 0.0,
+  anchorX: 0.0, anchorY: 0.0, opacity: 1.0,
+  clipX0: 0, clipY0: 0, clipX1: w, clipY1: h,
 }
 
-def stateTransform(st: RenderState): Transform2D = Transform2D {
-  tx: st.tx,
-  ty: st.ty,
-  sx: st.sx,
-  sy: st.sy,
-  rotDeg: st.rotDeg,
-  skewXDeg: st.skewXDeg,
-  skewYDeg: st.skewYDeg,
-  anchorX: st.anchorX,
-  anchorY: st.anchorY,
+def stateTransform(st: RenderState): Transform = Transform {
+  tx: st.tx, ty: st.ty, sx: st.sx, sy: st.sy,
+  rotDeg: st.rotDeg, skewXDeg: st.skewXDeg, skewYDeg: st.skewYDeg,
+  anchorX: st.anchorX, anchorY: st.anchorY,
 }
 
 def isAxisAligned(st: RenderState): Bool =
   abs(st.rotDeg) < 0.001 && abs(st.skewXDeg) < 0.001 && abs(st.skewYDeg) < 0.001
 
-def mapPoint(st: RenderState, x: Float, y: Float): Point2 =
+def mapPoint(st: RenderState, x: Float, y: Float): Point =
   if (isAxisAligned(st)) {
-    Point2 {
+    Point {
       x: (x - st.anchorX) * st.sx + st.anchorX + st.tx,
       y: (y - st.anchorY) * st.sy + st.anchorY + st.ty,
     }
@@ -92,7 +73,7 @@ def mapPoint(st: RenderState, x: Float, y: Float): Point2 =
 def avgScale(st: RenderState): Float = (abs(st.sx) + abs(st.sy)) * 0.5
 
 // ============================================================================
-// Low-Level Verified-Bounds Pixel Operations (local Ptr hot loops)
+// Low-Level Verified-Bounds Pixel Operations (`local Ptr` hot loops)
 // ============================================================================
 
 def packRgba32(r: Int, g: Int, b: Int, a: Int): Int =
@@ -136,7 +117,6 @@ def blendPixelAt(p: local Ptr, off: Int, sr: Int, sg: Int, sb: Int, effAlpha: In
 // Analytical SDF Primitives (Zero Banding, Subpixel Anti-Aliasing)
 // ============================================================================
 
-/// Analytical signed distance to a rounded box centered at origin with half-extents `(bx, by)` and radius `r`.
 def sdfRoundedBox(px: Float, py: Float, bx: Float, by: Float, r: Float): Float = {
   let qx = abs(px) - bx + r;
   let qy = abs(py) - by + r;
@@ -148,8 +128,6 @@ def sdfRoundedBox(px: Float, py: Float, bx: Float, by: Float, r: Float): Float =
   outside + inside - r
 }
 
-/// Smooth Gaussian tail approximation via rational `erfc` (Abramowitz & Stegun 7.1.25).
-/// Maps signed distance `sd` and `sigma` to exact smooth diffused shadow coverage in `[0.0, 1.0]`.
 def gaussianShadowCoverage(sd: Float, sigma: Float): Float = {
   if (sigma <= 0.05) {
     if (sd <= 0.0) 1.0 else 0.0
@@ -161,12 +139,8 @@ def gaussianShadowCoverage(sd: Float, sigma: Float): Float = {
     } else {
       let t = 1.0 / (1.0 + 0.278393 * az + 0.230389 * az * az + 0.000972 * az * az * az + 0.078108 * az * az * az * az);
       let t2 = t * t;
-      let erfcAbs = t2 * t2; // erfc(|z|) = 1 - erf(|z|)
-      if (z >= 0.0) {
-        0.5 * erfcAbs
-      } else {
-        1.0 - 0.5 * erfcAbs
-      }
+      let erfcAbs = t2 * t2;
+      if (z >= 0.0) 0.5 * erfcAbs else 1.0 - 0.5 * erfcAbs
     }
   }
 }
@@ -178,7 +152,7 @@ def drawSoftShadow(
   sh: Shadow,
   skipInterior: Bool
 ): Void = {
-  let col = mulOpacity(sh.color, st.opacity);
+  let col = sh.color.fade(st.opacity);
   if (col.a <= 0 || w <= 0.0 || h <= 0.0) {
     ()
   } else {
@@ -198,7 +172,6 @@ def drawSoftShadow(
     let ix1 = clipCoord(floatToInt(ceil(sx0 + sw + pad)), st.clipX0, st.clipX1);
     let iy1 = clipCoord(floatToInt(ceil(sy0 + shgt + pad)), st.clipY0, st.clipY1);
 
-    // Inner opaque card skip rect (avoid wasting cycles under opaque card interiors).
     let ocX0 = floatToInt(ceil(x + r)) + 1;
     let ocX1 = floatToInt(floor(x + w - r)) - 1;
     let ocY0 = floatToInt(ceil(y + r)) + 1;
@@ -263,16 +236,16 @@ def drawRotatedRoundedRect(
     let sc = avgScale(st);
     let maxR = if (bx < by) bx else by;
     let r = clampFloat(rawR * sc, 0.0, maxR);
-    let fill = mulOpacity(rawFill, st.opacity);
+    let fillCol = rawFill.fade(st.opacity);
     let (hasStroke, stCol, stW) = match strokeOpt {
       Some(s) -> {
-        let c = mulOpacity(s.color, st.opacity);
+        let c = s.color.fade(st.opacity);
         let sw = clampFloat(s.width * sc, 0.5, 64.0);
         (c.a > 0 && sw > 0.0, c, sw)
       },
       None -> (false, Rgba { r: 0, g: 0, b: 0, a: 0 }, 0.0),
     };
-    if (fill.a <= 0 && !hasStroke) {
+    if (fillCol.a <= 0 && !hasStroke) {
       ()
     } else {
       let c0 = mapPoint(st, rawX, rawY);
@@ -317,11 +290,11 @@ def drawRotatedRoundedRect(
                   let ly = (0.0 - dx) * sinR + dy * cosR;
                   let sd = sdfRoundedBox(lx, ly, bx, by, r);
                   let off = rowBase + px * 4;
-                  if (fill.a > 0 && sd < 0.75) {
+                  if (fillCol.a > 0 && sd < 0.75) {
                     let fCov = clampUnit(0.5 - sd);
-                    let fa = floatToInt(intToFloat(fill.a) * fCov + 0.5);
+                    let fa = floatToInt(intToFloat(fillCol.a) * fCov + 0.5);
                     if (fa > 0) {
-                      blendPixelAt(p, off, fill.r, fill.g, fill.b, clampChannel(fa))
+                      blendPixelAt(p, off, fillCol.r, fillCol.g, fillCol.b, clampChannel(fa))
                     }
                   };
                   if (hasStroke && sd < 0.75 && sd > (0.0 - stW - 0.75)) {
@@ -368,25 +341,23 @@ def drawRoundedRect(
       let sc = avgScale(st);
       let maxR = if (w < h) w * 0.5 else h * 0.5;
       let r = clampFloat(rawR * sc, 0.0, maxR);
-      let fill = mulOpacity(rawFill, st.opacity);
+      let fillCol = rawFill.fade(st.opacity);
 
-      // 1. Soft elevation shadow (if any).
       match shadowOpt {
-        Some(sh) -> drawSoftShadow(fb, st, x, y, w, h, r, sh, fill.a >= 254),
+        Some(sh) -> drawSoftShadow(fb, st, x, y, w, h, r, sh, fillCol.a >= 254),
         None -> (),
       };
 
-      // 2. Stroke parameters.
       let (hasStroke, stCol, stW) = match strokeOpt {
         Some(s) -> {
-          let c = mulOpacity(s.color, st.opacity);
+          let c = s.color.fade(st.opacity);
           let sw = clampFloat(s.width * sc, 0.5, 64.0);
           (c.a > 0 && sw > 0.0, c, sw)
         },
         None -> (false, Rgba { r: 0, g: 0, b: 0, a: 0 }, 0.0),
       };
 
-      if (fill.a <= 0 && !hasStroke) {
+      if (fillCol.a <= 0 && !hasStroke) {
         ()
       } else {
         let pad = if (hasStroke) ceil(stW) + 2.0 else 2.0;
@@ -401,14 +372,13 @@ def drawRoundedRect(
         let by = h * 0.5;
         let fbW = fb.width;
 
-        // Fast interior span (no sqrt needed away from borders & rounded corners!).
         let insetEdge = if (hasStroke) stW + 2.0 else 2.0;
         let fastY0 = floatToInt(ceil(y + (if (r > insetEdge) r else insetEdge)));
         let fastY1 = floatToInt(floor(y + h - (if (r > insetEdge) r else insetEdge)));
         let fastX0 = clipCoord(floatToInt(ceil(x + insetEdge)), ix0, ix1);
         let fastX1 = clipCoord(floatToInt(floor(x + w - insetEdge)), ix0, ix1);
         let canFastSpan = (fastY1 > fastY0) && (fastX1 > fastX0);
-        let fillPacked = packRgba32(fill.r, fill.g, fill.b, 255);
+        let fillPacked = packRgba32(fillCol.r, fillCol.g, fillCol.b, 255);
 
         if (ix0 < ix1 && iy0 < iy1) {
           bytesWithPtr(fb.pixels, (p, _) -> {
@@ -421,18 +391,17 @@ def drawRoundedRect(
                 for () {
                   if (@px < ix1) {
                     if (rowFast && @px == fastX0) {
-                      // Fast unbranched interior scanline fill!
-                      if (fill.a >= 255) {
+                      if (fillCol.a >= 255) {
                         for (fx = fastX0) {
                           if (fx < fastX1) {
                             writeU32Le(p, rowBase + fx * 4, fillPacked);
                             continue(fx + 1)
                           }
                         }
-                      } else if (fill.a > 0) {
+                      } else if (fillCol.a > 0) {
                         for (fx = fastX0) {
                           if (fx < fastX1) {
-                            blendPixelAt(p, rowBase + fx * 4, fill.r, fill.g, fill.b, fill.a);
+                            blendPixelAt(p, rowBase + fx * 4, fillCol.r, fillCol.g, fillCol.b, fillCol.a);
                             continue(fx + 1)
                           }
                         }
@@ -442,15 +411,14 @@ def drawRoundedRect(
                       let dx = (intToFloat(@px) + 0.5) - cx;
                       let sd = sdfRoundedBox(dx, dy, bx, by, r);
                       let off = rowBase + @px * 4;
-                      if (fill.a > 0 && sd < 0.75) {
+                      if (fillCol.a > 0 && sd < 0.75) {
                         let fCov = clampUnit(0.5 - sd);
-                        let fa = floatToInt(intToFloat(fill.a) * fCov + 0.5);
+                        let fa = floatToInt(intToFloat(fillCol.a) * fCov + 0.5);
                         if (fa > 0) {
-                          blendPixelAt(p, off, fill.r, fill.g, fill.b, clampChannel(fa))
+                          blendPixelAt(p, off, fillCol.r, fillCol.g, fillCol.b, clampChannel(fa))
                         }
                       };
                       if (hasStroke && sd < 0.75 && sd > (0.0 - stW - 0.75)) {
-                        // Crisp inner-aligned hairline/border stroke.
                         let outerCov = clampUnit(0.5 - sd);
                         let innerCov = clampUnit(0.5 + sd + stW);
                         let sCov = if (outerCov < innerCov) outerCov else innerCov;
@@ -487,10 +455,10 @@ def drawCircle(
   if (r <= 0.1) {
     ()
   } else {
-    let fill = mulOpacity(rawFill, st.opacity);
+    let fillCol = rawFill.fade(st.opacity);
     let (hasStroke, stCol, stW) = match strokeOpt {
       Some(s) -> {
-        let col = mulOpacity(s.color, st.opacity);
+        let col = s.color.fade(st.opacity);
         let sw = clampFloat(s.width * sc, 0.5, 64.0);
         (col.a > 0 && sw > 0.0, col, sw)
       },
@@ -515,10 +483,10 @@ def drawCircle(
                 let dx = (intToFloat(px) + 0.5) - c.x;
                 let sd = sqrt(dx * dx + dy2) - r;
                 let off = rowBase + px * 4;
-                if (fill.a > 0 && sd < 0.75) {
+                if (fillCol.a > 0 && sd < 0.75) {
                   let cov = clampUnit(0.5 - sd);
-                  let fa = floatToInt(intToFloat(fill.a) * cov + 0.5);
-                  if (fa > 0) blendPixelAt(p, off, fill.r, fill.g, fill.b, clampChannel(fa))
+                  let fa = floatToInt(intToFloat(fillCol.a) * cov + 0.5);
+                  if (fa > 0) blendPixelAt(p, off, fillCol.r, fillCol.g, fillCol.b, clampChannel(fa))
                 };
                 if (hasStroke && abs(sd) < stW * 0.5 + 0.75) {
                   let scov = clampUnit(stW * 0.5 + 0.5 - abs(sd));
@@ -578,8 +546,7 @@ def drawSegmentCapsule(
                   true
                 } else {
                   let along = t * segLen;
-                  let cycle = floatToInt(along) % 10;
-                  cycle < 5
+                  (floatToInt(along) % 10) < 5
                 };
                 if (dashOk) {
                   let dx = wx - vx * t;
@@ -602,8 +569,7 @@ def drawSegmentCapsule(
   }
 }
 
-/// Scanline-fill a closed polygon (used for flat sparkline area tints & vector shapes).
-def drawFilledPolygon(fb: FrameBuffer, st: RenderState, pts: Vec Point2, col: Rgba): Void = {
+def drawFilledPolygon(fb: FrameBuffer, st: RenderState, pts: Vec Point, col: Rgba): Void = {
   let n = vecLen(pts);
   if (n < 3 || col.a <= 0) {
     ()
@@ -633,13 +599,11 @@ def drawFilledPolygon(fb: FrameBuffer, st: RenderState, pts: Vec Point2, col: Rg
                 let a = vecAt(pts, k);
                 let b = vecAt(pts, if (k + 1 < n) k + 1 else 0);
                 if ((a.y <= scanY && b.y > scanY) || (b.y <= scanY && a.y > scanY)) {
-                  let xInt = a.x + (scanY - a.y) * (b.x - a.x) / (b.y - a.y);
-                  vecPush(xs, xInt)
+                  vecPush(xs, a.x + (scanY - a.y) * (b.x - a.x) / (b.y - a.y))
                 };
                 continue(k + 1)
               }
             };
-            // Insertion sort edge intersections (typically 2-6 crossings).
             let xn = vecLen(xs);
             for (si = 1) {
               if (si < xn) {
@@ -681,35 +645,25 @@ def drawFilledPolygon(fb: FrameBuffer, st: RenderState, pts: Vec Point2, col: Rg
 def drawPathNode(
   fb: FrameBuffer,
   st: RenderState,
-  points: List Point2,
+  points: List Point,
   closed: Bool,
   fillOpt: Option Rgba,
   strokeOpt: Option Stroke
 ): Void = {
-  let mapped: Vec Point2 = vecNew();
-  let cur = cell points;
-  boundary loopDone {
-    for () {
-      match @cur {
-        Nil -> exit loopDone,
-        Cons(pt0, rest) -> {
-          vecPush(mapped, mapPoint(st, pt0.x, pt0.y));
-          cur <- rest
-        },
-      };
-      continue()
-    }
+  let mapped: Vec Point = vecNew();
+  for pt0 in points {
+    vecPush(mapped, mapPoint(st, pt0.x, pt0.y))
   };
   let n = vecLen(mapped);
   if (closed && n >= 3) {
     match fillOpt {
-      Some(fc) -> drawFilledPolygon(fb, st, mapped, mulOpacity(fc, st.opacity)),
+      Some(fc) -> drawFilledPolygon(fb, st, mapped, fc.fade(st.opacity)),
       None -> (),
     }
   };
   match strokeOpt {
     Some(sk) -> {
-      let col = mulOpacity(sk.color, st.opacity);
+      let col = sk.color.fade(st.opacity);
       let sw = clampFloat(sk.width * avgScale(st), 0.5, 64.0);
       for (i = 0) {
         if (i + 1 < n) {
@@ -826,61 +780,70 @@ def findSubstringByte(haystack: String, needle: String): Int = {
 def drawSingleTextLine(
   fb: FrameBuffer,
   st: RenderState,
-  line: String,
+  lineStr: String,
   screenX: Float,
   screenY: Float,
   family: FontFamily,
   size: Float,
-  weight: Int,
+  weight: FontWeight,
   tracking: Float,
   col: Rgba,
   align: TextAlign,
-  hlWord: String,
-  hlColor: Rgba,
-  hlBg: Option Rgba
+  hlOpt: Option TextHighlight
 ): Void = {
-  if (strLen(line) == 0 || col.a <= 0) {
+  if (strLen(lineStr) == 0 || col.a <= 0) {
     ()
   } else {
-    let m = measureTextLine(line, family, size, weight, tracking);
+    let m = measureTextLine(lineStr, family, size, weight, tracking);
     let startX = match align {
-      AlignLeft -> screenX,
-      AlignCenter -> screenX - m.width * 0.5,
-      AlignRight -> screenX - m.width,
+      Left -> screenX,
+      Center -> screenX - m.width * 0.5,
+      Right -> screenX - m.width,
     };
-    let hlPos = if (strLen(hlWord) > 0) findSubstringByte(line, hlWord) else -1;
-    if (hlPos < 0) {
-      let mask = rasterizeTextLine(line, family, size, weight, tracking);
+    let drawPlain = () -> {
+      let mask = rasterizeTextLine(lineStr, family, size, weight, tracking);
       let gx = floatToInt(startX + 0.5) - mask.padX;
       let gy = floatToInt(screenY + m.ascent + 0.5) - mask.baselineY;
       blitGlyphMask(fb, st, mask, gx, gy, col)
-    } else {
-      let hlLen = strLen(hlWord);
-      let pre = strSlice(line, 0, hlPos);
-      let mid = strSlice(line, hlPos, hlPos + hlLen);
-      let post = strSlice(line, hlPos + hlLen, strLen(line));
-      let preM = measureTextLine(pre, family, size, weight, tracking);
-      let midM = measureTextLine(mid, family, size, weight, tracking);
-      let midX = startX + preM.width;
-      match hlBg {
-        Some(bg) -> {
-          // Draw subtle rounded pill behind highlighted keyword.
-          let pillSt = RenderState { ..rootRenderState(fb.width, fb.height), opacity: st.opacity, clipX0: st.clipX0, clipY0: st.clipY0, clipX1: st.clipX1, clipY1: st.clipY1 };
-          drawRoundedRect(fb, pillSt, midX - 6.0, screenY - 2.0, midM.width + 12.0, m.height + 4.0, 8.0, bg, None, None)
-        },
-        None -> (),
-      };
-      if (strLen(pre) > 0) {
-        let pm = rasterizeTextLine(pre, family, size, weight, tracking);
-        blitGlyphMask(fb, st, pm, floatToInt(startX + 0.5) - pm.padX, floatToInt(screenY + m.ascent + 0.5) - pm.baselineY, col)
-      };
-      let mm = rasterizeTextLine(mid, family, size, weight, tracking);
-      blitGlyphMask(fb, st, mm, floatToInt(midX + 0.5) - mm.padX, floatToInt(screenY + m.ascent + 0.5) - mm.baselineY, mulOpacity(hlColor, st.opacity));
-      if (strLen(post) > 0) {
-        let postX = midX + midM.width;
-        let ptm = rasterizeTextLine(post, family, size, weight, tracking);
-        blitGlyphMask(fb, st, ptm, floatToInt(postX + 0.5) - ptm.padX, floatToInt(screenY + m.ascent + 0.5) - ptm.baselineY, col)
-      }
+    };
+    match hlOpt {
+      None -> drawPlain(),
+      Some(hl) -> {
+        let hlPos = findSubstringByte(lineStr, hl.word);
+        if (hlPos < 0) {
+          drawPlain()
+        } else {
+          let hlLen = strLen(hl.word);
+          let pre = strSlice(lineStr, 0, hlPos);
+          let mid = strSlice(lineStr, hlPos, hlPos + hlLen);
+          let post = strSlice(lineStr, hlPos + hlLen, strLen(lineStr));
+          let preM = measureTextLine(pre, family, size, weight, tracking);
+          let midM = measureTextLine(mid, family, size, weight, tracking);
+          let midX = startX + preM.width;
+          match hl.bg {
+            Some(bg) -> {
+              let pillSt = RenderState {
+                ..rootRenderState(fb.width, fb.height),
+                opacity: st.opacity,
+                clipX0: st.clipX0, clipY0: st.clipY0, clipX1: st.clipX1, clipY1: st.clipY1,
+              };
+              drawRoundedRect(fb, pillSt, midX - 6.0, screenY - 2.0, midM.width + 12.0, m.height + 4.0, 8.0, bg, None, None)
+            },
+            None -> (),
+          };
+          if (strLen(pre) > 0) {
+            let pm = rasterizeTextLine(pre, family, size, weight, tracking);
+            blitGlyphMask(fb, st, pm, floatToInt(startX + 0.5) - pm.padX, floatToInt(screenY + m.ascent + 0.5) - pm.baselineY, col)
+          };
+          let mm = rasterizeTextLine(mid, family, size, weight, tracking);
+          blitGlyphMask(fb, st, mm, floatToInt(midX + 0.5) - mm.padX, floatToInt(screenY + m.ascent + 0.5) - mm.baselineY, hl.color.fade(st.opacity));
+          if (strLen(post) > 0) {
+            let postX = midX + midM.width;
+            let ptm = rasterizeTextLine(post, family, size, weight, tracking);
+            blitGlyphMask(fb, st, ptm, floatToInt(postX + 0.5) - ptm.padX, floatToInt(screenY + m.ascent + 0.5) - ptm.baselineY, col)
+          }
+        }
+      },
     }
   }
 }
@@ -894,113 +857,93 @@ def renderNode(fb: FrameBuffer, st: RenderState, node: SceneNode): Void = {
     ()
   } else {
     match node {
-      NodeRect { id: _, x, y, w, h, radius, fill, stroke, shadow, inspectRole: _ } ->
-        drawRoundedRect(fb, st, x, y, w, h, radius, fill, stroke, shadow),
+      Rect(d) ->
+        drawRoundedRect(fb, st, d.x, d.y, d.w, d.h, d.radius, d.fill, d.stroke, d.shadow),
 
-      NodeCircle { id: _, cx, cy, r, fill, stroke, shadow: _ } ->
-        drawCircle(fb, st, cx, cy, r, fill, stroke),
+      Circle(d) ->
+        drawCircle(fb, st, d.cx, d.cy, d.r, d.fill, d.stroke),
 
-      NodeLine { id: _, x1, y1, x2, y2, color, width, dashed } -> {
-        let a = mapPoint(st, x1, y1);
-        let b = mapPoint(st, x2, y2);
+      Line(d) -> {
+        let a = mapPoint(st, d.x1, d.y1);
+        let b = mapPoint(st, d.x2, d.y2);
+        let isDashed = match d.style { Dashed -> true, _ -> false };
         drawSegmentCapsule(
           fb, st, a.x, a.y, b.x, b.y,
-          mulOpacity(color, st.opacity),
-          clampFloat(width * avgScale(st), 0.5, 64.0),
-          dashed
+          d.color.fade(st.opacity),
+          clampFloat(d.width * avgScale(st), 0.5, 64.0),
+          isDashed
         )
       },
 
-      NodePath { id: _, points, closed, fill, stroke } ->
-        drawPathNode(fb, st, points, closed, fill, stroke),
+      Path(d) ->
+        drawPathNode(fb, st, d.points, d.closed, d.fill, d.stroke),
 
-      NodeText {
-        id: _, x, y, maxWidth, maxHeight: _, text, family, size, weight, tracking,
-        lineHeight, color, align, revealChars, highlightWord, highlightColor, highlightBg
-      } -> {
-        let visible = if (revealChars < 0) text else utf8TakeChars(text, revealChars);
+      Text(d) -> {
+        let visible = match d.reveal {
+          Full -> d.text,
+          Chars(n) -> utf8TakeChars(d.text, n),
+        };
         let sc = avgScale(st);
-        let effSize = clampFloat(size * sc, 4.0, 400.0);
-        let effTrack = tracking * sc;
-        let effMaxW = if (maxWidth > 0.0) maxWidth * abs(st.sx) else 0.0;
-        let lines = wrapTextLines(visible, effMaxW, family, effSize, weight, effTrack);
-        let origin = mapPoint(st, x, y);
-        let stepY = effSize * (if (lineHeight > 0.5) lineHeight else 1.32);
-        let col = mulOpacity(color, st.opacity);
-        let cur = cell lines;
+        let effSize = clampFloat(d.size * sc, 4.0, 400.0);
+        let effTrack = d.tracking * sc;
+        let effMaxW = match d.maxWidth {
+          Some(mw) if (mw > 0.0) -> Some(mw * abs(st.sx)),
+          _ -> None,
+        };
+        let lines = wrapTextLines(visible, effMaxW, d.family, effSize, d.weight, effTrack);
+        let origin = mapPoint(st, d.x, d.y);
+        let stepY = effSize * (if (d.lineHeight > 0.5) d.lineHeight else 1.32);
+        let col = d.color.fade(st.opacity);
         let li = cell 0;
-        boundary loopDone {
-          for () {
-            match @cur {
-              Nil -> exit loopDone,
-              Cons(ln, rest) -> {
-                drawSingleTextLine(
-                  fb, st, ln, origin.x, origin.y + intToFloat(@li) * stepY,
-                  family, effSize, weight, effTrack, col, align,
-                  highlightWord, highlightColor, highlightBg
-                );
-                li <- @li + 1;
-                cur <- rest
-              },
-            };
-            continue()
-          }
+        for ln in lines {
+          drawSingleTextLine(
+            fb, st, ln, origin.x, origin.y + intToFloat(@li) * stepY,
+            d.family, effSize, d.weight, effTrack, col, d.align, d.highlight
+          );
+          li <- @li + 1
         }
       },
 
-      NodeRichText { id: _, x, y, spans, family, size, tracking, maxWidth: _ } -> {
+      RichText(d) -> {
         let sc = avgScale(st);
-        let effSize = clampFloat(size * sc, 4.0, 400.0);
-        let effTrack = tracking * sc;
-        let origin = mapPoint(st, x, y);
-        let baseM = measureTextLine("Ag", family, effSize, 400, effTrack);
+        let effSize = clampFloat(d.size * sc, 4.0, 400.0);
+        let effTrack = d.tracking * sc;
+        let origin = mapPoint(st, d.x, d.y);
+        let baseM = measureTextLine("Ag", d.family, effSize, Regular, effTrack);
         let curX = cell origin.x;
-        let cur = cell spans;
-        boundary loopDone {
-          for () {
-            match @cur {
-              Nil -> exit loopDone,
-              Cons(sp, rest) -> {
-                if (strLen(sp.text) > 0) {
-                  let sm = measureTextLine(sp.text, family, effSize, sp.weight, effTrack);
-                  let mask = rasterizeTextLine(sp.text, family, effSize, sp.weight, effTrack);
-                  let col = mulOpacity(sp.color, st.opacity);
-                  let gx = floatToInt(@curX + 0.5) - mask.padX;
-                  let gy = floatToInt(origin.y + baseM.ascent + 0.5) - mask.baselineY;
-                  blitGlyphMask(fb, st, mask, gx, gy, col);
-                  curX <- @curX + sm.width
-                };
-                cur <- rest
-              },
-            };
-            continue()
+        for sp in d.spans {
+          if (strLen(sp.text) > 0) {
+            let sm = measureTextLine(sp.text, d.family, effSize, sp.weight, effTrack);
+            let mask = rasterizeTextLine(sp.text, d.family, effSize, sp.weight, effTrack);
+            let col = sp.color.fade(st.opacity);
+            let gx = floatToInt(@curX + 0.5) - mask.padX;
+            let gy = floatToInt(origin.y + baseM.ascent + 0.5) - mask.baselineY;
+            blitGlyphMask(fb, st, mask, gx, gy, col);
+            curX <- @curX + sm.width
           }
         }
       },
 
-      NodeGroup { id: _, transform, opacity, clip, children } -> {
-        let nextOp = clampUnit(st.opacity * clampUnit(opacity));
-        let nextSx = st.sx * transform.sx;
-        let nextSy = st.sy * transform.sy;
-        let nextTx = st.tx + transform.tx * st.sx;
-        let nextTy = st.ty + transform.ty * st.sy;
+      Group(d) -> {
+        let nextOp = clampUnit(st.opacity * clampUnit(d.opacity));
+        let tr = d.transform;
         let nextStBase = RenderState {
-          tx: nextTx,
-          ty: nextTy,
-          sx: nextSx,
-          sy: nextSy,
-          rotDeg: st.rotDeg + transform.rotDeg,
-          skewXDeg: st.skewXDeg + transform.skewXDeg,
-          skewYDeg: st.skewYDeg + transform.skewYDeg,
-          anchorX: transform.anchorX,
-          anchorY: transform.anchorY,
+          tx: st.tx + tr.tx * st.sx,
+          ty: st.ty + tr.ty * st.sy,
+          sx: st.sx * tr.sx,
+          sy: st.sy * tr.sy,
+          rotDeg: st.rotDeg + tr.rotDeg,
+          skewXDeg: st.skewXDeg + tr.skewXDeg,
+          skewYDeg: st.skewYDeg + tr.skewYDeg,
+          anchorX: tr.anchorX,
+          anchorY: tr.anchorY,
           opacity: nextOp,
           clipX0: st.clipX0,
           clipY0: st.clipY0,
           clipX1: st.clipX1,
           clipY1: st.clipY1,
         };
-        let (nextSt, hasArea) = match clip {
+        let (nextSt, hasArea) = match d.clip {
           Some(cr) ->
             if (cr.w <= 0.0 || cr.h <= 0.0) {
               (nextStBase, false)
@@ -1023,18 +966,8 @@ def renderNode(fb: FrameBuffer, st: RenderState, node: SceneNode): Void = {
           None -> (nextStBase, st.clipX0 < st.clipX1 && st.clipY0 < st.clipY1),
         };
         if (hasArea) {
-          let cur = cell children;
-          boundary loopDone {
-            for () {
-              match @cur {
-                Nil -> exit loopDone,
-                Cons(ch, rest) -> {
-                  renderNode(fb, nextSt, ch);
-                  cur <- rest
-                },
-              };
-              continue()
-            }
+          for ch in d.children {
+            renderNode(fb, nextSt, ch)
           }
         }
       },
@@ -1050,18 +983,8 @@ pub def renderScene(scene: Scene): FrameBuffer = {
   clearBuffer(pixels, w, h, scene.background);
   let fb = FrameBuffer { width: w, height: h, pixels: pixels };
   let st = rootRenderState(w, h);
-  let cur = cell scene.nodes;
-  boundary loopDone {
-    for () {
-      match @cur {
-        Nil -> exit loopDone,
-        Cons(nd, rest) -> {
-          renderNode(fb, st, nd);
-          cur <- rest
-        },
-      };
-      continue()
-    }
+  for nd in scene.nodes {
+    renderNode(fb, st, nd)
   };
   fb
 }

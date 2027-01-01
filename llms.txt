@@ -1,24 +1,26 @@
 # zoetrope — Compact API Reference (llms.txt)
 
 ## Modules
-- `zoetrope` (facade): re-exports all public APIs
-- `zoetrope.time.kernel`: verified `clampInt`, `clampFloat`, `clampUnit`, `interpolateProgress`, `lerpClamped`, `sequenceIsActive`, `sequenceLocalFrame`, `seriesNextCursor`, `staggerStartFrame`, `springElapsedSec`, `springClampPositive`, `springFinalize`
-- `zoetrope.time.easing`: `Easing` (`EaseLinear`, `EaseOutCubic`, `EaseInOutCubic`, `EaseOutQuint`, `EaseInOutQuint`, `EaseOutExpo`, `EaseOutBack`, `EaseInOutSine`, `EaseOutCirc`), `evalEasing(easing, t)`
-- `zoetrope.time.spring`: `SpringConfig`, `springSnappy()`, `springSmooth()`, `springBouncy()`, `springGentle()`, `spring(frame, fps, stiffness, damping, mass)`, `springDelayed(frame, delayFrames, fps, cfg)`
-- `zoetrope.time.timeline`: `Composition`, `composition(id, w, h, fps, frames)`, `Sequence`, `sequence(name, from, dur)`, `seqActive`, `seqLocalFrame`, `seqProgress`, `Series`, `seriesItem`, `buildSeries`, `seriesGet`, `Stagger`, `stagger`, `staggerFrame`, `staggerProgress`, `interpolate`, `interpolateLinear`, `interpolateEased`
-- `zoetrope.scene.color`: `Rgba`, `rgb`, `rgba`, `hex`, `withAlpha`, `mulOpacity`, `lerpColor`, `colObsidian*`, `colGlacier*`, `colPaper*`
-- `zoetrope.scene.geom`: `Point2`, `Rect2`, `Transform2D`, `pt`, `rect2`, `transformIdentity`, `transformTranslate`, `transformScaleAt`, `transformTranslateScaleAt`, verified `aabbIntersects`, `aabbOverlapArea`, `aabbOutOfCanvas`, `textOverflowsContainer`
-- `zoetrope.scene.node`: `Scene`, `SceneNode` (`NodeRect`, `NodeCircle`, `NodeLine`, `NodePath`, `NodeText`, `NodeRichText`, `NodeGroup`), `FontSans|FontMono|FontDisplay`, `AlignLeft|AlignCenter|AlignRight`, `hairline`, `softShadow`, `span`, `rectNode`, `rectCard`, `circleNode`, `lineNode`, `dashedLineNode`, `textNode`, `groupNode`, `canvasScene`
-- `zoetrope.scene.components`: `terminalComponent`, `codeBlockComponent`, `metricCardComponent`, `sparkLineComponent`, `horizontalBarsComponent`, `formatIntCommas`, `formatMetricValue`
+- `zoetrope` (facade): re-exports all public v2 Sidra Taste APIs
+- `zoetrope.time.kernel`: verified `clampInt`, `clampFloat`, `clampUnit`, `clampZoom`, `interpolateProgress`, `lerpClamped`, `sequenceIsActive`, `sequenceLocalFrame`, `seriesNextCursor`, `staggerStartFrame`, `springElapsedSec`, `springClampPositive`, `springFinalize`, `parabolicArcLift`, `clampSquashScale`, `shadowScaleFromHeight`
+- `zoetrope.time.easing`: `Easing` (`Linear`, `InQuad`, `OutQuad`, `InOutQuad`, `InCubic`, `OutCubic`, `InOutCubic`, `InQuart`, `OutQuart`, `InOutQuart`, `InQuint`, `OutQuint`, `InOutQuint`, `OutExpo`, `InOutExpo`, `OutBack`, `InOutSine`, `OutCirc`), `evalEasing`
+- `zoetrope.time.spring`: `SpringConfig`, `springSnappy()`, `springSmooth()`, `springBouncy()`, `springGentle()`, `spring`, `springWithConfig`, `springDelayed`
+- `zoetrope.time.timeline`: `Composition`, `FrameCtx` (`localFrame`, `globalFrame`, `localSec`, `fps`, `theme`, `withTheme`, `tween`, `tweenLinear`, `tweenF`, `springAt`, `springAtF`, `fadeEnvelope`, `fadeEnvelopeF`), `CueCtx` (`cueAt`, `cueAtFrame`, `cueTyping`), `Act`, `Story`, `act`, `named`, `overlap`, `gap`, `withAudio`, `seq`, `storyTotalFrames`, `storyComposition`, `storyAudioCues`, `storyKeyframes`, `renderStory`, `renderStoryWith`
+- `zoetrope.scene.color`: `Rgba`, `Palette`, `rgb`, `rgba`, `hex`, `transparent`, `alpha`, `fade`, `lerp`, `luma`, `obsidian()`, `paper()`, `zinc()`
+- `zoetrope.scene.geom`: `Point`, `Bounds`, `Transform`, `pt`, `bounds`, `inset`, `insetAll`, `insetSides`, `identity`, `translated`, `scaled`, `scaledAt`, `rotatedAt`, verified `aabbIntersects`, `aabbOverlapArea`, `aabbOutOfCanvas`, `textOverflowsContainer`, `chartVisibleBuckets`, `chartStepCeiling`
+- `zoetrope.scene.node`: `FontFamily` (`Sans|Mono|Display`), `FontWeight` (`Light|Regular|Medium|SemiBold|Bold|ExtraBold`), `TextAlign` (`Left|Center|Right`), `TextReveal` (`Full|Chars(Int)`), `InspectRole` (`Surface|Card`), `LineStyle` (`Solid|Dashed`), `SceneNode`, `Scene`, L1 `emit`/`collect`/`collectVec`, fluent `rect`/`card`/`circle`/`line`/`dashedLine`/`path`/`polygon`/`text`/`richText`/`layer`/`scene` + UFCS modifiers (`.id`, `.at`, `.radius`, `.pill`, `.fill`, `.color`, `.stroke`, `.hairline`, `.elevation`, `.sans`, `.mono`, `.display`, `.size`, `.weight`, `.align`, `.tracking`, `.lineHeight`, `.box`, `.reveal`, `.highlight`, `.translate`, `.scaleUniform`, `.rotateAt`, `.opacity`, `.clip`)
+- `zoetrope.scene.layout`: `vstack`, `hstack`, `vstackEmit`, `hstackEmit`, `padded`, `nodeExtent`, `emitBadge`, `emitBadgeRight`, `emitPulseDot`, `CamKey`/`CamPose`/`camKey`/`evalCamera`/`cameraTransform`/`withCamera`, `CursorAction`/`CursorKey`/`cursorMove`/`cursorHover`/`cursorClick`/`evalCursor`/`emitCursor`/`emitCursorRipple`
+- `zoetrope.scene.components`: `terminalComponent`, `codeBlockComponent`, `metricCardComponent`, `sparkLineComponent`, `horizontalBarsComponent`, `bezierConnectorComponent`, `stepLineComponent`, `verticalBarsComponent`, `loomMarkComponent`, `shuttleActorComponent`, `weaveThreadComponent`, `formatIntCommas`, `formatMetricValue`
 - `zoetrope.render.raster`: `renderScene(scene) -> FrameBuffer`
-- `zoetrope.render.png`: `encodeRgbaPng(rgba, w, h) -> Bytes`, `writeRgbaPng(path, rgba, w, h)`
+- `zoetrope.render.png`: `encodeRgbaPng`, `writeRgbaPng`, `samplePixelLuma`
 - `zoetrope.render.export`: `exportFramePng`, `exportMp4`, `exportGif`, `exportContactSheet`
-- `zoetrope.inspect.inspect`: `inspectScene(scene) -> FrameDiagnostic`, `inspectComposition(comp, sceneFn, frames, contactSheetOut) -> InspectionReport`, `reportToJson(report) -> String`
-- `zoetrope.audio.synth`: `AudioCue` (`CueKeyClick`, `CueSpringPop`, `CueWhoosh`, `CueChime`), `synthesizeWav(totalFrames, fps, cues) -> Bytes`, `writeWavFile`
+- `zoetrope.inspect.inspect`: `IssueCode` (`TextOverflow|TextOverlap|CardOverlap|OutOfBounds|BlankFrame|AllBlackFrame`), `inspectScene`, `inspectComposition`, `reportToJson`
+- `zoetrope.audio.synth`: `Sound` (`KeyClick|Pop|Whoosh|Chime|Boing|Note`), `AudioCue`, `keyClick`, `pop`, `whoosh`, `chime`, `boing`, `note`, `vol`, `atFrame`, `synthesizeWav`, `writeWavFile`
+- `zoetrope.web.canvas`: `renderSceneToWebCanvas`, `webClampFrame`, `webFrameFromTimeMs`, `webBackingDim`, `webAlignCode`, `transformToMatrix`
 
 ## CLI
 - `zoetrope list`
-- `zoetrope render <dev-launch|social-card> [--mp4 <path>] [--gif <path>] [--frame <n> --png <path>]`
-- `zoetrope inspect <dev-launch|social-card> [--frames f0,f1,...] [--contact-sheet <path>] [--json-out <path>]`
-- `zoetrope contact-sheet <dev-launch|social-card> [--frames f0,f1,...] [--cols 4] [--thumb-w 420] -o <path>`
+- `zoetrope render <dev-launch|social-card|loom-shuttle-weave|tamp-launch> [--mp4 <path>] [--gif <path>] [--frame <n> --png <path>]`
+- `zoetrope inspect <dev-launch|social-card|loom-shuttle-weave|tamp-launch> [--frames f0,f1,...] [--contact-sheet <path>] [--json-out <path>]`
+- `zoetrope contact-sheet <dev-launch|social-card|loom-shuttle-weave|tamp-launch> [--frames f0,f1,...] [--cols 4] [--thumb-w 420] -o <path>`
 - `zoetrope demos [--out-dir <dir>]`

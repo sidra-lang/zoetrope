@@ -1,27 +1,22 @@
-// High-Level Developer & Social Components (`zoetrope.scene.components`).
-// Built 100% declaratively out of core `SceneNode` primitives + verified timeline math.
+// High-Level Developer, Chart & Brand Components (`zoetrope.scene.components`).
+// Built 100% declaratively with L1 `std.eff.Emit`, UFCS fluent builders, and zero sentinels.
 
 use std.option.{Option, Some, None}
 use std.show.{show}
 use std.math.{isFinite, abs}
 use std.vec.{Vec, vecNew, vecPush, vecLen, vecAt, vecToList}
 use zoetrope.time.kernel.{clampInt, clampFloat, clampUnit, clampSquashScale, shadowScaleFromHeight}
-use zoetrope.scene.color.{
-  Rgba, rgb, rgba, transparent, withAlpha,
-  colObsidianSurface, colObsidianElevated, colObsidianHairline, colObsidianText,
-  colObsidianSubtle, colObsidianDim, colGlacierCobalt, colGlacierIce,
-  colDarkEmerald, colDarkAmber, colDarkRose, colDarkViolet
-}
+use zoetrope.scene.color.{Rgba, rgb, rgba, alpha, obsidian}
 use zoetrope.scene.geom.{
-  Point2, Rect2, Transform2D, pt, rect2, transformIdentity,
-  chartVisibleBuckets, chartStepCeiling
+  Point, Bounds, Transform, pt, bounds, identity, chartVisibleBuckets, chartStepCeiling
 }
 use zoetrope.scene.node.{
-  SceneNode, NodeRect, NodeCircle, NodeLine, NodePath, NodeText, NodeRichText, NodeGroup,
-  FontFamily, FontSans, FontMono, FontDisplay,
-  TextAlign, AlignLeft, AlignCenter, AlignRight,
-  Stroke, Shadow, TextSpan, stroke, hairline, softShadow, span,
-  rectNode, rectCard, circleNode, lineNode, dashedLineNode, textNode, groupNode
+  SceneNode, Sans, Mono, Display, Regular, Medium, SemiBold, Bold, FontWeight,
+  Left, Center, Right, Shadow, TextSpan, softShadow, span,
+  emit, rect, card, circle, line, dashedLine, path, polygon, text, richText, layer,
+  id, at, radius, pill, fill, fillOpt, color, stroke, strokeOpt, hairline,
+  shadow, shadowOpt, elevation, family, sans, mono, display, size, weight, align,
+  lineHeight, maxWidth, box, translate, clip, transform
 }
 use zoetrope.render.font.{measureTextLine, utf8TakeChars, utf8CharCount}
 
@@ -40,7 +35,7 @@ pub data TerminalLine {
     text: String,
     color: Rgba,
     appearFrame: Int,
-    weight: Int,
+    weight: FontWeight,
   },
   TerminalRichOutput {
     spans: List TextSpan,
@@ -61,171 +56,99 @@ pub data TerminalSpec {
   showCursor: Bool,
 }
 
-/// Build a sleek macOS-style terminal window with progressive command typing,
+/// Build a macOS-style terminal window with progressive command typing,
 /// blinking block cursor, and staggered colored output lines.
 pub def terminalComponent(spec: TerminalSpec, frame: Int, fps: Int): SceneNode = {
+  let pal = obsidian();
   let safeFps = if (fps < 1) 60 else fps;
-  let children: Vec SceneNode = vecNew();
   let titleBarH = 44.0;
   let padX = 28.0;
   let padTop = titleBarH + 24.0;
 
-  // Window shell with soft elevation shadow + 1px hairline border.
-  vecPush(children, rectCard(
-    spec.id + ".shell",
-    0.0, 0.0, spec.w, spec.h, 16.0,
-    colObsidianSurface(),
-    Some(hairline(rgba(255, 255, 255, 34))),
-    Some(softShadow(26.0, 44.0, 128))
-  ));
+  layer(spec.id, () -> {
+    // Window shell with soft elevation shadow + 1px hairline border.
+    card(spec.w, spec.h).id(spec.id + ".shell").radius(16.0)
+    .fill(pal.surface).hairline(rgba(255, 255, 255, 34))
+    .elevation(26.0, 44.0, 128).emit();
 
-  // Subtle titlebar surface & hairline divider.
-  vecPush(children, rectNode(
-    spec.id + ".titlebar",
-    1.0, 1.0, spec.w - 2.0, titleBarH - 1.0, 15.0,
-    colObsidianElevated(),
-    None,
-    None
-  ));
-  // Square off bottom of titlebar cleanly.
-  vecPush(children, rectNode(
-    spec.id + ".titlebar_flat",
-    1.0, titleBarH - 15.0, spec.w - 2.0, 15.0, 0.0,
-    colObsidianElevated(),
-    None,
-    None
-  ));
-  vecPush(children, lineNode(
-    spec.id + ".divider",
-    1.0, titleBarH, spec.w - 1.0, titleBarH,
-    rgba(255, 255, 255, 20), 1.0
-  ));
+    // Titlebar surface & hairline divider.
+    rect(spec.w - 2.0, titleBarH - 1.0).id(spec.id + ".titlebar").at(1.0, 1.0)
+    .radius(15.0).fill(pal.elevated).emit();
+    rect(spec.w - 2.0, 15.0).id(spec.id + ".titlebar_flat").at(1.0, titleBarH - 15.0)
+    .fill(pal.elevated).emit();
+    line(1.0, titleBarH, spec.w - 1.0, titleBarH).id(spec.id + ".divider")
+    .stroke(rgba(255, 255, 255, 20), 1.0).emit();
 
-  // macOS traffic lights (restrained flat circles).
-  let dotY = titleBarH * 0.5;
-  vecPush(children, circleNode(spec.id + ".dot_r", 24.0, dotY, 6.0, rgb(235, 97, 89), None));
-  vecPush(children, circleNode(spec.id + ".dot_y", 44.0, dotY, 6.0, rgb(238, 186, 65), None));
-  vecPush(children, circleNode(spec.id + ".dot_g", 64.0, dotY, 6.0, rgb(86, 194, 96), None));
+    // macOS traffic lights.
+    let dotY = titleBarH * 0.5;
+    circle(6.0).id(spec.id + ".dot_r").at(24.0, dotY).fill(rgb(235, 97, 89)).emit();
+    circle(6.0).id(spec.id + ".dot_y").at(44.0, dotY).fill(rgb(238, 186, 65)).emit();
+    circle(6.0).id(spec.id + ".dot_g").at(64.0, dotY).fill(rgb(86, 194, 96)).emit();
 
-  // Centered window title.
-  vecPush(children, textNode(
-    spec.id + ".title",
-    spec.w * 0.5, 13.0,
-    spec.title, FontMono, 14.0, 500, colObsidianDim(), AlignCenter
-  ));
+    text(spec.title).id(spec.id + ".title").at(spec.w * 0.5, 13.0)
+    .mono().size(14.0).weight(Medium).color(pal.dim).align(Center).emit();
 
-  // Terminal body lines.
-  let lineStep = spec.fontSize * spec.lineHeight;
-  let curY = cell padTop;
-  let curLine = cell spec.lines;
-  let idx = cell 0;
-  let cursorX = cell padX;
-  let cursorY = cell padTop;
-  let cursorActive = cell false;
+    // Terminal body lines.
+    let lineStep = spec.fontSize * spec.lineHeight;
+    let curY = cell padTop;
+    let idx = cell 0;
+    let cursorX = cell padX;
+    let cursorY = cell padTop;
+    let cursorActive = cell false;
 
-  boundary loopDone {
-    for () {
-      match @curLine {
-        Nil -> exit loopDone,
-        Cons(ln, rest) -> {
-          let y = @curY;
-          match ln {
-            TerminalCommand { prompt, command, startFrame, charsPerSec } -> {
-              if (frame >= startFrame) {
-                let elapsedSec = intToFloat(frame - startFrame) / intToFloat(safeFps);
-                let totalChars = utf8CharCount(command);
-                let shown = clampInt(floatToInt(elapsedSec * charsPerSec), 0, totalChars);
-                let visibleCmd = utf8TakeChars(command, shown);
-                let spans = Cons(
-                  span(prompt, colGlacierCobalt(), 600),
-                  Cons(span(visibleCmd, colObsidianText(), 500), Nil)
-                );
-                vecPush(children, NodeRichText {
-                  id: spec.id + ".cmd_" + show(@idx),
-                  x: padX,
-                  y: y,
-                  spans: spans,
-                  family: FontMono,
-                  size: spec.fontSize,
-                  tracking: 0.0,
-                  maxWidth: spec.w - padX * 2.0,
-                });
-                let pm = measureTextLine(prompt, FontMono, spec.fontSize, 600, 0.0);
-                let cm = measureTextLine(visibleCmd, FontMono, spec.fontSize, 500, 0.0);
-                cursorX <- padX + pm.width + cm.width + 3.0;
-                cursorY <- y + 2.0;
-                cursorActive <- true;
-                curY <- y + lineStep
-              }
-            },
-            TerminalOutput { text, color, appearFrame, weight } -> {
-              if (frame >= appearFrame) {
-                vecPush(children, NodeText {
-                  id: spec.id + ".out_" + show(@idx),
-                  x: padX,
-                  y: y,
-                  maxWidth: spec.w - padX * 2.0,
-                  maxHeight: lineStep * 1.4,
-                  text: text,
-                  family: FontMono,
-                  size: spec.fontSize,
-                  weight: weight,
-                  tracking: 0.0,
-                  lineHeight: spec.lineHeight,
-                  color: color,
-                  align: AlignLeft,
-                  revealChars: -1,
-                  highlightWord: "",
-                  highlightColor: color,
-                  highlightBg: None,
-                });
-                curY <- y + lineStep
-              }
-            },
-            TerminalRichOutput { spans, appearFrame } -> {
-              if (frame >= appearFrame) {
-                vecPush(children, NodeRichText {
-                  id: spec.id + ".rich_" + show(@idx),
-                  x: padX,
-                  y: y,
-                  spans: spans,
-                  family: FontMono,
-                  size: spec.fontSize,
-                  tracking: 0.0,
-                  maxWidth: spec.w - padX * 2.0,
-                });
-                curY <- y + lineStep
-              }
-            },
-          };
-          idx <- @idx + 1;
-          curLine <- rest
+    for ln in spec.lines {
+      let y = @curY;
+      match ln {
+        TerminalCommand { prompt, command, startFrame, charsPerSec } -> {
+          if (frame >= startFrame) {
+            let elapsedSec = intToFloat(frame - startFrame) / intToFloat(safeFps);
+            let totalChars = utf8CharCount(command);
+            let shown = clampInt(floatToInt(elapsedSec * charsPerSec), 0, totalChars);
+            let visibleCmd = utf8TakeChars(command, shown);
+            richText([
+              span(prompt, pal.accent, SemiBold),
+              span(visibleCmd, pal.text, Medium),
+            ]).id(spec.id + ".cmd_" + show(@idx)).at(padX, y)
+            .mono().size(spec.fontSize).maxWidth(spec.w - padX * 2.0).emit();
+            let pm = measureTextLine(prompt, Mono, spec.fontSize, SemiBold, 0.0);
+            let cm = measureTextLine(visibleCmd, Mono, spec.fontSize, Medium, 0.0);
+            cursorX <- padX + pm.width + cm.width + 3.0;
+            cursorY <- y + 2.0;
+            cursorActive <- true;
+            curY <- y + lineStep
+          }
+        },
+        TerminalOutput { text: outText, color: outCol, appearFrame, weight: outWt } -> {
+          if (frame >= appearFrame) {
+            text(outText).id(spec.id + ".out_" + show(@idx)).at(padX, y)
+            .box(spec.w - padX * 2.0, lineStep * 1.4)
+            .mono().size(spec.fontSize).weight(outWt).lineHeight(spec.lineHeight)
+            .color(outCol).align(Left).emit();
+            curY <- y + lineStep
+          }
+        },
+        TerminalRichOutput { spans, appearFrame } -> {
+          if (frame >= appearFrame) {
+            richText(spans).id(spec.id + ".rich_" + show(@idx)).at(padX, y)
+            .mono().size(spec.fontSize).maxWidth(spec.w - padX * 2.0).emit();
+            curY <- y + lineStep
+          }
         },
       };
-      continue()
+      idx <- @idx + 1
+    };
+
+    if (spec.showCursor && @cursorActive && ((frame % 36) < 22)) {
+      rect(10.0, spec.fontSize * 1.05).id(spec.id + ".cursor")
+      .at(@cursorX, @cursorY).radius(2.0).fill(pal.accent).emit()
     }
-  };
-
-  // Blinking crisp vertical block cursor.
-  if (spec.showCursor && @cursorActive && ((frame % 36) < 22)) {
-    vecPush(children, rectNode(
-      spec.id + ".cursor",
-      @cursorX, @cursorY, 10.0, spec.fontSize * 1.05, 2.0,
-      colGlacierCobalt(), None, None
-    ))
-  };
-
-  groupNode(
-    spec.id,
-    Transform2D { ..transformIdentity(), tx: spec.x, ty: spec.y },
-    1.0,
-    Some(rect2(-60.0, -60.0, spec.w + 120.0, spec.h + 140.0)),
-    vecToList(children)
-  )
+  })
+  .translate(spec.x, spec.y)
+  .clip(bounds(-60.0, -60.0, spec.w + 120.0, spec.h + 140.0))
 }
 
 // ============================================================================
-// 2. CodeBlock Component (Lightweight Syntax Coloring + Diff / Line Highlight)
+// 2. CodeBlock Component (Syntax Coloring + Diff / Line Highlight)
 // ============================================================================
 
 pub data DiffMark {
@@ -249,7 +172,7 @@ pub data CodeBlockSpec {
   filename: String,
   lines: List CodeLine,
   fontSize: Float,
-  visibleLines: Int, // < 0 means all lines
+  visibleLines: Option Int,
 }
 
 def isIdentChar(b: Int): Bool =
@@ -257,69 +180,68 @@ def isIdentChar(b: Int): Bool =
 
 def isKeyword(tok: String): Bool =
   tok == "def" || tok == "pub" || tok == "verified" || tok == "let" || tok == "if"
-  || tok == "else" || tok == "match" || tok == "data" || tok == "use" || tok == "while"
+  || tok == "else" || tok == "match" || tok == "data" || tok == "use" || tok == "for"
   || tok == "requires" || tok == "ensures" || tok == "fn" || tok == "return" || tok == "const"
 
 def isTypeWord(tok: String): Bool =
   strLen(tok) > 0 && (strByteAt(tok, 0) >= 65 && strByteAt(tok, 0) <= 90)
 
 /// Lightweight pure-Sidra code syntax highlighter producing `List TextSpan`.
-pub def tokenizeCodeLine(line: String): List TextSpan = {
+pub def tokenizeCodeLine(lineStr: String): List TextSpan = {
+  let pal = obsidian();
   let out: Vec TextSpan = vecNew();
-  let n = strLen(line);
+  let n = strLen(lineStr);
   let i = cell 0;
   for () {
     if (@i < n) {
-      let b = strByteAt(line, @i) & 255;
-      if (b == 47 && (@i + 1) < n && strByteAt(line, @i + 1) == 47) {
-        // Line comment `// ...`
-        vecPush(out, span(strSlice(line, @i, n), colObsidianDim(), 400));
+      let b = strByteAt(lineStr, @i) & 255;
+      if (b == 47 && (@i + 1) < n && strByteAt(lineStr, @i + 1) == 47) {
+        vecPush(out, span(strSlice(lineStr, @i, n), pal.dim, Regular));
         i <- n
       } else if (b == 34) {
-        // String literal `"..."`
         let start = @i;
         i <- @i + 1;
         for () {
-          if (@i < n && strByteAt(line, @i) != 34) {
+          if (@i < n && strByteAt(lineStr, @i) != 34) {
             i <- @i + 1;
             continue()
           }
         };
         if (@i < n) i <- @i + 1;
-        vecPush(out, span(strSlice(line, start, @i), colDarkEmerald(), 500))
+        vecPush(out, span(strSlice(lineStr, start, @i), pal.emerald, Medium))
       } else if (b >= 48 && b <= 57) {
         let start = @i;
         boundary loopDone {
           for () {
             if (@i < n) {
-              let c = strByteAt(line, @i) & 255;
+              let c = strByteAt(lineStr, @i) & 255;
               if ((c >= 48 && c <= 57) || c == 46) i <- @i + 1 else exit loopDone;
               continue()
             }
           }
         };
-        vecPush(out, span(strSlice(line, start, @i), colDarkAmber(), 500))
+        vecPush(out, span(strSlice(lineStr, start, @i), pal.amber, Medium))
       } else if (isIdentChar(b)) {
         let start = @i;
         for () {
-          if (@i < n && isIdentChar(strByteAt(line, @i) & 255)) {
+          if (@i < n && isIdentChar(strByteAt(lineStr, @i) & 255)) {
             i <- @i + 1;
             continue()
           }
         };
-        let tok = strSlice(line, start, @i);
+        let tok = strSlice(lineStr, start, @i);
         let (col, wt) = if (isKeyword(tok)) {
-          (colGlacierCobalt(), 600)
+          (pal.accent, SemiBold)
         } else if (isTypeWord(tok)) {
-          (colDarkViolet(), 500)
+          (pal.violet, Medium)
         } else {
-          (colObsidianText(), 400)
+          (pal.text, Regular)
         };
         vecPush(out, span(tok, col, wt))
       } else {
         let start = @i;
         i <- @i + 1;
-        vecPush(out, span(strSlice(line, start, @i), colObsidianSubtle(), 400))
+        vecPush(out, span(strSlice(lineStr, start, @i), pal.muted, Regular))
       };
       continue()
     }
@@ -328,80 +250,46 @@ pub def tokenizeCodeLine(line: String): List TextSpan = {
 }
 
 pub def codeBlockComponent(spec: CodeBlockSpec): SceneNode = {
-  let children: Vec SceneNode = vecNew();
+  let pal = obsidian();
   let headerH = 38.0;
   let lineH = spec.fontSize * 1.55;
 
-  vecPush(children, rectCard(
-    spec.id + ".card",
-    0.0, 0.0, spec.w, spec.h, 14.0,
-    colObsidianSurface(),
-    Some(hairline(colObsidianHairline())),
-    Some(softShadow(20.0, 36.0, 110))
-  ));
-  vecPush(children, textNode(
-    spec.id + ".file",
-    20.0, 11.0, spec.filename, FontMono, 13.0, 500, colObsidianDim(), AlignLeft
-  ));
-  vecPush(children, lineNode(
-    spec.id + ".sep", 1.0, headerH, spec.w - 1.0, headerH, rgba(255, 255, 255, 18), 1.0
-  ));
+  layer(spec.id, () -> {
+    card(spec.w, spec.h).id(spec.id + ".card").radius(14.0)
+    .fill(pal.surface).hairline(pal.hairline).elevation(20.0, 36.0, 110).emit();
+    text(spec.filename).id(spec.id + ".file").at(20.0, 11.0)
+    .mono().size(13.0).weight(Medium).color(pal.dim).align(Left).emit();
+    line(1.0, headerH, spec.w - 1.0, headerH).id(spec.id + ".sep")
+    .stroke(rgba(255, 255, 255, 18), 1.0).emit();
 
-  let cur = cell spec.lines;
-  let idx = cell 0;
-  boundary loopDone {
-    for () {
-      if (spec.visibleLines >= 0 && @idx >= spec.visibleLines) exit loopDone;
-      match @cur {
-        Nil -> exit loopDone,
-        Cons(cl, rest) -> {
-          let y = headerH + 14.0 + intToFloat(@idx) * lineH;
-          let (bgOpt, marker, markerCol) = match cl.diff {
-            DiffNone -> (None, " ", colObsidianDim()),
-            DiffAdd -> (Some(rgba(52, 211, 153, 24)), "+", colDarkEmerald()),
-            DiffRemove -> (Some(rgba(248, 113, 113, 24)), "-", colDarkRose()),
-            DiffHighlight -> (Some(rgba(76, 141, 255, 26)), "›", colGlacierCobalt()),
-          };
-          match bgOpt {
-            Some(bg) -> vecPush(children, rectNode(
-              spec.id + ".bg_" + show(@idx),
-              1.0, y - 3.0, spec.w - 2.0, lineH, 0.0, bg, None, None
-            )),
-            None -> (),
-          };
-          vecPush(children, textNode(
-            spec.id + ".ln_" + show(@idx),
-            28.0, y, show(@idx + 1), FontMono, spec.fontSize * 0.85, 400, colObsidianDim(), AlignRight
-          ));
-          vecPush(children, textNode(
-            spec.id + ".mk_" + show(@idx),
-            42.0, y, marker, FontMono, spec.fontSize, 600, markerCol, AlignLeft
-          ));
-          vecPush(children, NodeRichText {
-            id: spec.id + ".code_" + show(@idx),
-            x: 60.0,
-            y: y,
-            spans: tokenizeCodeLine(cl.text),
-            family: FontMono,
-            size: spec.fontSize,
-            tracking: 0.0,
-            maxWidth: spec.w - 76.0,
-          });
-          idx <- @idx + 1;
-          cur <- rest
-        },
+    let idx = cell 0;
+    for cl in spec.lines {
+      let withinLimit = match spec.visibleLines {
+        Some(lim) -> @idx < lim,
+        None -> true,
       };
-      continue()
+      if (!withinLimit) break;
+      let y = headerH + 14.0 + intToFloat(@idx) * lineH;
+      let (bgOpt, marker, markerCol) = match cl.diff {
+        DiffNone -> (None, " ", pal.dim),
+        DiffAdd -> (Some(rgba(52, 211, 153, 24)), "+", pal.emerald),
+        DiffRemove -> (Some(rgba(248, 113, 113, 24)), "-", pal.rose),
+        DiffHighlight -> (Some(rgba(76, 141, 255, 26)), "›", pal.accent),
+      };
+      match bgOpt {
+        Some(bg) -> rect(spec.w - 2.0, lineH).id(spec.id + ".bg_" + show(@idx))
+        .at(1.0, y - 3.0).fill(bg).emit(),
+        None -> (),
+      };
+      text(show(@idx + 1)).id(spec.id + ".ln_" + show(@idx)).at(28.0, y)
+      .mono().size(spec.fontSize * 0.85).weight(Regular).color(pal.dim).align(Right).emit();
+      text(marker).id(spec.id + ".mk_" + show(@idx)).at(42.0, y)
+      .mono().size(spec.fontSize).weight(SemiBold).color(markerCol).align(Left).emit();
+      richText(tokenizeCodeLine(cl.text)).id(spec.id + ".code_" + show(@idx))
+      .at(60.0, y).mono().size(spec.fontSize).maxWidth(spec.w - 76.0).emit();
+      idx <- @idx + 1
     }
-  };
-
-  groupNode(
-    spec.id,
-    Transform2D { ..transformIdentity(), tx: spec.x, ty: spec.y },
-    1.0,
-    None,
-    vecToList(children)
-  )
+  }).translate(spec.x, spec.y)
 }
 
 // ============================================================================
@@ -481,63 +369,34 @@ pub def metricCardComponent(spec: MetricCardSpec): SceneNode = {
   let currentVal = spec.startValue + (spec.endValue - spec.startValue) * p;
   let formatted = spec.prefix + formatMetricValue(currentVal, spec.decimals) + spec.suffix;
 
-  let children: Vec SceneNode = vecNew();
-  vecPush(children, rectCard(
-    spec.id + ".card",
-    0.0, 0.0, spec.w, spec.h, 16.0,
-    spec.bg,
-    Some(hairline(spec.border)),
-    spec.shadow
-  ));
+  layer(spec.id, () -> {
+    card(spec.w, spec.h).id(spec.id + ".card").radius(16.0)
+    .fill(spec.bg).hairline(spec.border).shadowOpt(spec.shadow).emit();
 
-  // Top label
-  vecPush(children, textNode(
-    spec.id + ".label",
-    24.0, 22.0, spec.label, FontSans, 16.0, 500, spec.labelColor, AlignLeft
-  ));
+    text(spec.label).id(spec.id + ".label").at(24.0, 22.0)
+    .sans().size(16.0).weight(Medium).color(spec.labelColor).align(Left).emit();
 
-  // Optional delta pill on top-right
-  if (strLen(spec.deltaText) > 0) {
-    let dm = measureTextLine(spec.deltaText, FontMono, 14.0, 600, 0.0);
-    let pillW = dm.width + 20.0;
-    let pillX = spec.w - 24.0 - pillW;
-    vecPush(children, rectNode(
-      spec.id + ".delta_bg",
-      pillX, 18.0, pillW, 26.0, 13.0,
-      spec.deltaBg, None, None
-    ));
-    vecPush(children, textNode(
-      spec.id + ".delta",
-      pillX + pillW * 0.5, 22.0,
-      spec.deltaText, FontMono, 14.0, 600, spec.accentColor, AlignCenter
-    ))
-  };
+    if (strLen(spec.deltaText) > 0) {
+      let dm = measureTextLine(spec.deltaText, Mono, 14.0, SemiBold, 0.0);
+      let pillW = dm.width + 20.0;
+      let pillX = spec.w - 24.0 - pillW;
+      rect(pillW, 26.0).id(spec.id + ".delta_bg").at(pillX, 18.0).pill().fill(spec.deltaBg).emit();
+      text(spec.deltaText).id(spec.id + ".delta").at(pillX + pillW * 0.5, 22.0)
+      .mono().size(14.0).weight(SemiBold).color(spec.accentColor).align(Center).emit()
+    };
 
-  // Hero number
-  vecPush(children, textNode(
-    spec.id + ".value",
-    24.0, 62.0, formatted, FontDisplay, 48.0, 700, spec.valueColor, AlignLeft
-  ));
+    text(formatted).id(spec.id + ".value").at(24.0, 62.0)
+    .display().size(48.0).weight(Bold).color(spec.valueColor).align(Left).emit();
 
-  // Sublabel
-  if (strLen(spec.sublabel) > 0) {
-    vecPush(children, textNode(
-      spec.id + ".sub",
-      24.0, spec.h - 36.0, spec.sublabel, FontSans, 15.0, 400, spec.labelColor, AlignLeft
-    ))
-  };
-
-  groupNode(
-    spec.id,
-    Transform2D { ..transformIdentity(), tx: spec.x, ty: spec.y },
-    1.0,
-    None,
-    vecToList(children)
-  )
+    if (strLen(spec.sublabel) > 0) {
+      text(spec.sublabel).id(spec.id + ".sub").at(24.0, spec.h - 36.0)
+      .sans().size(15.0).weight(Regular).color(spec.labelColor).align(Left).emit()
+    }
+  }).translate(spec.x, spec.y)
 }
 
 // ============================================================================
-// 4. SparkChart Component (Animated Progressive Line Chart & Staggered Bar Chart)
+// 4. SparkChart & Horizontal Bar Chart Components
 // ============================================================================
 
 pub data SparkLineSpec {
@@ -549,7 +408,7 @@ pub data SparkLineSpec {
   values: List Float,
   minVal: Float,
   maxVal: Float,
-  progress: Float, // 0.0 .. 1.0 smooth progressive trace
+  progress: Float,
   lineColor: Rgba,
   fillTint: Option Rgba,
   gridColor: Rgba,
@@ -557,110 +416,71 @@ pub data SparkLineSpec {
   showDot: Bool,
 }
 
-/// Build an animated smooth progressive sparkline chart with optional flat area tint,
-/// subtle hairline horizontal guides, and live tip indicator dot.
 pub def sparkLineComponent(spec: SparkLineSpec): SceneNode = {
-  let children: Vec SceneNode = vecNew();
   let vals: Vec Float = vecNew();
-  let cur = cell spec.values;
-  boundary loopDone {
-    for () {
-      match @cur {
-        Nil -> exit loopDone,
-        Cons(v, rest) -> { vecPush(vals, v); cur <- rest },
-      };
-      continue()
-    }
+  for v in spec.values {
+    vecPush(vals, v)
   };
   let n = vecLen(vals);
-
-  // Subtle 3-line horizontal reference grid (0%, 50%, 100%).
-  vecPush(children, dashedLineNode(spec.id + ".g0", 0.0, 0.0, spec.w, 0.0, spec.gridColor, 1.0));
-  vecPush(children, dashedLineNode(spec.id + ".g1", 0.0, spec.h * 0.5, spec.w, spec.h * 0.5, spec.gridColor, 1.0));
-  vecPush(children, lineNode(spec.id + ".g2", 0.0, spec.h, spec.w, spec.h, spec.gridColor, 1.0));
-
   let p = clampUnit(spec.progress);
   let spanVal = if (spec.maxVal > spec.minVal) spec.maxVal - spec.minVal else 1.0;
 
-  if (n >= 2 && p > 0.001) {
-    let segTotal = intToFloat(n - 1);
-    let targetF = p * segTotal;
-    let fullIdx = clampInt(floatToInt(targetF), 0, n - 1);
-    let frac = clampUnit(targetF - intToFloat(fullIdx));
+  layer(spec.id, () -> {
+    dashedLine(0.0, 0.0, spec.w, 0.0).id(spec.id + ".g0").stroke(spec.gridColor, 1.0).emit();
+    dashedLine(0.0, spec.h * 0.5, spec.w, spec.h * 0.5).id(spec.id + ".g1").stroke(spec.gridColor, 1.0).emit();
+    line(0.0, spec.h, spec.w, spec.h).id(spec.id + ".g2").stroke(spec.gridColor, 1.0).emit();
 
-    let linePts: Vec Point2 = vecNew();
-    for (i = 0) {
-      if (i <= fullIdx) {
-        let vx = (intToFloat(i) / segTotal) * spec.w;
-        let norm = clampUnit((vecAt(vals, i) - spec.minVal) / spanVal);
-        let vy = spec.h * (1.0 - norm);
-        vecPush(linePts, pt(vx, vy));
-        continue(i + 1)
+    if (n >= 2 && p > 0.001) {
+      let segTotal = intToFloat(n - 1);
+      let targetF = p * segTotal;
+      let fullIdx = clampInt(floatToInt(targetF), 0, n - 1);
+      let frac = clampUnit(targetF - intToFloat(fullIdx));
+
+      let linePts: Vec Point = vecNew();
+      for (i = 0) {
+        if (i <= fullIdx) {
+          let vx = (intToFloat(i) / segTotal) * spec.w;
+          let norm = clampUnit((vecAt(vals, i) - spec.minVal) / spanVal);
+          vecPush(linePts, pt(vx, spec.h * (1.0 - norm)));
+          continue(i + 1)
+        }
+      };
+
+      if (fullIdx < n - 1 && frac > 0.001) {
+        let x0 = (intToFloat(fullIdx) / segTotal) * spec.w;
+        let x1 = (intToFloat(fullIdx + 1) / segTotal) * spec.w;
+        let y0 = spec.h * (1.0 - clampUnit((vecAt(vals, fullIdx) - spec.minVal) / spanVal));
+        let y1 = spec.h * (1.0 - clampUnit((vecAt(vals, fullIdx + 1) - spec.minVal) / spanVal));
+        vecPush(linePts, pt(x0 + (x1 - x0) * frac, y0 + (y1 - y0) * frac))
+      };
+
+      let ptList = vecToList(linePts);
+      let tip = vecAt(linePts, vecLen(linePts) - 1);
+
+      match spec.fillTint {
+        Some(tint) -> {
+          let areaPts: Vec Point = vecNew();
+          for (k = 0) {
+            if (k < vecLen(linePts)) {
+              vecPush(areaPts, vecAt(linePts, k));
+              continue(k + 1)
+            }
+          };
+          vecPush(areaPts, pt(tip.x, spec.h));
+          vecPush(areaPts, pt(0.0, spec.h));
+          polygon(vecToList(areaPts)).id(spec.id + ".area").fill(tint).emit()
+        },
+        None -> (),
+      };
+
+      path(ptList).id(spec.id + ".line").stroke(spec.lineColor, spec.lineWidth).emit();
+
+      if (spec.showDot) {
+        circle(9.0).id(spec.id + ".tip_ring").at(tip.x, tip.y).fill(spec.lineColor.alpha(0.20)).emit();
+        circle(4.5).id(spec.id + ".tip_dot").at(tip.x, tip.y).fill(spec.lineColor).emit()
       }
-    };
-
-    // Smooth fractional tip point along the active segment (silky 60fps trace).
-    if (fullIdx < n - 1 && frac > 0.001) {
-      let x0 = (intToFloat(fullIdx) / segTotal) * spec.w;
-      let x1 = (intToFloat(fullIdx + 1) / segTotal) * spec.w;
-      let y0 = spec.h * (1.0 - clampUnit((vecAt(vals, fullIdx) - spec.minVal) / spanVal));
-      let y1 = spec.h * (1.0 - clampUnit((vecAt(vals, fullIdx + 1) - spec.minVal) / spanVal));
-      vecPush(linePts, pt(x0 + (x1 - x0) * frac, y0 + (y1 - y0) * frac))
-    };
-
-    let ptList = vecToList(linePts);
-    let tip = vecAt(linePts, vecLen(linePts) - 1);
-
-    // Optional flat translucent area under curve.
-    match spec.fillTint {
-      Some(tint) -> {
-        let areaPts: Vec Point2 = vecNew();
-        for (k = 0) {
-          if (k < vecLen(linePts)) {
-            vecPush(areaPts, vecAt(linePts, k));
-            continue(k + 1)
-          }
-        };
-        vecPush(areaPts, pt(tip.x, spec.h));
-        vecPush(areaPts, pt(0.0, spec.h));
-        vecPush(children, NodePath {
-          id: spec.id + ".area",
-          points: vecToList(areaPts),
-          closed: true,
-          fill: Some(tint),
-          stroke: None,
-        })
-      },
-      None -> (),
-    };
-
-    // Main anti-aliased polyline.
-    vecPush(children, NodePath {
-      id: spec.id + ".line",
-      points: ptList,
-      closed: false,
-      fill: None,
-      stroke: Some(stroke(spec.lineColor, spec.lineWidth)),
-    });
-
-    // Clean active tip indicator (outer halo ring + crisp dot).
-    if (spec.showDot) {
-      vecPush(children, circleNode(
-        spec.id + ".tip_ring", tip.x, tip.y, 9.0, withAlpha(spec.lineColor, 0.20), None
-      ));
-      vecPush(children, circleNode(
-        spec.id + ".tip_dot", tip.x, tip.y, 4.5, spec.lineColor, None
-      ))
     }
-  };
-
-  groupNode(
-    spec.id,
-    Transform2D { ..transformIdentity(), tx: spec.x, ty: spec.y },
-    1.0,
-    None,
-    vecToList(children)
-  )
+  }).translate(spec.x, spec.y)
 }
 
 pub data BarItem {
@@ -668,7 +488,7 @@ pub data BarItem {
   value: Float,
   valueLabel: String,
   color: Rgba,
-  progress: Float, // 0..1 individual bar spring progress
+  progress: Float,
 } : Eq
 
 pub data HorizontalBarsSpec {
@@ -685,68 +505,39 @@ pub data HorizontalBarsSpec {
   trackColor: Rgba,
 }
 
-/// Horizontal comparison bar chart (ideal for performance benchmarks).
 pub def horizontalBarsComponent(spec: HorizontalBarsSpec): SceneNode = {
-  let children: Vec SceneNode = vecNew();
   let maxV = if (spec.maxValue > 0.0001) spec.maxValue else 1.0;
   let labelW = 190.0;
   let valW = 110.0;
   let trackX = labelW + 16.0;
   let trackW = if (spec.w - trackX - valW - 12.0 > 40.0) spec.w - trackX - valW - 12.0 else 40.0;
 
-  let cur = cell spec.bars;
-  let idx = cell 0;
-  boundary loopDone {
-    for () {
-      match @cur {
-        Nil -> exit loopDone,
-        Cons(b, rest) -> {
-          let rowY = intToFloat(@idx) * (spec.barHeight + spec.rowGap);
-          let fillFrac = clampUnit(b.value / maxV) * clampFloat(b.progress, 0.0, 1.05);
-          let fillW = clampFloat(trackW * fillFrac, 0.0, trackW);
+  layer(spec.id, () -> {
+    let idx = cell 0;
+    for b in spec.bars {
+      let rowY = intToFloat(@idx) * (spec.barHeight + spec.rowGap);
+      let fillFrac = clampUnit(b.value / maxV) * clampFloat(b.progress, 0.0, 1.05);
+      let fillW = clampFloat(trackW * fillFrac, 0.0, trackW);
 
-          vecPush(children, textNode(
-            spec.id + ".lbl_" + show(@idx),
-            0.0, rowY + (spec.barHeight - 20.0) * 0.5,
-            b.label, FontSans, 18.0, 500, spec.labelColor, AlignLeft
-          ));
-          vecPush(children, rectNode(
-            spec.id + ".trk_" + show(@idx),
-            trackX, rowY, trackW, spec.barHeight, 7.0,
-            spec.trackColor, None, None
-          ));
-          if (fillW > 2.0) {
-            vecPush(children, rectNode(
-              spec.id + ".bar_" + show(@idx),
-              trackX, rowY, fillW, spec.barHeight, 7.0,
-              b.color, None, None
-            ))
-          };
-          vecPush(children, textNode(
-            spec.id + ".val_" + show(@idx),
-            spec.w, rowY + (spec.barHeight - 20.0) * 0.5,
-            b.valueLabel, FontMono, 17.0, 600, spec.valueColor, AlignRight
-          ));
-
-          idx <- @idx + 1;
-          cur <- rest
-        },
+      text(b.label).id(spec.id + ".lbl_" + show(@idx))
+      .at(0.0, rowY + (spec.barHeight - 20.0) * 0.5)
+      .sans().size(18.0).weight(Medium).color(spec.labelColor).align(Left).emit();
+      rect(trackW, spec.barHeight).id(spec.id + ".trk_" + show(@idx))
+      .at(trackX, rowY).radius(7.0).fill(spec.trackColor).emit();
+      if (fillW > 2.0) {
+        rect(fillW, spec.barHeight).id(spec.id + ".bar_" + show(@idx))
+        .at(trackX, rowY).radius(7.0).fill(b.color).emit()
       };
-      continue()
+      text(b.valueLabel).id(spec.id + ".val_" + show(@idx))
+      .at(spec.w, rowY + (spec.barHeight - 20.0) * 0.5)
+      .mono().size(17.0).weight(SemiBold).color(spec.valueColor).align(Right).emit();
+      idx <- @idx + 1
     }
-  };
-
-  groupNode(
-    spec.id,
-    Transform2D { ..transformIdentity(), tx: spec.x, ty: spec.y },
-    1.0,
-    None,
-    vecToList(children)
-  )
+  }).translate(spec.x, spec.y)
 }
 
 // ============================================================================
-// 5. Cubic Bezier Fan-Out Connector (Router -> Parallel Workers)
+// 5. Cubic Bezier Fan-Out Connector
 // ============================================================================
 
 pub data BezierConnectorSpec {
@@ -755,9 +546,9 @@ pub data BezierConnectorSpec {
   y0: Float,
   x1: Float,
   y1: Float,
-  verticalCurve: Bool, // true: vertical tangents (top -> bottom fan-out); false: horizontal
-  progress: Float, // 0.0 .. 1.0 progressive path trace
-  pulseT: Float, // < 0 disables traveling pulse dot; 0.0 .. 1.0 position along curve
+  verticalCurve: Bool,
+  progress: Float,
+  pulse: Option Float,
   lineColor: Rgba,
   pulseColor: Rgba,
   lineWidth: Float,
@@ -765,7 +556,7 @@ pub data BezierConnectorSpec {
 }
 
 /// Evaluate a cubic Bezier curve point at `t in [0.0, 1.0]`.
-pub def evalCubicBezier(p0: Point2, p1: Point2, p2: Point2, p3: Point2, t: Float): Point2 = {
+pub def evalCubicBezier(p0: Point, p1: Point, p2: Point, p3: Point, t: Float): Point = {
   let u = clampUnit(t);
   let inv = 1.0 - u;
   let inv2 = inv * inv;
@@ -778,58 +569,49 @@ pub def evalCubicBezier(p0: Point2, p1: Point2, p2: Point2, p3: Point2, t: Float
   )
 }
 
-/// Build an anti-aliased smooth S-curve hairline connector with progressive trace
-/// and optional traveling data pulse dot.
 pub def bezierConnectorComponent(spec: BezierConnectorSpec): SceneNode = {
   let p = clampUnit(spec.progress);
-  let children: Vec SceneNode = vecNew();
-  if (p > 0.002) {
-    let p0 = pt(spec.x0, spec.y0);
-    let p3 = pt(spec.x1, spec.y1);
-    let (p1, p2) = if (spec.verticalCurve) {
-      let midY = (spec.y0 + spec.y1) * 0.5;
-      (pt(spec.x0, midY), pt(spec.x1, midY))
-    } else {
-      let midX = (spec.x0 + spec.x1) * 0.5;
-      (pt(midX, spec.y0), pt(midX, spec.y1))
-    };
-    let steps = 28;
-    let pts: Vec Point2 = vecNew();
-    for (i = 0) {
-      if (i <= steps) {
-        let t = (intToFloat(i) / intToFloat(steps)) * p;
-        vecPush(pts, evalCubicBezier(p0, p1, p2, p3, t));
-        continue(i + 1)
+  layer(spec.id, () -> {
+    if (p > 0.002) {
+      let p0 = pt(spec.x0, spec.y0);
+      let p3 = pt(spec.x1, spec.y1);
+      let (p1, p2) = if (spec.verticalCurve) {
+        let midY = (spec.y0 + spec.y1) * 0.5;
+        (pt(spec.x0, midY), pt(spec.x1, midY))
+      } else {
+        let midX = (spec.x0 + spec.x1) * 0.5;
+        (pt(midX, spec.y0), pt(midX, spec.y1))
+      };
+      let steps = 28;
+      let pts: Vec Point = vecNew();
+      for (i = 0) {
+        if (i <= steps) {
+          let t = (intToFloat(i) / intToFloat(steps)) * p;
+          vecPush(pts, evalCubicBezier(p0, p1, p2, p3, t));
+          continue(i + 1)
+        }
+      };
+      path(vecToList(pts)).id(spec.id + ".curve").stroke(spec.lineColor, spec.lineWidth).emit();
+      if (spec.showEndpoints) {
+        circle(3.0).id(spec.id + ".src").at(spec.x0, spec.y0).fill(spec.lineColor).emit();
+        if (p >= 0.96) {
+          circle(3.5).id(spec.id + ".dst").at(spec.x1, spec.y1).fill(spec.pulseColor).emit()
+        }
+      };
+      match spec.pulse {
+        Some(pulseT) if (pulseT >= 0.0 && pulseT <= p && p > 0.15) -> {
+          let pos = evalCubicBezier(p0, p1, p2, p3, pulseT);
+          circle(7.0).id(spec.id + ".pulse_halo").at(pos.x, pos.y).fill(spec.pulseColor.alpha(0.24)).emit();
+          circle(3.2).id(spec.id + ".pulse_dot").at(pos.x, pos.y).fill(spec.pulseColor).emit()
+        },
+        _ -> (),
       }
-    };
-    vecPush(children, NodePath {
-      id: spec.id + ".curve",
-      points: vecToList(pts),
-      closed: false,
-      fill: None,
-      stroke: Some(stroke(spec.lineColor, spec.lineWidth)),
-    });
-    if (spec.showEndpoints) {
-      vecPush(children, circleNode(spec.id + ".src", spec.x0, spec.y0, 3.0, spec.lineColor, None));
-      if (p >= 0.96) {
-        vecPush(children, circleNode(spec.id + ".dst", spec.x1, spec.y1, 3.5, spec.pulseColor, None))
-      }
-    };
-    if (spec.pulseT >= 0.0 && spec.pulseT <= p && p > 0.15) {
-      let pos = evalCubicBezier(p0, p1, p2, p3, spec.pulseT);
-      vecPush(children, circleNode(
-        spec.id + ".pulse_halo", pos.x, pos.y, 7.0, withAlpha(spec.pulseColor, 0.24), None
-      ));
-      vecPush(children, circleNode(
-        spec.id + ".pulse_dot", pos.x, pos.y, 3.2, spec.pulseColor, None
-      ))
     }
-  };
-  groupNode(spec.id, transformIdentity(), 1.0, None, vecToList(children))
+  })
 }
 
 // ============================================================================
-// 6. Architectural Step-Line Concurrency Chart (`stepLineComponent`)
+// 6. Architectural Step-Line Concurrency Chart
 // ============================================================================
 
 pub data StepLineSpec {
@@ -839,9 +621,9 @@ pub data StepLineSpec {
   w: Float,
   h: Float,
   values: List Int,
-  peakOverride: Int, // <= 0 uses max of values
-  progress: Float, // 0.0 .. 1.0 progressive left-to-right trace
-  activeIdx: Int, // < 0 disables linked vertical crosshair
+  peakOverride: Option Int,
+  progress: Float,
+  activeIdx: Option Int,
   lineColor: Rgba,
   fillTint: Rgba,
   gridColor: Rgba,
@@ -851,29 +633,19 @@ pub data StepLineSpec {
   xLabels: List String,
 }
 
-/// Build an architectural flat step-line chart with solid translucent fill,
-/// verified Y-axis ceiling (`chartStepCeiling`), and optional linked scrub crosshair.
 pub def stepLineComponent(spec: StepLineSpec): SceneNode = {
-  let children: Vec SceneNode = vecNew();
   let vals: Vec Int = vecNew();
   let maxVal = cell 0;
-  let cur = cell spec.values;
-  boundary loopDone {
-    for () {
-      match @cur {
-        Nil -> exit loopDone,
-        Cons(v, rest) -> {
-          let cv = clampInt(v, 0, 10000);
-          if (cv > @maxVal) maxVal <- cv;
-          vecPush(vals, cv);
-          cur <- rest
-        },
-      };
-      continue()
-    }
+  for v in spec.values {
+    let cv = clampInt(v, 0, 10000);
+    if (cv > @maxVal) maxVal <- cv;
+    vecPush(vals, cv)
   };
   let n = vecLen(vals);
-  let rawPeak = if (spec.peakOverride > 0) clampInt(spec.peakOverride, 0, 10000) else @maxVal;
+  let rawPeak = match spec.peakOverride {
+    Some(ov) if (ov > 0) -> clampInt(ov, 0, 10000),
+    _ -> @maxVal,
+  };
   let yTopInt = chartStepCeiling(rawPeak);
   let yTop = intToFloat(yTopInt);
 
@@ -887,121 +659,90 @@ pub def stepLineComponent(spec: StepLineSpec): SceneNode = {
   let plotH = if (spec.h - padT - padB > 24.0) spec.h - padT - padB else 24.0;
   let plotBot = plotY + plotH;
 
-  // Horizontal hairline guides (0, mid, top) + monospace Y labels.
   let midInt = yTopInt / 2;
   let y0 = plotBot;
   let yMid = plotBot - (intToFloat(midInt) / yTop) * plotH;
   let yMax = plotY;
-  vecPush(children, lineNode(spec.id + ".g0", plotX, y0, plotX + plotW, y0, spec.gridColor, 1.0));
-  vecPush(children, dashedLineNode(spec.id + ".g1", plotX, yMid, plotX + plotW, yMid, spec.gridColor, 1.0));
-  vecPush(children, dashedLineNode(spec.id + ".g2", plotX, yMax, plotX + plotW, yMax, spec.gridColor, 1.0));
-  vecPush(children, textNode(spec.id + ".yl0", plotX - 12.0, y0 - 7.0, "0", FontMono, 12.0, 500, spec.labelColor, AlignRight));
-  vecPush(children, textNode(spec.id + ".yl1", plotX - 12.0, yMid - 7.0, show(midInt), FontMono, 12.0, 500, spec.labelColor, AlignRight));
-  vecPush(children, textNode(spec.id + ".yl2", plotX - 12.0, yMax - 7.0, show(yTopInt), FontMono, 12.0, 500, spec.labelColor, AlignRight));
 
   let p = clampUnit(spec.progress);
   let permille = clampInt(floatToInt(p * 1000.0 + 0.5), 0, 1000);
   let visCount = chartVisibleBuckets(clampInt(n, 0, 10000), permille);
 
-  if (n > 0 && visCount > 0) {
-    let slotW = plotW / intToFloat(n);
+  layer(spec.id, () -> {
+    line(plotX, y0, plotX + plotW, y0).id(spec.id + ".g0").stroke(spec.gridColor, 1.0).emit();
+    dashedLine(plotX, yMid, plotX + plotW, yMid).id(spec.id + ".g1").stroke(spec.gridColor, 1.0).emit();
+    dashedLine(plotX, yMax, plotX + plotW, yMax).id(spec.id + ".g2").stroke(spec.gridColor, 1.0).emit();
+    text("0").id(spec.id + ".yl0").at(plotX - 12.0, y0 - 7.0).mono().size(12.0).weight(Medium).color(spec.labelColor).align(Right).emit();
+    text(show(midInt)).id(spec.id + ".yl1").at(plotX - 12.0, yMid - 7.0).mono().size(12.0).weight(Medium).color(spec.labelColor).align(Right).emit();
+    text(show(yTopInt)).id(spec.id + ".yl2").at(plotX - 12.0, yMax - 7.0).mono().size(12.0).weight(Medium).color(spec.labelColor).align(Right).emit();
 
-    // Single seamless closed polygon for the flat translucent area fill (zero vertical seams).
-    if (spec.fillTint.a > 0) {
-      let areaPts: Vec Point2 = vecNew();
-      vecPush(areaPts, pt(plotX, plotBot));
-      for (ai = 0) {
-        if (ai < visCount) {
-          let av = vecAt(vals, ai);
-          let ax0 = plotX + intToFloat(ai) * slotW;
-          let ax1 = ax0 + slotW;
-          let ay = plotBot - clampFloat((intToFloat(av) / yTop) * plotH, 0.0, plotH);
-          vecPush(areaPts, pt(ax0, ay));
-          vecPush(areaPts, pt(ax1, ay));
-          continue(ai + 1)
+    if (n > 0 && visCount > 0) {
+      let slotW = plotW / intToFloat(n);
+      if (spec.fillTint.a > 0) {
+        let areaPts: Vec Point = vecNew();
+        vecPush(areaPts, pt(plotX, plotBot));
+        for (ai = 0) {
+          if (ai < visCount) {
+            let av = vecAt(vals, ai);
+            let ax0 = plotX + intToFloat(ai) * slotW;
+            let ax1 = ax0 + slotW;
+            let ay = plotBot - clampFloat((intToFloat(av) / yTop) * plotH, 0.0, plotH);
+            vecPush(areaPts, pt(ax0, ay));
+            vecPush(areaPts, pt(ax1, ay));
+            continue(ai + 1)
+          }
+        };
+        vecPush(areaPts, pt(plotX + intToFloat(visCount) * slotW, plotBot));
+        polygon(vecToList(areaPts)).id(spec.id + ".area").fill(spec.fillTint).emit()
+      };
+
+      for (prevY = plotBot, hasPrev = false, i = 0) {
+        if (i < visCount) {
+          let v = vecAt(vals, i);
+          let x0 = plotX + intToFloat(i) * slotW;
+          let x1 = x0 + slotW;
+          let y = plotBot - clampFloat((intToFloat(v) / yTop) * plotH, 0.0, plotH);
+          if (hasPrev && ((prevY - y) > 0.4 || (y - prevY) > 0.4)) {
+            line(x0, prevY, x0, y).id(spec.id + ".rise_" + show(i)).stroke(spec.lineColor, spec.lineWidth).emit()
+          };
+          line(x0, y, x1, y).id(spec.id + ".step_" + show(i)).stroke(spec.lineColor, spec.lineWidth).emit();
+          continue(y, true, i + 1)
         }
       };
-      let endX = plotX + intToFloat(visCount) * slotW;
-      vecPush(areaPts, pt(endX, plotBot));
-      vecPush(children, NodePath {
-        id: spec.id + ".area",
-        points: vecToList(areaPts),
-        closed: true,
-        fill: Some(spec.fillTint),
-        stroke: None,
-      })
-    };
 
-    for (prevY = plotBot, hasPrev = false, i = 0) {
-      if (i < visCount) {
-        let v = vecAt(vals, i);
-        let x0 = plotX + intToFloat(i) * slotW;
-        let x1 = x0 + slotW;
-        let y = plotBot - clampFloat((intToFloat(v) / yTop) * plotH, 0.0, plotH);
-        if (hasPrev && ((prevY - y) > 0.4 || (y - prevY) > 0.4)) {
-          vecPush(children, lineNode(
-            spec.id + ".rise_" + show(i),
-            x0, prevY, x0, y, spec.lineColor, spec.lineWidth
-          ))
-        };
-        vecPush(children, lineNode(
-          spec.id + ".step_" + show(i),
-          x0, y, x1, y, spec.lineColor, spec.lineWidth
-        ));
-        continue(y, true, i + 1)
+      match spec.activeIdx {
+        Some(aIdx) if (aIdx >= 0 && aIdx < visCount) -> {
+          let av = vecAt(vals, aIdx);
+          let cx = plotX + (intToFloat(aIdx) + 0.5) * slotW;
+          let cy = plotBot - clampFloat((intToFloat(av) / yTop) * plotH, 0.0, plotH);
+          line(cx, plotY, cx, plotBot).id(spec.id + ".xhair").stroke(spec.crosshairColor, 1.2).emit();
+          circle(9.0).id(spec.id + ".xhalo").at(cx, cy).fill(spec.lineColor.alpha(0.24)).emit();
+          circle(4.5).id(spec.id + ".xdot").at(cx, cy).fill(spec.lineColor).emit()
+        },
+        _ -> (),
       }
     };
 
-    // Optional linked crosshair & active marker dot.
-    if (spec.activeIdx >= 0 && spec.activeIdx < visCount) {
-      let av = vecAt(vals, spec.activeIdx);
-      let cx = plotX + (intToFloat(spec.activeIdx) + 0.5) * slotW;
-      let cy = plotBot - clampFloat((intToFloat(av) / yTop) * plotH, 0.0, plotH);
-      vecPush(children, lineNode(spec.id + ".xhair", cx, plotY, cx, plotBot, spec.crosshairColor, 1.2));
-      vecPush(children, circleNode(spec.id + ".xhalo", cx, cy, 9.0, withAlpha(spec.lineColor, 0.24), None));
-      vecPush(children, circleNode(spec.id + ".xdot", cx, cy, 4.5, spec.lineColor, None))
-    }
-  };
-
-  // Optional X-axis labels.
-  let xVec: Vec String = vecNew();
-  let xlCur = cell spec.xLabels;
-  boundary loopExit {
-    for () {
-      match @xlCur {
-        Nil -> exit loopExit,
-        Cons(lbl, rest) -> { vecPush(xVec, lbl); xlCur <- rest },
-      };
-      continue()
-    }
-  };
-  let xn = vecLen(xVec);
-  if (xn >= 2) {
-    for (xi = 0) {
-      if (xi < xn) {
-        let frac = intToFloat(xi) / intToFloat(xn - 1);
-        let lx = plotX + frac * plotW;
-        let align = if (xi == 0) AlignLeft else if (xi == xn - 1) AlignRight else AlignCenter;
-        vecPush(children, textNode(
-          spec.id + ".xl_" + show(xi),
-          lx, plotBot + 10.0, vecAt(xVec, xi), FontMono, 12.0, 400, spec.labelColor, align
-        ));
-        continue(xi + 1)
+    let xVec: Vec String = vecNew();
+    for lbl in spec.xLabels { vecPush(xVec, lbl) };
+    let xn = vecLen(xVec);
+    if (xn >= 2) {
+      for (xi = 0) {
+        if (xi < xn) {
+          let frac = intToFloat(xi) / intToFloat(xn - 1);
+          let lx = plotX + frac * plotW;
+          let al = if (xi == 0) Left else if (xi == xn - 1) Right else Center;
+          text(vecAt(xVec, xi)).id(spec.id + ".xl_" + show(xi)).at(lx, plotBot + 10.0)
+          .mono().size(12.0).weight(Regular).color(spec.labelColor).align(al).emit();
+          continue(xi + 1)
+        }
       }
     }
-  };
-
-  groupNode(
-    spec.id,
-    Transform2D { ..transformIdentity(), tx: spec.x, ty: spec.y },
-    1.0,
-    None,
-    vecToList(children)
-  )
+  }).translate(spec.x, spec.y)
 }
 
 // ============================================================================
-// 7. Synchronized Vertical Column Bar Chart (`verticalBarsComponent`)
+// 7. Synchronized Vertical Column Bar Chart
 // ============================================================================
 
 pub data VerticalBarsSpec {
@@ -1012,8 +753,8 @@ pub data VerticalBarsSpec {
   h: Float,
   values: List Float,
   maxVal: Float,
-  progress: Float, // 0.0 .. 1.0 progressive left-to-right growth
-  activeIdx: Int, // < 0 disables linked vertical crosshair & active highlight
+  progress: Float,
+  activeIdx: Option Int,
   barColor: Rgba,
   highlightColor: Rgba,
   gridColor: Rgba,
@@ -1022,20 +763,10 @@ pub data VerticalBarsSpec {
   xLabels: List String,
 }
 
-/// Build a synchronized vertical bar chart (e.g. token output rate `tok/s`)
-/// with flat rounded-top bars, horizontal guides, and linked scrub crosshair.
 pub def verticalBarsComponent(spec: VerticalBarsSpec): SceneNode = {
-  let children: Vec SceneNode = vecNew();
   let vals: Vec Float = vecNew();
-  let cur = cell spec.values;
-  boundary loopDone {
-    for () {
-      match @cur {
-        Nil -> exit loopDone,
-        Cons(v, rest) -> { vecPush(vals, if (v > 0.0) v else 0.0); cur <- rest },
-      };
-      continue()
-    }
+  for v in spec.values {
+    vecPush(vals, if (v > 0.0) v else 0.0)
   };
   let n = vecLen(vals);
   let yTop = if (spec.maxVal > 1.0) spec.maxVal else 100.0;
@@ -1050,224 +781,157 @@ pub def verticalBarsComponent(spec: VerticalBarsSpec): SceneNode = {
   let plotH = if (spec.h - padT - padB > 24.0) spec.h - padT - padB else 24.0;
   let plotBot = plotY + plotH;
 
-  // Horizontal hairline guides (0, mid, top) + Y labels.
   let y0 = plotBot;
   let yMid = plotY + plotH * 0.5;
   let yMax = plotY;
-  vecPush(children, lineNode(spec.id + ".g0", plotX, y0, plotX + plotW, y0, spec.gridColor, 1.0));
-  vecPush(children, dashedLineNode(spec.id + ".g1", plotX, yMid, plotX + plotW, yMid, spec.gridColor, 1.0));
-  vecPush(children, dashedLineNode(spec.id + ".g2", plotX, yMax, plotX + plotW, yMax, spec.gridColor, 1.0));
-  vecPush(children, textNode(spec.id + ".yl0", plotX - 12.0, y0 - 7.0, "0", FontMono, 12.0, 500, spec.labelColor, AlignRight));
-  vecPush(children, textNode(spec.id + ".yl1", plotX - 12.0, yMid - 7.0, show(floatToInt(yTop * 0.5 + 0.5)), FontMono, 12.0, 500, spec.labelColor, AlignRight));
-  vecPush(children, textNode(spec.id + ".yl2", plotX - 12.0, yMax - 7.0, show(floatToInt(yTop + 0.5)), FontMono, 12.0, 500, spec.labelColor, AlignRight));
-
   let p = clampUnit(spec.progress);
   let permille = clampInt(floatToInt(p * 1000.0 + 0.5), 0, 1000);
   let visCount = chartVisibleBuckets(clampInt(n, 0, 10000), permille);
 
-  if (n > 0 && visCount > 0) {
-    let slotW = plotW / intToFloat(n);
-    let gapW = clampFloat(slotW * 0.28, 3.0, 14.0);
-    let barW = if (slotW - gapW > 4.0) slotW - gapW else 4.0;
-    for (i = 0) {
-      if (i < visCount) {
-        // Smooth staggered per-bar height rise; scaled to 0.86 so every bar reaches 100% at progress == 1.0.
-        let barStart = (intToFloat(i) / intToFloat(n)) * 0.86;
-        let localGrow = clampUnit((p - barStart) / 0.14);
-        let v = vecAt(vals, i);
-        let bh = clampFloat((v / yTop) * plotH * localGrow, 0.0, plotH);
-        if (bh > 1.0) {
-          let bx = plotX + intToFloat(i) * slotW + (slotW - barW) * 0.5;
-          let by = plotBot - bh;
-          let isHi = (spec.activeIdx >= 0 && i == spec.activeIdx);
-          let col = if (isHi) spec.highlightColor else spec.barColor;
-          vecPush(children, rectNode(
-            spec.id + ".bar_" + show(i),
-            bx, by, barW, bh, 4.0, col, None, None
-          ))
-        };
-        continue(i + 1)
+  layer(spec.id, () -> {
+    line(plotX, y0, plotX + plotW, y0).id(spec.id + ".g0").stroke(spec.gridColor, 1.0).emit();
+    dashedLine(plotX, yMid, plotX + plotW, yMid).id(spec.id + ".g1").stroke(spec.gridColor, 1.0).emit();
+    dashedLine(plotX, yMax, plotX + plotW, yMax).id(spec.id + ".g2").stroke(spec.gridColor, 1.0).emit();
+    text("0").id(spec.id + ".yl0").at(plotX - 12.0, y0 - 7.0).mono().size(12.0).weight(Medium).color(spec.labelColor).align(Right).emit();
+    text(show(floatToInt(yTop * 0.5 + 0.5))).id(spec.id + ".yl1").at(plotX - 12.0, yMid - 7.0).mono().size(12.0).weight(Medium).color(spec.labelColor).align(Right).emit();
+    text(show(floatToInt(yTop + 0.5))).id(spec.id + ".yl2").at(plotX - 12.0, yMax - 7.0).mono().size(12.0).weight(Medium).color(spec.labelColor).align(Right).emit();
+
+    if (n > 0 && visCount > 0) {
+      let slotW = plotW / intToFloat(n);
+      let gapW = clampFloat(slotW * 0.28, 3.0, 14.0);
+      let barW = if (slotW - gapW > 4.0) slotW - gapW else 4.0;
+      for (i = 0) {
+        if (i < visCount) {
+          let barStart = (intToFloat(i) / intToFloat(n)) * 0.86;
+          let localGrow = clampUnit((p - barStart) / 0.14);
+          let v = vecAt(vals, i);
+          let bh = clampFloat((v / yTop) * plotH * localGrow, 0.0, plotH);
+          if (bh > 1.0) {
+            let bx = plotX + intToFloat(i) * slotW + (slotW - barW) * 0.5;
+            let by = plotBot - bh;
+            let isHi = match spec.activeIdx { Some(ai) -> i == ai, None -> false };
+            let col = if (isHi) spec.highlightColor else spec.barColor;
+            rect(barW, bh).id(spec.id + ".bar_" + show(i)).at(bx, by).radius(4.0).fill(col).emit()
+          };
+          continue(i + 1)
+        }
+      };
+
+      match spec.activeIdx {
+        Some(aIdx) if (aIdx >= 0 && aIdx < visCount) -> {
+          let cx = plotX + (intToFloat(aIdx) + 0.5) * slotW;
+          line(cx, plotY, cx, plotBot).id(spec.id + ".xhair").stroke(spec.crosshairColor, 1.2).emit()
+        },
+        _ -> (),
       }
     };
 
-    // Optional linked vertical crosshair.
-    if (spec.activeIdx >= 0 && spec.activeIdx < visCount) {
-      let cx = plotX + (intToFloat(spec.activeIdx) + 0.5) * slotW;
-      vecPush(children, lineNode(spec.id + ".xhair", cx, plotY, cx, plotBot, spec.crosshairColor, 1.2))
-    }
-  };
-
-  // Optional X-axis labels.
-  let xVec: Vec String = vecNew();
-  let xlCur = cell spec.xLabels;
-  boundary loopExit {
-    for () {
-      match @xlCur {
-        Nil -> exit loopExit,
-        Cons(lbl, rest) -> { vecPush(xVec, lbl); xlCur <- rest },
-      };
-      continue()
-    }
-  };
-  let xn = vecLen(xVec);
-  if (xn >= 2) {
-    for (xi = 0) {
-      if (xi < xn) {
-        let frac = intToFloat(xi) / intToFloat(xn - 1);
-        let lx = plotX + frac * plotW;
-        let align = if (xi == 0) AlignLeft else if (xi == xn - 1) AlignRight else AlignCenter;
-        vecPush(children, textNode(
-          spec.id + ".xl_" + show(xi),
-          lx, plotBot + 10.0, vecAt(xVec, xi), FontMono, 12.0, 400, spec.labelColor, align
-        ));
-        continue(xi + 1)
+    let xVec: Vec String = vecNew();
+    for lbl in spec.xLabels { vecPush(xVec, lbl) };
+    let xn = vecLen(xVec);
+    if (xn >= 2) {
+      for (xi = 0) {
+        if (xi < xn) {
+          let frac = intToFloat(xi) / intToFloat(xn - 1);
+          let lx = plotX + frac * plotW;
+          let al = if (xi == 0) Left else if (xi == xn - 1) Right else Center;
+          text(vecAt(xVec, xi)).id(spec.id + ".xl_" + show(xi)).at(lx, plotBot + 10.0)
+          .mono().size(12.0).weight(Regular).color(spec.labelColor).align(al).emit();
+          continue(xi + 1)
+        }
       }
     }
-  };
-
-  groupNode(
-    spec.id,
-    Transform2D { ..transformIdentity(), tx: spec.x, ty: spec.y },
-    1.0,
-    None,
-    vecToList(children)
-  )
+  }).translate(spec.x, spec.y)
 }
 
 // ============================================================================
-// 8. Pure-SDF Loom Brand Shuttle Mark (`loomMarkComponent`)
+// 8. Pure-SDF Loom Brand Shuttle Mark
 // ============================================================================
 
 pub data LoomMarkSpec {
   id: String,
   cx: Float,
   cy: Float,
-  scale: Float, // canonical 26x22 shuttle units scaled by `scale`
-  weftProgress: Float, // 0.0 .. 1.0 progressive horizontal cobalt weft weave
-  blinkLid: Float, // 0.0 (open) .. 1.0 (closed micro-blink)
-  eyeDir: Float, // -1.0 .. 1.0 horizontal eye glance
-  bodyColor: Rgba, // #FAFAFA capsule body
-  eyeColor: Rgba, // #09090B punched-out eyes
-  weftColor: Rgba, // #60A5FA cobalt weft thread
-  warpColor: Rgba, // hairline vertical warp threads
-  canvasColor: Rgba, // background color for clean over/under weave knockout
-  showTile: Bool, // optional dark architectural tile behind shuttle
+  scale: Float,
+  weftProgress: Float,
+  blinkLid: Float,
+  eyeDir: Float,
+  bodyColor: Rgba,
+  eyeColor: Rgba,
+  weftColor: Rgba,
+  warpColor: Rgba,
+  canvasColor: Rgba,
+  showTile: Bool,
   tileBg: Rgba,
   tileBorder: Rgba,
   tileShadow: Option Shadow,
 }
 
-/// Pure-SDF vector recreation of Loom's iconic Shuttle mascot (canonical 26×22 grid):
-/// hairline vertical warps, woven over/under accent weft, crisp rounded capsule body,
-/// and two punched-out pill eyes with optional subtle blink & glance.
 pub def loomMarkComponent(spec: LoomMarkSpec): SceneNode = {
   let sc = clampFloat(spec.scale, 0.4, 24.0);
-  let children: Vec SceneNode = vecNew();
   let ox = spec.cx - 13.0 * sc;
   let oy = spec.cy - 11.0 * sc;
 
-  // Optional rounded square tile container (for hero emblem lockup).
-  if (spec.showTile) {
-    let tileSz = 38.0 * sc;
-    let tileR = 9.5 * sc;
-    vecPush(children, rectNode(
-      spec.id + ".tile",
-      spec.cx - tileSz * 0.5, spec.cy - tileSz * 0.5,
-      tileSz, tileSz, tileR,
-      spec.tileBg,
-      Some(hairline(spec.tileBorder)),
-      spec.tileShadow
-    ))
-  };
+  layer(spec.id, () -> {
+    if (spec.showTile) {
+      let tileSz = 38.0 * sc;
+      rect(tileSz, tileSz).id(spec.id + ".tile")
+      .at(spec.cx - tileSz * 0.5, spec.cy - tileSz * 0.5)
+      .radius(9.5 * sc).fill(spec.tileBg).hairline(spec.tileBorder)
+      .shadowOpt(spec.tileShadow).emit()
+    };
 
-  // Canonical Loom Shuttle coordinates (`loom/ui/src/brand/shuttle.sdr`):
-  let warpX0 = ox + 8.5 * sc;
-  let warpX1 = ox + 17.5 * sc;
-  let warpTop = oy + 2.2 * sc;
-  let warpBot = oy + 19.8 * sc;
-  let warpT = clampFloat(1.0 * sc, 1.0, 12.0);
-  let fellY = oy + 13.8 * sc;
-  let weftT = clampFloat(1.65 * sc, 1.2, 18.0);
-  let rowL = ox + 2.5 * sc;
-  let rowR = ox + 23.5 * sc;
-  let wp = clampUnit(spec.weftProgress);
-  let weftCurR = rowL + (rowR - rowL) * wp;
+    let warpX0 = ox + 8.5 * sc;
+    let warpX1 = ox + 17.5 * sc;
+    let warpTop = oy + 2.2 * sc;
+    let warpBot = oy + 19.8 * sc;
+    let warpT = clampFloat(1.0 * sc, 1.0, 12.0);
+    let fellY = oy + 13.8 * sc;
+    let weftT = clampFloat(1.65 * sc, 1.2, 18.0);
+    let rowL = ox + 2.5 * sc;
+    let rowR = ox + 23.5 * sc;
+    let weftCurR = rowL + (rowR - rowL) * clampUnit(spec.weftProgress);
 
-  // 1. Base horizontal accent weft.
-  if (weftCurR - rowL > 0.5) {
-    vecPush(children, rectNode(
-      spec.id + ".weft",
-      rowL - weftT * 0.5, fellY - weftT * 0.5,
-      (weftCurR - rowL) + weftT, weftT, weftT * 0.5,
-      spec.weftColor, None, None
-    ))
-  };
+    if (weftCurR - rowL > 0.5) {
+      rect((weftCurR - rowL) + weftT, weftT).id(spec.id + ".weft")
+      .at(rowL - weftT * 0.5, fellY - weftT * 0.5).pill().fill(spec.weftColor).emit()
+    };
 
-  // 2. Two hairline vertical warps.
-  vecPush(children, rectNode(
-    spec.id + ".warp0",
-    warpX0 - warpT * 0.5, warpTop, warpT, warpBot - warpTop, warpT * 0.5,
-    spec.warpColor, None, None
-  ));
-  vecPush(children, rectNode(
-    spec.id + ".warp1",
-    warpX1 - warpT * 0.5, warpTop, warpT, warpBot - warpTop, warpT * 0.5,
-    spec.warpColor, None, None
-  ));
+    rect(warpT, warpBot - warpTop).id(spec.id + ".warp0")
+    .at(warpX0 - warpT * 0.5, warpTop).pill().fill(spec.warpColor).emit();
+    rect(warpT, warpBot - warpTop).id(spec.id + ".warp1")
+    .at(warpX1 - warpT * 0.5, warpTop).pill().fill(spec.warpColor).emit();
 
-  // 3. True over/under weave knockout over warp 0 (matching `shWeftOver`).
-  if (weftCurR >= warpX0) {
-    let patchW = warpT + 2.2 * sc;
-    let koBg = if (spec.showTile) spec.tileBg else spec.canvasColor;
-    vecPush(children, rectNode(
-      spec.id + ".over_ko",
-      warpX0 - patchW * 0.5, fellY - weftT * 0.5 - 0.5,
-      patchW, weftT + 1.0, 0.0,
-      koBg, None, None
-    ));
-    vecPush(children, rectNode(
-      spec.id + ".over_weft",
-      warpX0 - patchW * 0.5, fellY - weftT * 0.5,
-      patchW, weftT, 0.0,
-      spec.weftColor, None, None
-    ))
-  };
+    if (weftCurR >= warpX0) {
+      let patchW = warpT + 2.2 * sc;
+      let koBg = if (spec.showTile) spec.tileBg else spec.canvasColor;
+      rect(patchW, weftT + 1.0).id(spec.id + ".over_ko")
+      .at(warpX0 - patchW * 0.5, fellY - weftT * 0.5 - 0.5).fill(koBg).emit();
+      rect(patchW, weftT).id(spec.id + ".over_weft")
+      .at(warpX0 - patchW * 0.5, fellY - weftT * 0.5).fill(spec.weftColor).emit()
+    };
 
-  // 4. Capsule shuttle body (14.8 x 8.8, full pill radius).
-  let bodyW = 14.8 * sc;
-  let bodyH = 8.8 * sc;
-  let bodyCx = ox + 13.0 * sc;
-  let bodyCy = oy + 10.6 * sc;
-  vecPush(children, rectNode(
-    spec.id + ".body",
-    bodyCx - bodyW * 0.5, bodyCy - bodyH * 0.5,
-    bodyW, bodyH, bodyH * 0.5,
-    spec.bodyColor, None, None
-  ));
+    let bodyW = 14.8 * sc;
+    let bodyH = 8.8 * sc;
+    let bodyCx = ox + 13.0 * sc;
+    let bodyCy = oy + 10.6 * sc;
+    rect(bodyW, bodyH).id(spec.id + ".body")
+    .at(bodyCx - bodyW * 0.5, bodyCy - bodyH * 0.5).pill().fill(spec.bodyColor).emit();
 
-  // 5. Two punched-out rounded eyes with subtle blink & glance.
-  let lid = clampUnit(spec.blinkLid);
-  let dir = clampFloat(spec.eyeDir, -1.0, 1.0);
-  let eyeGap = (4.2 - 0.4 * (if (dir < 0.0) 0.0 - dir else dir)) * sc;
-  let eyeW = (2.15 + 0.65 * lid) * sc;
-  let eyeHOpen = 2.85 * sc;
-  let minEyeH = clampFloat(0.55 * sc, 1.0, eyeHOpen);
-  let eyeH = clampFloat(eyeHOpen * (1.0 - lid), minEyeH, eyeHOpen);
-  let eyeR = (if (eyeW < eyeH) eyeW else eyeH) * 0.5;
-  let ecx = bodyCx + dir * 1.8 * sc;
-  let ecy = bodyCy - 0.2 * sc - eyeH * 0.5 + (eyeHOpen - eyeH) * 0.34;
-  vecPush(children, rectNode(
-    spec.id + ".eye_l",
-    ecx - eyeGap * 0.5 - eyeW * 0.5, ecy, eyeW, eyeH, eyeR,
-    spec.eyeColor, None, None
-  ));
-  vecPush(children, rectNode(
-    spec.id + ".eye_r",
-    ecx + eyeGap * 0.5 - eyeW * 0.5, ecy, eyeW, eyeH, eyeR,
-    spec.eyeColor, None, None
-  ));
-
-  groupNode(spec.id, transformIdentity(), 1.0, None, vecToList(children))
+    let lid = clampUnit(spec.blinkLid);
+    let dir = clampFloat(spec.eyeDir, -1.0, 1.0);
+    let eyeGap = (4.2 - 0.4 * abs(dir)) * sc;
+    let eyeW = (2.15 + 0.65 * lid) * sc;
+    let eyeHOpen = 2.85 * sc;
+    let minEyeH = clampFloat(0.55 * sc, 1.0, eyeHOpen);
+    let eyeH = clampFloat(eyeHOpen * (1.0 - lid), minEyeH, eyeHOpen);
+    let ecx = bodyCx + dir * 1.8 * sc;
+    let ecy = bodyCy - 0.2 * sc - eyeH * 0.5 + (eyeHOpen - eyeH) * 0.34;
+    rect(eyeW, eyeH).id(spec.id + ".eye_l")
+    .at(ecx - eyeGap * 0.5 - eyeW * 0.5, ecy).pill().fill(spec.eyeColor).emit();
+    rect(eyeW, eyeH).id(spec.id + ".eye_r")
+    .at(ecx + eyeGap * 0.5 - eyeW * 0.5, ecy).pill().fill(spec.eyeColor).emit()
+  })
 }
 
 // ============================================================================
@@ -1294,10 +958,6 @@ pub data ShuttleActorSpec {
   anchorBottom: Bool,
 }
 
-/// Expressive Pixar-style Loom Shuttle character primitive with:
-/// - Verified safe squash & stretch (`clampSquashScale`) + airborne pitch tilt (`rotDeg`),
-/// - Verified height-attenuated diffused elliptical ground shadow (`shadowScaleFromHeight`),
-/// - Full 2D target-tracking white pill eyes with 3D head-turn foreshortening & natural blink.
 pub def shuttleActorComponent(spec: ShuttleActorSpec): SceneNode = {
   let sc = clampFloat(spec.scale, 1.0, 24.0);
   let sx = clampSquashScale(spec.squashX);
@@ -1305,100 +965,59 @@ pub def shuttleActorComponent(spec: ShuttleActorSpec): SceneNode = {
   let bodyW = 14.8 * sc;
   let bodyH = 8.8 * sc;
 
-  let root: Vec SceneNode = vecNew();
-
-  // 1. Soft diffused contact shadow projected onto the stage floor (never rotates with body).
-  if (spec.showShadow) {
-    let shScale = shadowScaleFromHeight(spec.jumpHeight, 240.0);
-    let shW = bodyW * 0.84 * shScale * clampFloat(sx, 0.84, 1.20);
-    let shH = clampFloat(8.0 * shScale, 3.5, 14.0);
-    let shAlpha = clampInt(floatToInt(54.0 * shScale * shScale + 0.5), 8, 64);
-    let shBlur = 12.0 + (1.0 - shScale) * 20.0;
-    vecPush(root, rectNode(
-      spec.id + ".shadow",
-      spec.cx - shW * 0.5, spec.groundY - shH * 0.5,
-      shW, shH, shH * 0.5,
-      transparent(),
-      None,
-      Some(Shadow {
-        offsetX: 0.0,
-        offsetY: 0.0,
-        blur: shBlur,
-        spread: 0.0,
+  layer(spec.id, () -> {
+    if (spec.showShadow) {
+      let shScale = shadowScaleFromHeight(spec.jumpHeight, 240.0);
+      let shW = bodyW * 0.84 * shScale * clampFloat(sx, 0.84, 1.20);
+      let shH = clampFloat(8.0 * shScale, 3.5, 14.0);
+      let shAlpha = clampInt(floatToInt(54.0 * shScale * shScale + 0.5), 8, 64);
+      let shBlur = 12.0 + (1.0 - shScale) * 20.0;
+      rect(shW, shH).id(spec.id + ".shadow")
+      .at(spec.cx - shW * 0.5, spec.groundY - shH * 0.5).pill()
+      .shadow(Shadow {
+        offsetX: 0.0, offsetY: 0.0, blur: shBlur, spread: 0.0,
         color: rgba(15, 23, 42, shAlpha),
-      })
-    ))
-  };
+      }).emit()
+    };
 
-  // 2. Capsule body + expressive 2D gaze-tracking pill eyes inside transformed character rig.
-  let rig: Vec SceneNode = vecNew();
+    let anchorY = if (spec.anchorBottom) spec.cy + bodyH * 0.5 else spec.cy;
+    let rigTr = Transform {
+      tx: 0.0, ty: 0.0, sx: sx, sy: sy,
+      rotDeg: clampFloat(spec.tiltDeg, -45.0, 45.0),
+      skewXDeg: 0.0, skewYDeg: 0.0,
+      anchorX: spec.cx, anchorY: anchorY,
+    };
 
-  // Main rounded pill body
-  vecPush(rig, rectNode(
-    spec.id + ".body",
-    spec.cx - bodyW * 0.5, spec.cy - bodyH * 0.5,
-    bodyW, bodyH, bodyH * 0.5,
-    spec.bodyColor,
-    None,
-    None
-  ));
+    layer(spec.id + ".rig", () -> {
+      rect(bodyW, bodyH).id(spec.id + ".body")
+      .at(spec.cx - bodyW * 0.5, spec.cy - bodyH * 0.5).pill().fill(spec.bodyColor).emit();
 
-  // Tactile top hardware rim specular (flat subtle pill, zero gradient)
-  let rimW = bodyW * 0.36;
-  let rimH = clampFloat(0.32 * sc, 1.5, 3.0);
-  vecPush(rig, rectNode(
-    spec.id + ".rim",
-    spec.cx - rimW * 0.5, spec.cy - bodyH * 0.5 + 0.72 * sc,
-    rimW, rimH, rimH * 0.5,
-    rgba(255, 255, 255, 24),
-    None,
-    None
-  ));
+      let rimW = bodyW * 0.36;
+      let rimH = clampFloat(0.32 * sc, 1.5, 3.0);
+      rect(rimW, rimH).id(spec.id + ".rim")
+      .at(spec.cx - rimW * 0.5, spec.cy - bodyH * 0.5 + 0.72 * sc)
+      .pill().fill(rgba(255, 255, 255, 24)).emit();
 
-  // Expressive tracking eyes with blink + 3D turn foreshortening
-  let lid = clampUnit(spec.blinkLid);
-  let lx = clampFloat(spec.lookX, -1.0, 1.0);
-  let ly = clampFloat(spec.lookY, -1.0, 1.0);
-  let eyeScale = clampFloat(spec.eyeScaleY, 0.72, 1.24);
-  let eyeGap = (4.25 - 0.48 * abs(lx)) * sc;
-  let baseEyeW = (2.25 + 0.55 * lid) * sc;
-  let eyeWLeft = baseEyeW * (1.0 - (if (lx < 0.0) (0.0 - lx) * 0.10 else 0.0));
-  let eyeWRight = baseEyeW * (1.0 - (if (lx > 0.0) lx * 0.10 else 0.0));
-  let eyeHOpen = 3.05 * sc * eyeScale;
-  let minEyeH = clampFloat(0.52 * sc, 1.4, eyeHOpen);
-  let eyeH = clampFloat(eyeHOpen * (1.0 - lid), minEyeH, eyeHOpen);
-  let eyeRL = (if (eyeWLeft < eyeH) eyeWLeft else eyeH) * 0.5;
-  let eyeRR = (if (eyeWRight < eyeH) eyeWRight else eyeH) * 0.5;
+      let lid = clampUnit(spec.blinkLid);
+      let lx = clampFloat(spec.lookX, -1.0, 1.0);
+      let ly = clampFloat(spec.lookY, -1.0, 1.0);
+      let eyeScale = clampFloat(spec.eyeScaleY, 0.72, 1.24);
+      let eyeGap = (4.25 - 0.48 * abs(lx)) * sc;
+      let baseEyeW = (2.25 + 0.55 * lid) * sc;
+      let eyeWLeft = baseEyeW * (1.0 - (if (lx < 0.0) (0.0 - lx) * 0.10 else 0.0));
+      let eyeWRight = baseEyeW * (1.0 - (if (lx > 0.0) lx * 0.10 else 0.0));
+      let eyeHOpen = 3.05 * sc * eyeScale;
+      let minEyeH = clampFloat(0.52 * sc, 1.4, eyeHOpen);
+      let eyeH = clampFloat(eyeHOpen * (1.0 - lid), minEyeH, eyeHOpen);
+      let ecx = spec.cx + lx * 2.10 * sc;
+      let ecy = spec.cy - 0.15 * sc + ly * 1.15 * sc - eyeH * 0.5 + (eyeHOpen - eyeH) * 0.36;
 
-  let ecx = spec.cx + lx * 2.10 * sc;
-  let ecy = spec.cy - 0.15 * sc + ly * 1.15 * sc - eyeH * 0.5 + (eyeHOpen - eyeH) * 0.36;
-
-  vecPush(rig, rectNode(
-    spec.id + ".eye_l",
-    ecx - eyeGap * 0.5 - eyeWLeft * 0.5, ecy, eyeWLeft, eyeH, eyeRL,
-    spec.eyeColor, None, None
-  ));
-  vecPush(rig, rectNode(
-    spec.id + ".eye_r",
-    ecx + eyeGap * 0.5 - eyeWRight * 0.5, ecy, eyeWRight, eyeH, eyeRR,
-    spec.eyeColor, None, None
-  ));
-
-  let anchorY = if (spec.anchorBottom) spec.cy + bodyH * 0.5 else spec.cy;
-  let tr = Transform2D {
-    tx: 0.0,
-    ty: 0.0,
-    sx: sx,
-    sy: sy,
-    rotDeg: clampFloat(spec.tiltDeg, -45.0, 45.0),
-    skewXDeg: 0.0,
-    skewYDeg: 0.0,
-    anchorX: spec.cx,
-    anchorY: anchorY,
-  };
-  vecPush(root, groupNode(spec.id + ".rig", tr, 1.0, None, vecToList(rig)));
-
-  groupNode(spec.id, transformIdentity(), 1.0, None, vecToList(root))
+      rect(eyeWLeft, eyeH).id(spec.id + ".eye_l")
+      .at(ecx - eyeGap * 0.5 - eyeWLeft * 0.5, ecy).pill().fill(spec.eyeColor).emit();
+      rect(eyeWRight, eyeH).id(spec.id + ".eye_r")
+      .at(ecx + eyeGap * 0.5 - eyeWRight * 0.5, ecy).pill().fill(spec.eyeColor).emit()
+    }).transform(rigTr).emit()
+  })
 }
 
 // ============================================================================
@@ -1411,10 +1030,10 @@ pub data WeaveThreadSpec {
   y0: Float,
   x1: Float,
   y1: Float,
-  progress: Float, // 0.0 .. 1.0 visible curve length
-  sagY: Float, // elastic catenary sag / guitar-string twang displacement
-  pulseT1: Float, // < 0 disables; 0.0 .. 1.0 traveling glow pulse #1
-  pulseT2: Float, // < 0 disables; 0.0 .. 1.0 traveling glow pulse #2
+  progress: Float,
+  sagY: Float,
+  pulse1: Option Float,
+  pulse2: Option Float,
   color: Rgba,
   lineWidth: Float,
   glowAlpha: Float,
@@ -1422,73 +1041,63 @@ pub data WeaveThreadSpec {
   showEndDot: Bool,
 }
 
-/// Build an elastic cubic Bezier silk thread connecting a source anchor to a live moving
-/// Shuttle or spawned Task card, complete with pluck/sag dynamics and traveling weave pulses.
 pub def weaveThreadComponent(spec: WeaveThreadSpec): SceneNode = {
   let p = clampUnit(spec.progress);
-  let children: Vec SceneNode = vecNew();
-  if (p > 0.005) {
-    let p0 = pt(spec.x0, spec.y0);
-    let p3 = pt(spec.x1, spec.y1);
-    let spanX = abs(spec.x1 - spec.x0);
-    let ctrl = clampFloat(spanX * 0.42, 42.0, 340.0);
-    let dir = if (spec.x1 >= spec.x0) 1.0 else -1.0;
-    let p1 = pt(spec.x0 + dir * ctrl, spec.y0 + spec.sagY * 0.78);
-    let p2 = pt(spec.x1 - dir * ctrl, spec.y1 + spec.sagY * 0.78);
+  layer(spec.id, () -> {
+    if (p > 0.005) {
+      let p0 = pt(spec.x0, spec.y0);
+      let p3 = pt(spec.x1, spec.y1);
+      let spanX = abs(spec.x1 - spec.x0);
+      let ctrl = clampFloat(spanX * 0.42, 42.0, 340.0);
+      let dir = if (spec.x1 >= spec.x0) 1.0 else -1.0;
+      let p1 = pt(spec.x0 + dir * ctrl, spec.y0 + spec.sagY * 0.78);
+      let p2 = pt(spec.x1 - dir * ctrl, spec.y1 + spec.sagY * 0.78);
 
-    let steps = 34;
-    let pts: Vec Point2 = vecNew();
-    for (i = 0) {
-      if (i <= steps) {
-        let t = (intToFloat(i) / intToFloat(steps)) * p;
-        vecPush(pts, evalCubicBezier(p0, p1, p2, p3, t));
-        continue(i + 1)
+      let steps = 34;
+      let pts: Vec Point = vecNew();
+      for (i = 0) {
+        if (i <= steps) {
+          let t = (intToFloat(i) / intToFloat(steps)) * p;
+          vecPush(pts, evalCubicBezier(p0, p1, p2, p3, t));
+          continue(i + 1)
+        }
+      };
+      let ptList = vecToList(pts);
+
+      if (spec.glowAlpha > 0.005) {
+        path(ptList).id(spec.id + ".glow")
+        .stroke(spec.color.alpha(spec.glowAlpha), spec.lineWidth * 2.8).emit()
+      };
+      path(ptList).id(spec.id + ".silk").stroke(spec.color, spec.lineWidth).emit();
+
+      if (spec.showStartDot) {
+        circle(5.5).id(spec.id + ".s_out").at(spec.x0, spec.y0)
+        .fill(rgb(255, 255, 255)).stroke(spec.color, 2.4).emit()
+      };
+      if (spec.showEndDot && p >= 0.94) {
+        let ep = evalCubicBezier(p0, p1, p2, p3, p);
+        circle(5.5).id(spec.id + ".e_out").at(ep.x, ep.y)
+        .fill(rgb(255, 255, 255)).stroke(spec.color, 2.4).emit()
+      };
+
+      match spec.pulse1 {
+        Some(t1) if (t1 >= 0.0 && t1 <= p && p > 0.15) -> {
+          let pos1 = evalCubicBezier(p0, p1, p2, p3, t1);
+          circle(11.0).id(spec.id + ".p1_h").at(pos1.x, pos1.y).fill(spec.color.alpha(0.22)).emit();
+          circle(5.2).id(spec.id + ".p1_c").at(pos1.x, pos1.y).fill(spec.color).emit();
+          circle(2.2).id(spec.id + ".p1_i").at(pos1.x, pos1.y).fill(rgb(255, 255, 255)).emit()
+        },
+        _ -> (),
+      };
+      match spec.pulse2 {
+        Some(t2) if (t2 >= 0.0 && t2 <= p && p > 0.15) -> {
+          let pos2 = evalCubicBezier(p0, p1, p2, p3, t2);
+          circle(9.5).id(spec.id + ".p2_h").at(pos2.x, pos2.y).fill(spec.color.alpha(0.18)).emit();
+          circle(4.4).id(spec.id + ".p2_c").at(pos2.x, pos2.y).fill(spec.color).emit();
+          circle(1.8).id(spec.id + ".p2_i").at(pos2.x, pos2.y).fill(rgb(255, 255, 255)).emit()
+        },
+        _ -> (),
       }
-    };
-    let ptList = vecToList(pts);
-
-    // Soft flat silk glow aura
-    if (spec.glowAlpha > 0.005) {
-      vecPush(children, NodePath {
-        id: spec.id + ".glow",
-        points: ptList,
-        closed: false,
-        fill: None,
-        stroke: Some(stroke(withAlpha(spec.color, spec.glowAlpha), spec.lineWidth * 2.8)),
-      })
-    };
-
-    // Crisp main colored silk thread
-    vecPush(children, NodePath {
-      id: spec.id + ".silk",
-      points: ptList,
-      closed: false,
-      fill: None,
-      stroke: Some(stroke(spec.color, spec.lineWidth)),
-    });
-
-    // Clean modular port knots
-    if (spec.showStartDot) {
-      vecPush(children, circleNode(spec.id + ".s_out", spec.x0, spec.y0, 5.5, rgb(255, 255, 255), Some(stroke(spec.color, 2.4))))
-    };
-    if (spec.showEndDot && p >= 0.94) {
-      let ep = evalCubicBezier(p0, p1, p2, p3, p);
-      vecPush(children, circleNode(spec.id + ".e_out", ep.x, ep.y, 5.5, rgb(255, 255, 255), Some(stroke(spec.color, 2.4))))
-    };
-
-    // Traveling luminous weave pulses
-    if (spec.pulseT1 >= 0.0 && spec.pulseT1 <= p && p > 0.15) {
-      let pos1 = evalCubicBezier(p0, p1, p2, p3, spec.pulseT1);
-      vecPush(children, circleNode(spec.id + ".p1_h", pos1.x, pos1.y, 11.0, withAlpha(spec.color, 0.22), None));
-      vecPush(children, circleNode(spec.id + ".p1_c", pos1.x, pos1.y, 5.2, spec.color, None));
-      vecPush(children, circleNode(spec.id + ".p1_i", pos1.x, pos1.y, 2.2, rgb(255, 255, 255), None))
-    };
-    if (spec.pulseT2 >= 0.0 && spec.pulseT2 <= p && p > 0.15) {
-      let pos2 = evalCubicBezier(p0, p1, p2, p3, spec.pulseT2);
-      vecPush(children, circleNode(spec.id + ".p2_h", pos2.x, pos2.y, 9.5, withAlpha(spec.color, 0.18), None));
-      vecPush(children, circleNode(spec.id + ".p2_c", pos2.x, pos2.y, 4.4, spec.color, None));
-      vecPush(children, circleNode(spec.id + ".p2_i", pos2.x, pos2.y, 1.8, rgb(255, 255, 255), None))
     }
-  };
-  groupNode(spec.id, transformIdentity(), 1.0, None, vecToList(children))
+  })
 }
