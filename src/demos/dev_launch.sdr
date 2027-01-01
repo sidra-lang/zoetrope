@@ -46,12 +46,13 @@ pub def devLaunchAudioCues(): List AudioCue = {
   vecPush(cues, CueWhoosh { frame: 96, durationFrames: 20, volume: 0.42 });
   vecPush(cues, CueSpringPop { frame: 118, volume: 0.38, freqHz: 392.0 });
   // Typing command `$ zoetrope render dev-launch --fps 60` (frames 130..176, ~20 ticks)
-  let k = cell 0;
-  while (@k < 18) {
-    let f = 132 + @k * 2 + (@k % 3);
-    let pitch = 0.94 + intToFloat(@k % 5) * 0.03;
-    vecPush(cues, CueKeyClick { frame: f, volume: 0.34, pitch: pitch });
-    k <- @k + 1
+  for (k = 0) {
+    if (k < 18) {
+      let f = 132 + k * 2 + (k % 3);
+      let pitch = 0.94 + intToFloat(k % 5) * 0.03;
+      vecPush(cues, CueKeyClick { frame: f, volume: 0.34, pitch: pitch });
+      continue(k + 1)
+    }
   };
   // Terminal verification output lines
   vecPush(cues, CueSpringPop { frame: 192, volume: 0.30, freqHz: 523.25 });

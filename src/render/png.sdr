@@ -37,20 +37,22 @@ def pushBe32(buf: Bytes, v: Int): Void = {
 
 def buildCrcTable(): Vec Int = {
   let tbl: Vec Int = vecNew();
-  let i = cell 0;
-  while (@i < 256) {
-    let c = cell @i;
-    let k = cell 0;
-    while (@k < 8) {
-      if ((@c & 1) != 0) {
-        c <- (@c >>> 1) ^ 3988292384 // 0xEDB88320
-      } else {
-        c <- @c >>> 1
+  for (i = 0) {
+    if (i < 256) {
+      let c = cell i;
+      for (k = 0) {
+        if (k < 8) {
+          if ((@c & 1) != 0) {
+            c <- (@c >>> 1) ^ 3988292384 // 0xEDB88320
+          } else {
+            c <- @c >>> 1
+          };
+          continue(k + 1)
+        }
       };
-      k <- @k + 1
-    };
-    vecPush(tbl, @c & 4294967295);
-    i <- @i + 1
+      vecPush(tbl, @c & 4294967295);
+      continue(i + 1)
+    }
   };
   tbl
 }
@@ -58,20 +60,22 @@ def buildCrcTable(): Vec Int = {
 def crc32Chunk(tbl: Vec Int, typeTag: String, payload: Bytes): Int = {
   let c = cell 4294967295;
   let tLen = strLen(typeTag);
-  let ti = cell 0;
-  while (@ti < tLen) {
-    let b = strByteAt(typeTag, @ti) & 255;
-    let idx = (@c ^ b) & 255;
-    c <- ((@c >>> 8) ^ vecAt(tbl, idx)) & 4294967295;
-    ti <- @ti + 1
-  };
-  bytesWithPtr(payload, (p, dLen) -> {
-    let i = cell 0;
-    while (@i < dLen) {
-      let b = byteAt(p, @i);
+  for (ti = 0) {
+    if (ti < tLen) {
+      let b = strByteAt(typeTag, ti) & 255;
       let idx = (@c ^ b) & 255;
       c <- ((@c >>> 8) ^ vecAt(tbl, idx)) & 4294967295;
-      i <- @i + 1
+      continue(ti + 1)
+    }
+  };
+  bytesWithPtr(payload, (p, dLen) -> {
+    for (i = 0) {
+      if (i < dLen) {
+        let b = byteAt(p, i);
+        let idx = (@c ^ b) & 255;
+        c <- ((@c >>> 8) ^ vecAt(tbl, idx)) & 4294967295;
+        continue(i + 1)
+      }
     }
   });
   (@c ^ 4294967295) & 4294967295
@@ -82,18 +86,24 @@ def adler32Fast(payload: Bytes): Int = {
   let s2 = cell 0;
   bytesWithPtr(payload, (p, n) -> {
     let i = cell 0;
-    while (@i < n) {
-      // Process chunks of up to 5552 bytes before modulo to avoid inner-loop division.
-      let chunkEnd = if (@i + 5552 < n) @i + 5552 else n;
-      let a = cell @s1;
-      let b = cell @s2;
-      while (@i < chunkEnd) {
-        a <- @a + byteAt(p, @i);
-        b <- @b + @a;
-        i <- @i + 1
-      };
-      s1 <- @a % 65521;
-      s2 <- @b % 65521
+    for () {
+      if (@i < n) {
+        // Process chunks of up to 5552 bytes before modulo to avoid inner-loop division.
+        let chunkEnd = if (@i + 5552 < n) @i + 5552 else n;
+        let a = cell @s1;
+        let b = cell @s2;
+        for () {
+          if (@i < chunkEnd) {
+            a <- @a + byteAt(p, @i);
+            b <- @b + @a;
+            i <- @i + 1;
+            continue()
+          }
+        };
+        s1 <- @a % 65521;
+        s2 <- @b % 65521;
+        continue()
+      }
     }
   });
   ((@s2 << 16) | @s1) & 4294967295
@@ -101,10 +111,11 @@ def adler32Fast(payload: Bytes): Int = {
 
 def writePngChunk(out: Bytes, tbl: Vec Int, typeTag: String, payload: Bytes): Void = {
   pushBe32(out, bytesLen(payload));
-  let i = cell 0;
-  while (@i < 4) {
-    bytesPushByte(out, strByteAt(typeTag, @i));
-    i <- @i + 1
+  for (i = 0) {
+    if (i < 4) {
+      bytesPushByte(out, strByteAt(typeTag, i));
+      continue(i + 1)
+    }
   };
   bytesPushBytes(out, payload);
   pushBe32(out, crc32Chunk(tbl, typeTag, payload))
@@ -122,18 +133,19 @@ pub def encodeRgbaPng(rgba: Bytes, width: Int, height: Int): Bytes = {
   let srcTotal = bytesLen(rgba);
   bytesWithPtr(raw, (dstP, _) -> {
     bytesWithPtr(rgba, (srcP, _) -> {
-      let y = cell 0;
-      while (@y < h) {
-        let dstRow = @y * (rowBytes + 1);
-        setByte(dstP, dstRow, 0);
-        let srcRow = pixelOffsetRgba(0, @y, w, h);
-        let avail = if (srcRow + rowBytes <= srcTotal) rowBytes
-          else if (srcRow < srcTotal) srcTotal - srcRow
-          else 0;
-        if (avail > 0) {
-          copyBytes(dstP, dstRow + 1, srcP, srcRow, avail)
-        };
-        y <- @y + 1
+      for (y = 0) {
+        if (y < h) {
+          let dstRow = y * (rowBytes + 1);
+          setByte(dstP, dstRow, 0);
+          let srcRow = pixelOffsetRgba(0, y, w, h);
+          let avail = if (srcRow + rowBytes <= srcTotal) rowBytes
+            else if (srcRow < srcTotal) srcTotal - srcRow
+            else 0;
+          if (avail > 0) {
+            copyBytes(dstP, dstRow + 1, srcP, srcRow, avail)
+          };
+          continue(y + 1)
+        }
       }
     })
   });
@@ -143,17 +155,18 @@ pub def encodeRgbaPng(rgba: Bytes, width: Int, height: Int): Bytes = {
   let idat = bytesWithCap(rawLen + blockCount * 5 + 16);
   bytesPushByte(idat, 120);
   bytesPushByte(idat, 1);
-  let off = cell 0;
-  while (@off < rawLen) {
-    let rem = rawLen - @off;
-    let safeRem = if (rem > 100000000) 100000000 else rem;
-    let blockLen = zlibStoredBlockLen(safeRem);
-    let isFinal = (@off + blockLen) >= rawLen;
-    bytesPushByte(idat, if (isFinal) 1 else 0);
-    pushLe16(idat, blockLen);
-    pushLe16(idat, (blockLen ^ 65535) & 65535);
-    bytesPushSlice(idat, raw, @off, blockLen);
-    off <- @off + blockLen
+  for (off = 0) {
+    if (off < rawLen) {
+      let rem = rawLen - off;
+      let safeRem = if (rem > 100000000) 100000000 else rem;
+      let blockLen = zlibStoredBlockLen(safeRem);
+      let isFinal = (off + blockLen) >= rawLen;
+      bytesPushByte(idat, if (isFinal) 1 else 0);
+      pushLe16(idat, blockLen);
+      pushLe16(idat, (blockLen ^ 65535) & 65535);
+      bytesPushSlice(idat, raw, off, blockLen);
+      continue(off + blockLen)
+    }
   };
   pushBe32(idat, adler32Fast(raw));
 

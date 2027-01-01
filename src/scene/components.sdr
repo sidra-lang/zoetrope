@@ -123,83 +123,86 @@ pub def terminalComponent(spec: TerminalSpec, frame: Int, fps: Int): SceneNode =
   let cursorY = cell padTop;
   let cursorActive = cell false;
 
-  while (true) {
-    match @curLine {
-      Nil -> break,
-      Cons(ln, rest) -> {
-        let y = @curY;
-        match ln {
-          TerminalCommand { prompt, command, startFrame, charsPerSec } -> {
-            if (frame >= startFrame) {
-              let elapsedSec = intToFloat(frame - startFrame) / intToFloat(safeFps);
-              let totalChars = utf8CharCount(command);
-              let shown = clampInt(floatToInt(elapsedSec * charsPerSec), 0, totalChars);
-              let visibleCmd = utf8TakeChars(command, shown);
-              let spans = Cons(
-                span(prompt, colGlacierCobalt(), 600),
-                Cons(span(visibleCmd, colObsidianText(), 500), Nil)
-              );
-              vecPush(children, NodeRichText {
-                id: spec.id + ".cmd_" + show(@idx),
-                x: padX,
-                y: y,
-                spans: spans,
-                family: FontMono,
-                size: spec.fontSize,
-                tracking: 0.0,
-                maxWidth: spec.w - padX * 2.0,
-              });
-              let pm = measureTextLine(prompt, FontMono, spec.fontSize, 600, 0.0);
-              let cm = measureTextLine(visibleCmd, FontMono, spec.fontSize, 500, 0.0);
-              cursorX <- padX + pm.width + cm.width + 3.0;
-              cursorY <- y + 2.0;
-              cursorActive <- true;
-              curY <- y + lineStep
-            }
-          },
-          TerminalOutput { text, color, appearFrame, weight } -> {
-            if (frame >= appearFrame) {
-              vecPush(children, NodeText {
-                id: spec.id + ".out_" + show(@idx),
-                x: padX,
-                y: y,
-                maxWidth: spec.w - padX * 2.0,
-                maxHeight: lineStep * 1.4,
-                text: text,
-                family: FontMono,
-                size: spec.fontSize,
-                weight: weight,
-                tracking: 0.0,
-                lineHeight: spec.lineHeight,
-                color: color,
-                align: AlignLeft,
-                revealChars: -1,
-                highlightWord: "",
-                highlightColor: color,
-                highlightBg: None,
-              });
-              curY <- y + lineStep
-            }
-          },
-          TerminalRichOutput { spans, appearFrame } -> {
-            if (frame >= appearFrame) {
-              vecPush(children, NodeRichText {
-                id: spec.id + ".rich_" + show(@idx),
-                x: padX,
-                y: y,
-                spans: spans,
-                family: FontMono,
-                size: spec.fontSize,
-                tracking: 0.0,
-                maxWidth: spec.w - padX * 2.0,
-              });
-              curY <- y + lineStep
-            }
-          },
-        };
-        idx <- @idx + 1;
-        curLine <- rest
-      },
+  boundary loopDone {
+    for () {
+      match @curLine {
+        Nil -> exit loopDone,
+        Cons(ln, rest) -> {
+          let y = @curY;
+          match ln {
+            TerminalCommand { prompt, command, startFrame, charsPerSec } -> {
+              if (frame >= startFrame) {
+                let elapsedSec = intToFloat(frame - startFrame) / intToFloat(safeFps);
+                let totalChars = utf8CharCount(command);
+                let shown = clampInt(floatToInt(elapsedSec * charsPerSec), 0, totalChars);
+                let visibleCmd = utf8TakeChars(command, shown);
+                let spans = Cons(
+                  span(prompt, colGlacierCobalt(), 600),
+                  Cons(span(visibleCmd, colObsidianText(), 500), Nil)
+                );
+                vecPush(children, NodeRichText {
+                  id: spec.id + ".cmd_" + show(@idx),
+                  x: padX,
+                  y: y,
+                  spans: spans,
+                  family: FontMono,
+                  size: spec.fontSize,
+                  tracking: 0.0,
+                  maxWidth: spec.w - padX * 2.0,
+                });
+                let pm = measureTextLine(prompt, FontMono, spec.fontSize, 600, 0.0);
+                let cm = measureTextLine(visibleCmd, FontMono, spec.fontSize, 500, 0.0);
+                cursorX <- padX + pm.width + cm.width + 3.0;
+                cursorY <- y + 2.0;
+                cursorActive <- true;
+                curY <- y + lineStep
+              }
+            },
+            TerminalOutput { text, color, appearFrame, weight } -> {
+              if (frame >= appearFrame) {
+                vecPush(children, NodeText {
+                  id: spec.id + ".out_" + show(@idx),
+                  x: padX,
+                  y: y,
+                  maxWidth: spec.w - padX * 2.0,
+                  maxHeight: lineStep * 1.4,
+                  text: text,
+                  family: FontMono,
+                  size: spec.fontSize,
+                  weight: weight,
+                  tracking: 0.0,
+                  lineHeight: spec.lineHeight,
+                  color: color,
+                  align: AlignLeft,
+                  revealChars: -1,
+                  highlightWord: "",
+                  highlightColor: color,
+                  highlightBg: None,
+                });
+                curY <- y + lineStep
+              }
+            },
+            TerminalRichOutput { spans, appearFrame } -> {
+              if (frame >= appearFrame) {
+                vecPush(children, NodeRichText {
+                  id: spec.id + ".rich_" + show(@idx),
+                  x: padX,
+                  y: y,
+                  spans: spans,
+                  family: FontMono,
+                  size: spec.fontSize,
+                  tracking: 0.0,
+                  maxWidth: spec.w - padX * 2.0,
+                });
+                curY <- y + lineStep
+              }
+            },
+          };
+          idx <- @idx + 1;
+          curLine <- rest
+        },
+      };
+      continue()
     }
   };
 
@@ -265,46 +268,60 @@ pub def tokenizeCodeLine(line: String): List TextSpan = {
   let out: Vec TextSpan = vecNew();
   let n = strLen(line);
   let i = cell 0;
-  while (@i < n) {
-    let b = strByteAt(line, @i) & 255;
-    if (b == 47 && (@i + 1) < n && strByteAt(line, @i + 1) == 47) {
-      // Line comment `// ...`
-      vecPush(out, span(strSlice(line, @i, n), colObsidianDim(), 400));
-      i <- n
-    } else if (b == 34) {
-      // String literal `"..."`
-      let start = @i;
-      i <- @i + 1;
-      while (@i < n && strByteAt(line, @i) != 34) {
-        i <- @i + 1
-      };
-      if (@i < n) i <- @i + 1;
-      vecPush(out, span(strSlice(line, start, @i), colDarkEmerald(), 500))
-    } else if (b >= 48 && b <= 57) {
-      let start = @i;
-      while (@i < n) {
-        let c = strByteAt(line, @i) & 255;
-        if ((c >= 48 && c <= 57) || c == 46) i <- @i + 1 else break
-      };
-      vecPush(out, span(strSlice(line, start, @i), colDarkAmber(), 500))
-    } else if (isIdentChar(b)) {
-      let start = @i;
-      while (@i < n && isIdentChar(strByteAt(line, @i) & 255)) {
-        i <- @i + 1
-      };
-      let tok = strSlice(line, start, @i);
-      let (col, wt) = if (isKeyword(tok)) {
-        (colGlacierCobalt(), 600)
-      } else if (isTypeWord(tok)) {
-        (colDarkViolet(), 500)
+  for () {
+    if (@i < n) {
+      let b = strByteAt(line, @i) & 255;
+      if (b == 47 && (@i + 1) < n && strByteAt(line, @i + 1) == 47) {
+        // Line comment `// ...`
+        vecPush(out, span(strSlice(line, @i, n), colObsidianDim(), 400));
+        i <- n
+      } else if (b == 34) {
+        // String literal `"..."`
+        let start = @i;
+        i <- @i + 1;
+        for () {
+          if (@i < n && strByteAt(line, @i) != 34) {
+            i <- @i + 1;
+            continue()
+          }
+        };
+        if (@i < n) i <- @i + 1;
+        vecPush(out, span(strSlice(line, start, @i), colDarkEmerald(), 500))
+      } else if (b >= 48 && b <= 57) {
+        let start = @i;
+        boundary loopDone {
+          for () {
+            if (@i < n) {
+              let c = strByteAt(line, @i) & 255;
+              if ((c >= 48 && c <= 57) || c == 46) i <- @i + 1 else exit loopDone;
+              continue()
+            }
+          }
+        };
+        vecPush(out, span(strSlice(line, start, @i), colDarkAmber(), 500))
+      } else if (isIdentChar(b)) {
+        let start = @i;
+        for () {
+          if (@i < n && isIdentChar(strByteAt(line, @i) & 255)) {
+            i <- @i + 1;
+            continue()
+          }
+        };
+        let tok = strSlice(line, start, @i);
+        let (col, wt) = if (isKeyword(tok)) {
+          (colGlacierCobalt(), 600)
+        } else if (isTypeWord(tok)) {
+          (colDarkViolet(), 500)
+        } else {
+          (colObsidianText(), 400)
+        };
+        vecPush(out, span(tok, col, wt))
       } else {
-        (colObsidianText(), 400)
+        let start = @i;
+        i <- @i + 1;
+        vecPush(out, span(strSlice(line, start, @i), colObsidianSubtle(), 400))
       };
-      vecPush(out, span(tok, col, wt))
-    } else {
-      let start = @i;
-      i <- @i + 1;
-      vecPush(out, span(strSlice(line, start, @i), colObsidianSubtle(), 400))
+      continue()
     }
   };
   vecToList(out)
@@ -332,46 +349,49 @@ pub def codeBlockComponent(spec: CodeBlockSpec): SceneNode = {
 
   let cur = cell spec.lines;
   let idx = cell 0;
-  while (true) {
-    if (spec.visibleLines >= 0 && @idx >= spec.visibleLines) break;
-    match @cur {
-      Nil -> break,
-      Cons(cl, rest) -> {
-        let y = headerH + 14.0 + intToFloat(@idx) * lineH;
-        let (bgOpt, marker, markerCol) = match cl.diff {
-          DiffNone -> (None, " ", colObsidianDim()),
-          DiffAdd -> (Some(rgba(52, 211, 153, 24)), "+", colDarkEmerald()),
-          DiffRemove -> (Some(rgba(248, 113, 113, 24)), "-", colDarkRose()),
-          DiffHighlight -> (Some(rgba(76, 141, 255, 26)), "›", colGlacierCobalt()),
-        };
-        match bgOpt {
-          Some(bg) -> vecPush(children, rectNode(
-            spec.id + ".bg_" + show(@idx),
-            1.0, y - 3.0, spec.w - 2.0, lineH, 0.0, bg, None, None
-          )),
-          None -> (),
-        };
-        vecPush(children, textNode(
-          spec.id + ".ln_" + show(@idx),
-          28.0, y, show(@idx + 1), FontMono, spec.fontSize * 0.85, 400, colObsidianDim(), AlignRight
-        ));
-        vecPush(children, textNode(
-          spec.id + ".mk_" + show(@idx),
-          42.0, y, marker, FontMono, spec.fontSize, 600, markerCol, AlignLeft
-        ));
-        vecPush(children, NodeRichText {
-          id: spec.id + ".code_" + show(@idx),
-          x: 60.0,
-          y: y,
-          spans: tokenizeCodeLine(cl.text),
-          family: FontMono,
-          size: spec.fontSize,
-          tracking: 0.0,
-          maxWidth: spec.w - 76.0,
-        });
-        idx <- @idx + 1;
-        cur <- rest
-      },
+  boundary loopDone {
+    for () {
+      if (spec.visibleLines >= 0 && @idx >= spec.visibleLines) exit loopDone;
+      match @cur {
+        Nil -> exit loopDone,
+        Cons(cl, rest) -> {
+          let y = headerH + 14.0 + intToFloat(@idx) * lineH;
+          let (bgOpt, marker, markerCol) = match cl.diff {
+            DiffNone -> (None, " ", colObsidianDim()),
+            DiffAdd -> (Some(rgba(52, 211, 153, 24)), "+", colDarkEmerald()),
+            DiffRemove -> (Some(rgba(248, 113, 113, 24)), "-", colDarkRose()),
+            DiffHighlight -> (Some(rgba(76, 141, 255, 26)), "›", colGlacierCobalt()),
+          };
+          match bgOpt {
+            Some(bg) -> vecPush(children, rectNode(
+              spec.id + ".bg_" + show(@idx),
+              1.0, y - 3.0, spec.w - 2.0, lineH, 0.0, bg, None, None
+            )),
+            None -> (),
+          };
+          vecPush(children, textNode(
+            spec.id + ".ln_" + show(@idx),
+            28.0, y, show(@idx + 1), FontMono, spec.fontSize * 0.85, 400, colObsidianDim(), AlignRight
+          ));
+          vecPush(children, textNode(
+            spec.id + ".mk_" + show(@idx),
+            42.0, y, marker, FontMono, spec.fontSize, 600, markerCol, AlignLeft
+          ));
+          vecPush(children, NodeRichText {
+            id: spec.id + ".code_" + show(@idx),
+            x: 60.0,
+            y: y,
+            spans: tokenizeCodeLine(cl.text),
+            family: FontMono,
+            size: spec.fontSize,
+            tracking: 0.0,
+            maxWidth: spec.w - 76.0,
+          });
+          idx <- @idx + 1;
+          cur <- rest
+        },
+      };
+      continue()
     }
   };
 
@@ -398,14 +418,15 @@ pub def formatIntCommas(v: Int): String = {
     if (neg) "-" + raw else raw
   } else {
     let out = cell "";
-    let i = cell 0;
-    while (@i < n) {
-      let rem = n - @i;
-      if (@i > 0 && (rem % 3) == 0) {
-        out <- @out + ","
-      };
-      out <- @out + strSlice(raw, @i, @i + 1);
-      i <- @i + 1
+    for (i = 0) {
+      if (i < n) {
+        let rem = n - i;
+        if (i > 0 && (rem % 3) == 0) {
+          out <- @out + ","
+        };
+        out <- @out + strSlice(raw, i, i + 1);
+        continue(i + 1)
+      }
     };
     if (neg) "-" + @out else @out
   }
@@ -542,10 +563,13 @@ pub def sparkLineComponent(spec: SparkLineSpec): SceneNode = {
   let children: Vec SceneNode = vecNew();
   let vals: Vec Float = vecNew();
   let cur = cell spec.values;
-  while (true) {
-    match @cur {
-      Nil -> break,
-      Cons(v, rest) -> { vecPush(vals, v); cur <- rest },
+  boundary loopDone {
+    for () {
+      match @cur {
+        Nil -> exit loopDone,
+        Cons(v, rest) -> { vecPush(vals, v); cur <- rest },
+      };
+      continue()
     }
   };
   let n = vecLen(vals);
@@ -565,13 +589,14 @@ pub def sparkLineComponent(spec: SparkLineSpec): SceneNode = {
     let frac = clampUnit(targetF - intToFloat(fullIdx));
 
     let linePts: Vec Point2 = vecNew();
-    let i = cell 0;
-    while (@i <= fullIdx) {
-      let vx = (intToFloat(@i) / segTotal) * spec.w;
-      let norm = clampUnit((vecAt(vals, @i) - spec.minVal) / spanVal);
-      let vy = spec.h * (1.0 - norm);
-      vecPush(linePts, pt(vx, vy));
-      i <- @i + 1
+    for (i = 0) {
+      if (i <= fullIdx) {
+        let vx = (intToFloat(i) / segTotal) * spec.w;
+        let norm = clampUnit((vecAt(vals, i) - spec.minVal) / spanVal);
+        let vy = spec.h * (1.0 - norm);
+        vecPush(linePts, pt(vx, vy));
+        continue(i + 1)
+      }
     };
 
     // Smooth fractional tip point along the active segment (silky 60fps trace).
@@ -590,10 +615,11 @@ pub def sparkLineComponent(spec: SparkLineSpec): SceneNode = {
     match spec.fillTint {
       Some(tint) -> {
         let areaPts: Vec Point2 = vecNew();
-        let k = cell 0;
-        while (@k < vecLen(linePts)) {
-          vecPush(areaPts, vecAt(linePts, @k));
-          k <- @k + 1
+        for (k = 0) {
+          if (k < vecLen(linePts)) {
+            vecPush(areaPts, vecAt(linePts, k));
+            continue(k + 1)
+          }
         };
         vecPush(areaPts, pt(tip.x, spec.h));
         vecPush(areaPts, pt(0.0, spec.h));
@@ -670,40 +696,43 @@ pub def horizontalBarsComponent(spec: HorizontalBarsSpec): SceneNode = {
 
   let cur = cell spec.bars;
   let idx = cell 0;
-  while (true) {
-    match @cur {
-      Nil -> break,
-      Cons(b, rest) -> {
-        let rowY = intToFloat(@idx) * (spec.barHeight + spec.rowGap);
-        let fillFrac = clampUnit(b.value / maxV) * clampFloat(b.progress, 0.0, 1.05);
-        let fillW = clampFloat(trackW * fillFrac, 0.0, trackW);
+  boundary loopDone {
+    for () {
+      match @cur {
+        Nil -> exit loopDone,
+        Cons(b, rest) -> {
+          let rowY = intToFloat(@idx) * (spec.barHeight + spec.rowGap);
+          let fillFrac = clampUnit(b.value / maxV) * clampFloat(b.progress, 0.0, 1.05);
+          let fillW = clampFloat(trackW * fillFrac, 0.0, trackW);
 
-        vecPush(children, textNode(
-          spec.id + ".lbl_" + show(@idx),
-          0.0, rowY + (spec.barHeight - 20.0) * 0.5,
-          b.label, FontSans, 18.0, 500, spec.labelColor, AlignLeft
-        ));
-        vecPush(children, rectNode(
-          spec.id + ".trk_" + show(@idx),
-          trackX, rowY, trackW, spec.barHeight, 7.0,
-          spec.trackColor, None, None
-        ));
-        if (fillW > 2.0) {
+          vecPush(children, textNode(
+            spec.id + ".lbl_" + show(@idx),
+            0.0, rowY + (spec.barHeight - 20.0) * 0.5,
+            b.label, FontSans, 18.0, 500, spec.labelColor, AlignLeft
+          ));
           vecPush(children, rectNode(
-            spec.id + ".bar_" + show(@idx),
-            trackX, rowY, fillW, spec.barHeight, 7.0,
-            b.color, None, None
-          ))
-        };
-        vecPush(children, textNode(
-          spec.id + ".val_" + show(@idx),
-          spec.w, rowY + (spec.barHeight - 20.0) * 0.5,
-          b.valueLabel, FontMono, 17.0, 600, spec.valueColor, AlignRight
-        ));
+            spec.id + ".trk_" + show(@idx),
+            trackX, rowY, trackW, spec.barHeight, 7.0,
+            spec.trackColor, None, None
+          ));
+          if (fillW > 2.0) {
+            vecPush(children, rectNode(
+              spec.id + ".bar_" + show(@idx),
+              trackX, rowY, fillW, spec.barHeight, 7.0,
+              b.color, None, None
+            ))
+          };
+          vecPush(children, textNode(
+            spec.id + ".val_" + show(@idx),
+            spec.w, rowY + (spec.barHeight - 20.0) * 0.5,
+            b.valueLabel, FontMono, 17.0, 600, spec.valueColor, AlignRight
+          ));
 
-        idx <- @idx + 1;
-        cur <- rest
-      },
+          idx <- @idx + 1;
+          cur <- rest
+        },
+      };
+      continue()
     }
   };
 
@@ -766,11 +795,12 @@ pub def bezierConnectorComponent(spec: BezierConnectorSpec): SceneNode = {
     };
     let steps = 28;
     let pts: Vec Point2 = vecNew();
-    let i = cell 0;
-    while (@i <= steps) {
-      let t = (intToFloat(@i) / intToFloat(steps)) * p;
-      vecPush(pts, evalCubicBezier(p0, p1, p2, p3, t));
-      i <- @i + 1
+    for (i = 0) {
+      if (i <= steps) {
+        let t = (intToFloat(i) / intToFloat(steps)) * p;
+        vecPush(pts, evalCubicBezier(p0, p1, p2, p3, t));
+        continue(i + 1)
+      }
     };
     vecPush(children, NodePath {
       id: spec.id + ".curve",
@@ -828,15 +858,18 @@ pub def stepLineComponent(spec: StepLineSpec): SceneNode = {
   let vals: Vec Int = vecNew();
   let maxVal = cell 0;
   let cur = cell spec.values;
-  while (true) {
-    match @cur {
-      Nil -> break,
-      Cons(v, rest) -> {
-        let cv = clampInt(v, 0, 10000);
-        if (cv > @maxVal) maxVal <- cv;
-        vecPush(vals, cv);
-        cur <- rest
-      },
+  boundary loopDone {
+    for () {
+      match @cur {
+        Nil -> exit loopDone,
+        Cons(v, rest) -> {
+          let cv = clampInt(v, 0, 10000);
+          if (cv > @maxVal) maxVal <- cv;
+          vecPush(vals, cv);
+          cur <- rest
+        },
+      };
+      continue()
     }
   };
   let n = vecLen(vals);
@@ -877,15 +910,16 @@ pub def stepLineComponent(spec: StepLineSpec): SceneNode = {
     if (spec.fillTint.a > 0) {
       let areaPts: Vec Point2 = vecNew();
       vecPush(areaPts, pt(plotX, plotBot));
-      let ai = cell 0;
-      while (@ai < visCount) {
-        let av = vecAt(vals, @ai);
-        let ax0 = plotX + intToFloat(@ai) * slotW;
-        let ax1 = ax0 + slotW;
-        let ay = plotBot - clampFloat((intToFloat(av) / yTop) * plotH, 0.0, plotH);
-        vecPush(areaPts, pt(ax0, ay));
-        vecPush(areaPts, pt(ax1, ay));
-        ai <- @ai + 1
+      for (ai = 0) {
+        if (ai < visCount) {
+          let av = vecAt(vals, ai);
+          let ax0 = plotX + intToFloat(ai) * slotW;
+          let ax1 = ax0 + slotW;
+          let ay = plotBot - clampFloat((intToFloat(av) / yTop) * plotH, 0.0, plotH);
+          vecPush(areaPts, pt(ax0, ay));
+          vecPush(areaPts, pt(ax1, ay));
+          continue(ai + 1)
+        }
       };
       let endX = plotX + intToFloat(visCount) * slotW;
       vecPush(areaPts, pt(endX, plotBot));
@@ -898,27 +932,24 @@ pub def stepLineComponent(spec: StepLineSpec): SceneNode = {
       })
     };
 
-    let prevY = cell plotBot;
-    let hasPrev = cell false;
-    let i = cell 0;
-    while (@i < visCount) {
-      let v = vecAt(vals, @i);
-      let x0 = plotX + intToFloat(@i) * slotW;
-      let x1 = x0 + slotW;
-      let y = plotBot - clampFloat((intToFloat(v) / yTop) * plotH, 0.0, plotH);
-      if (@hasPrev && ((@prevY - y) > 0.4 || (y - @prevY) > 0.4)) {
+    for (prevY = plotBot, hasPrev = false, i = 0) {
+      if (i < visCount) {
+        let v = vecAt(vals, i);
+        let x0 = plotX + intToFloat(i) * slotW;
+        let x1 = x0 + slotW;
+        let y = plotBot - clampFloat((intToFloat(v) / yTop) * plotH, 0.0, plotH);
+        if (hasPrev && ((prevY - y) > 0.4 || (y - prevY) > 0.4)) {
+          vecPush(children, lineNode(
+            spec.id + ".rise_" + show(i),
+            x0, prevY, x0, y, spec.lineColor, spec.lineWidth
+          ))
+        };
         vecPush(children, lineNode(
-          spec.id + ".rise_" + show(@i),
-          x0, @prevY, x0, y, spec.lineColor, spec.lineWidth
-        ))
-      };
-      vecPush(children, lineNode(
-        spec.id + ".step_" + show(@i),
-        x0, y, x1, y, spec.lineColor, spec.lineWidth
-      ));
-      prevY <- y;
-      hasPrev <- true;
-      i <- @i + 1
+          spec.id + ".step_" + show(i),
+          x0, y, x1, y, spec.lineColor, spec.lineWidth
+        ));
+        continue(y, true, i + 1)
+      }
     };
 
     // Optional linked crosshair & active marker dot.
@@ -935,24 +966,28 @@ pub def stepLineComponent(spec: StepLineSpec): SceneNode = {
   // Optional X-axis labels.
   let xVec: Vec String = vecNew();
   let xlCur = cell spec.xLabels;
-  while (true) {
-    match @xlCur {
-      Nil -> break,
-      Cons(lbl, rest) -> { vecPush(xVec, lbl); xlCur <- rest },
+  boundary loopExit {
+    for () {
+      match @xlCur {
+        Nil -> exit loopExit,
+        Cons(lbl, rest) -> { vecPush(xVec, lbl); xlCur <- rest },
+      };
+      continue()
     }
   };
   let xn = vecLen(xVec);
   if (xn >= 2) {
-    let xi = cell 0;
-    while (@xi < xn) {
-      let frac = intToFloat(@xi) / intToFloat(xn - 1);
-      let lx = plotX + frac * plotW;
-      let align = if (@xi == 0) AlignLeft else if (@xi == xn - 1) AlignRight else AlignCenter;
-      vecPush(children, textNode(
-        spec.id + ".xl_" + show(@xi),
-        lx, plotBot + 10.0, vecAt(xVec, @xi), FontMono, 12.0, 400, spec.labelColor, align
-      ));
-      xi <- @xi + 1
+    for (xi = 0) {
+      if (xi < xn) {
+        let frac = intToFloat(xi) / intToFloat(xn - 1);
+        let lx = plotX + frac * plotW;
+        let align = if (xi == 0) AlignLeft else if (xi == xn - 1) AlignRight else AlignCenter;
+        vecPush(children, textNode(
+          spec.id + ".xl_" + show(xi),
+          lx, plotBot + 10.0, vecAt(xVec, xi), FontMono, 12.0, 400, spec.labelColor, align
+        ));
+        continue(xi + 1)
+      }
     }
   };
 
@@ -993,10 +1028,13 @@ pub def verticalBarsComponent(spec: VerticalBarsSpec): SceneNode = {
   let children: Vec SceneNode = vecNew();
   let vals: Vec Float = vecNew();
   let cur = cell spec.values;
-  while (true) {
-    match @cur {
-      Nil -> break,
-      Cons(v, rest) -> { vecPush(vals, if (v > 0.0) v else 0.0); cur <- rest },
+  boundary loopDone {
+    for () {
+      match @cur {
+        Nil -> exit loopDone,
+        Cons(v, rest) -> { vecPush(vals, if (v > 0.0) v else 0.0); cur <- rest },
+      };
+      continue()
     }
   };
   let n = vecLen(vals);
@@ -1031,24 +1069,25 @@ pub def verticalBarsComponent(spec: VerticalBarsSpec): SceneNode = {
     let slotW = plotW / intToFloat(n);
     let gapW = clampFloat(slotW * 0.28, 3.0, 14.0);
     let barW = if (slotW - gapW > 4.0) slotW - gapW else 4.0;
-    let i = cell 0;
-    while (@i < visCount) {
-      // Smooth staggered per-bar height rise; scaled to 0.86 so every bar reaches 100% at progress == 1.0.
-      let barStart = (intToFloat(@i) / intToFloat(n)) * 0.86;
-      let localGrow = clampUnit((p - barStart) / 0.14);
-      let v = vecAt(vals, @i);
-      let bh = clampFloat((v / yTop) * plotH * localGrow, 0.0, plotH);
-      if (bh > 1.0) {
-        let bx = plotX + intToFloat(@i) * slotW + (slotW - barW) * 0.5;
-        let by = plotBot - bh;
-        let isHi = (spec.activeIdx >= 0 && @i == spec.activeIdx);
-        let col = if (isHi) spec.highlightColor else spec.barColor;
-        vecPush(children, rectNode(
-          spec.id + ".bar_" + show(@i),
-          bx, by, barW, bh, 4.0, col, None, None
-        ))
-      };
-      i <- @i + 1
+    for (i = 0) {
+      if (i < visCount) {
+        // Smooth staggered per-bar height rise; scaled to 0.86 so every bar reaches 100% at progress == 1.0.
+        let barStart = (intToFloat(i) / intToFloat(n)) * 0.86;
+        let localGrow = clampUnit((p - barStart) / 0.14);
+        let v = vecAt(vals, i);
+        let bh = clampFloat((v / yTop) * plotH * localGrow, 0.0, plotH);
+        if (bh > 1.0) {
+          let bx = plotX + intToFloat(i) * slotW + (slotW - barW) * 0.5;
+          let by = plotBot - bh;
+          let isHi = (spec.activeIdx >= 0 && i == spec.activeIdx);
+          let col = if (isHi) spec.highlightColor else spec.barColor;
+          vecPush(children, rectNode(
+            spec.id + ".bar_" + show(i),
+            bx, by, barW, bh, 4.0, col, None, None
+          ))
+        };
+        continue(i + 1)
+      }
     };
 
     // Optional linked vertical crosshair.
@@ -1061,24 +1100,28 @@ pub def verticalBarsComponent(spec: VerticalBarsSpec): SceneNode = {
   // Optional X-axis labels.
   let xVec: Vec String = vecNew();
   let xlCur = cell spec.xLabels;
-  while (true) {
-    match @xlCur {
-      Nil -> break,
-      Cons(lbl, rest) -> { vecPush(xVec, lbl); xlCur <- rest },
+  boundary loopExit {
+    for () {
+      match @xlCur {
+        Nil -> exit loopExit,
+        Cons(lbl, rest) -> { vecPush(xVec, lbl); xlCur <- rest },
+      };
+      continue()
     }
   };
   let xn = vecLen(xVec);
   if (xn >= 2) {
-    let xi = cell 0;
-    while (@xi < xn) {
-      let frac = intToFloat(@xi) / intToFloat(xn - 1);
-      let lx = plotX + frac * plotW;
-      let align = if (@xi == 0) AlignLeft else if (@xi == xn - 1) AlignRight else AlignCenter;
-      vecPush(children, textNode(
-        spec.id + ".xl_" + show(@xi),
-        lx, plotBot + 10.0, vecAt(xVec, @xi), FontMono, 12.0, 400, spec.labelColor, align
-      ));
-      xi <- @xi + 1
+    for (xi = 0) {
+      if (xi < xn) {
+        let frac = intToFloat(xi) / intToFloat(xn - 1);
+        let lx = plotX + frac * plotW;
+        let align = if (xi == 0) AlignLeft else if (xi == xn - 1) AlignRight else AlignCenter;
+        vecPush(children, textNode(
+          spec.id + ".xl_" + show(xi),
+          lx, plotBot + 10.0, vecAt(xVec, xi), FontMono, 12.0, 400, spec.labelColor, align
+        ));
+        continue(xi + 1)
+      }
     }
   };
 
@@ -1395,11 +1438,12 @@ pub def weaveThreadComponent(spec: WeaveThreadSpec): SceneNode = {
 
     let steps = 34;
     let pts: Vec Point2 = vecNew();
-    let i = cell 0;
-    while (@i <= steps) {
-      let t = (intToFloat(@i) / intToFloat(steps)) * p;
-      vecPush(pts, evalCubicBezier(p0, p1, p2, p3, t));
-      i <- @i + 1
+    for (i = 0) {
+      if (i <= steps) {
+        let t = (intToFloat(i) / intToFloat(steps)) * p;
+        vecPush(pts, evalCubicBezier(p0, p1, p2, p3, t));
+        continue(i + 1)
+      }
     };
     let ptList = vecToList(pts);
 

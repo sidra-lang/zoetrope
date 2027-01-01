@@ -129,11 +129,14 @@ pub def utf8CharCount(s: String): Int = {
   let n = strLen(s);
   let i = cell 0;
   let cnt = cell 0;
-  while (@i < n) {
-    let b = strByteAt(s, @i) & 255;
-    let step = utf8CharByteLen(b);
-    i <- @i + step;
-    cnt <- @cnt + 1
+  for () {
+    if (@i < n) {
+      let b = strByteAt(s, @i) & 255;
+      let step = utf8CharByteLen(b);
+      i <- @i + step;
+      cnt <- @cnt + 1;
+      continue()
+    }
   };
   @cnt
 }
@@ -145,13 +148,14 @@ pub def utf8TakeChars(s: String, maxChars: Int): String = {
   } else {
     let n = strLen(s);
     let i = cell 0;
-    let cnt = cell 0;
-    while (@i < n && @cnt < maxChars) {
-      let b = strByteAt(s, @i) & 255;
-      let step = utf8CharByteLen(b);
-      let next = @i + step;
-      i <- if (next > n) n else next;
-      cnt <- @cnt + 1
+    for (cnt = 0) {
+      if (@i < n && cnt < maxChars) {
+        let b = strByteAt(s, @i) & 255;
+        let step = utf8CharByteLen(b);
+        let next = @i + step;
+        i <- if (next > n) n else next;
+        continue(cnt + 1)
+      }
     };
     if (@i >= n) s else strSlice(s, 0, @i)
   }
@@ -162,13 +166,14 @@ pub def splitNewlines(s: String): List String = {
   let out: Vec String = vecNew();
   let n = strLen(s);
   let start = cell 0;
-  let i = cell 0;
-  while (@i < n) {
-    if (strByteAt(s, @i) == 10) {
-      vecPush(out, strSlice(s, @start, @i));
-      start <- @i + 1
-    };
-    i <- @i + 1
+  for (i = 0) {
+    if (i < n) {
+      if (strByteAt(s, i) == 10) {
+        vecPush(out, strSlice(s, @start, i));
+        start <- i + 1
+      };
+      continue(i + 1)
+    }
   };
   vecPush(out, strSlice(s, @start, n));
   vecToList(out)
@@ -190,19 +195,22 @@ pub def wrapTextLines(
   } else {
     let out: Vec String = vecNew();
     let curHard = cell hardLines;
-    while (true) {
-      match @curHard {
-        Nil -> break,
-        Cons(line, rest) -> {
-          if (strLen(line) == 0) {
-            vecPush(out, "")
-          } else if (measureTextLine(line, family, size, weight, tracking).width <= maxWidth) {
-            vecPush(out, line)
-          } else {
-            wrapSingleParagraph(out, line, maxWidth, family, size, weight, tracking)
-          };
-          curHard <- rest
-        },
+    boundary loopDone {
+      for () {
+        match @curHard {
+          Nil -> exit loopDone,
+          Cons(line, rest) -> {
+            if (strLen(line) == 0) {
+              vecPush(out, "")
+            } else if (measureTextLine(line, family, size, weight, tracking).width <= maxWidth) {
+              vecPush(out, line)
+            } else {
+              wrapSingleParagraph(out, line, maxWidth, family, size, weight, tracking)
+            };
+            curHard <- rest
+          },
+        };
+        continue()
       }
     };
     vecToList(out)
@@ -222,47 +230,56 @@ def wrapSingleParagraph(
   let tokens: Vec String = vecNew();
   let n = strLen(line);
   let i = cell 0;
-  while (@i < n) {
-    let b = strByteAt(line, @i) & 255;
-    if (b >= 128) {
-      // Non-ASCII (e.g. CJK): emit individual code point token.
-      let step = utf8CharByteLen(b);
-      let end = if (@i + step > n) n else @i + step;
-      vecPush(tokens, strSlice(line, @i, end));
-      i <- end
-    } else if (b == 32) {
-      vecPush(tokens, " ");
-      i <- @i + 1
-    } else {
-      let start = @i;
-      while (@i < n) {
-        let c = strByteAt(line, @i) & 255;
-        if (c == 32 || c >= 128) break;
+  for () {
+    if (@i < n) {
+      let b = strByteAt(line, @i) & 255;
+      if (b >= 128) {
+        // Non-ASCII (e.g. CJK): emit individual code point token.
+        let step = utf8CharByteLen(b);
+        let end = if (@i + step > n) n else @i + step;
+        vecPush(tokens, strSlice(line, @i, end));
+        i <- end
+      } else if (b == 32) {
+        vecPush(tokens, " ");
         i <- @i + 1
+      } else {
+        let start = @i;
+        boundary loopDone {
+          for () {
+            if (@i < n) {
+              let c = strByteAt(line, @i) & 255;
+              if (c == 32 || c >= 128) exit loopDone;
+              i <- @i + 1;
+              continue()
+            }
+          }
+        };
+        vecPush(tokens, strSlice(line, start, @i))
       };
-      vecPush(tokens, strSlice(line, start, @i))
+      continue()
     }
   };
 
   let current = cell "";
   let tn = vecLen(tokens);
-  let ti = cell 0;
-  while (@ti < tn) {
-    let tok = vecAt(tokens, @ti);
-    if (strLen(@current) == 0 && tok == " ") {
-      // Drop leading space on wrapped line.
-      ()
-    } else {
-      let cand = @current + tok;
-      let mw = measureTextLine(cand, family, size, weight, tracking).width;
-      if (mw <= maxWidth || strLen(@current) == 0) {
-        current <- cand
+  for (ti = 0) {
+    if (ti < tn) {
+      let tok = vecAt(tokens, ti);
+      if (strLen(@current) == 0 && tok == " ") {
+        // Drop leading space on wrapped line.
+        ()
       } else {
-        vecPush(out, @current);
-        current <- if (tok == " ") "" else tok
-      }
-    };
-    ti <- @ti + 1
+        let cand = @current + tok;
+        let mw = measureTextLine(cand, family, size, weight, tracking).width;
+        if (mw <= maxWidth || strLen(@current) == 0) {
+          current <- cand
+        } else {
+          vecPush(out, @current);
+          current <- if (tok == " ") "" else tok
+        }
+      };
+      continue(ti + 1)
+    }
   };
   if (strLen(@current) > 0) {
     vecPush(out, @current)

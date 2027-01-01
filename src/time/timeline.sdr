@@ -95,25 +95,28 @@ pub def buildSeries(specs: List SeriesItem): Series = {
   let cursor = cell 0;
   let maxEnd = cell 0;
   let cur = cell specs;
-  while (true) {
-    match @cur {
-      Nil -> break,
-      Cons(it, rest) -> {
-        let start = seriesNextCursor(@cursor, 0, it.offsetFrames);
-        let dur = clampInt(it.durationInFrames, 1, 10000000);
-        let seq = Sequence {
-          name: it.name,
-          fromFrame: start,
-          durationInFrames: dur,
-        };
-        vecPush(out, seq);
-        let nextC = seriesNextCursor(start, dur, 0);
-        cursor <- nextC;
-        if (nextC > @maxEnd) {
-          maxEnd <- nextC
-        };
-        cur <- rest
-      },
+  boundary loopDone {
+    for () {
+      match @cur {
+        Nil -> exit loopDone,
+        Cons(it, rest) -> {
+          let start = seriesNextCursor(@cursor, 0, it.offsetFrames);
+          let dur = clampInt(it.durationInFrames, 1, 10000000);
+          let seq = Sequence {
+            name: it.name,
+            fromFrame: start,
+            durationInFrames: dur,
+          };
+          vecPush(out, seq);
+          let nextC = seriesNextCursor(start, dur, 0);
+          cursor <- nextC;
+          if (nextC > @maxEnd) {
+            maxEnd <- nextC
+          };
+          cur <- rest
+        },
+      };
+      continue()
     }
   };
   Series {
@@ -126,16 +129,19 @@ pub def buildSeries(specs: List SeriesItem): Series = {
 pub def seriesGet(s: Series, name: String): Option Sequence = {
   let cur = cell s.items;
   let found: Cell (Option Sequence) = cell None;
-  while (true) {
-    match @cur {
-      Nil -> break,
-      Cons(seq, rest) -> {
-        if (seq.name == name) {
-          found <- Some(seq);
-          break
-        };
-        cur <- rest
-      },
+  boundary loopDone {
+    for () {
+      match @cur {
+        Nil -> exit loopDone,
+        Cons(seq, rest) -> {
+          if (seq.name == name) {
+            found <- Some(seq);
+            exit loopDone
+          };
+          cur <- rest
+        },
+      };
+      continue()
     }
   };
   @found

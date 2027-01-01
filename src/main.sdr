@@ -34,15 +34,20 @@ def parseIntSimple(s: String, fallback: Int): Int = {
     let i = cell (if (neg) 1 else 0);
     let acc = cell 0;
     let ok = cell (@i < n);
-    while (@i < n) {
-      let b = strByteAt(s, @i) & 255;
-      if (b >= 48 && b <= 57) {
-        acc <- @acc * 10 + (b - 48)
-      } else {
-        ok <- false;
-        break
-      };
-      i <- @i + 1
+    boundary loopDone {
+      for () {
+        if (@i < n) {
+          let b = strByteAt(s, @i) & 255;
+          if (b >= 48 && b <= 57) {
+            acc <- @acc * 10 + (b - 48)
+          } else {
+            ok <- false;
+            exit loopDone
+          };
+          i <- @i + 1;
+          continue()
+        }
+      }
     };
     if (!@ok) fallback else if (neg) (0 - @acc) else @acc
   }
@@ -52,17 +57,18 @@ def parseFrameList(csv: String): List Int = {
   let out: Vec Int = vecNew();
   let n = strLen(csv);
   let start = cell 0;
-  let i = cell 0;
-  while (@i <= n) {
-    let isSep = (@i == n) || (strByteAt(csv, @i) == 44);
-    if (isSep) {
-      if (@i > @start) {
-        let tok = strSlice(csv, @start, @i);
-        vecPush(out, parseIntSimple(tok, 0))
+  for (i = 0) {
+    if (i <= n) {
+      let isSep = (i == n) || (strByteAt(csv, i) == 44);
+      if (isSep) {
+        if (i > @start) {
+          let tok = strSlice(csv, @start, i);
+          vecPush(out, parseIntSimple(tok, 0))
+        };
+        start <- i + 1
       };
-      start <- @i + 1
-    };
-    i <- @i + 1
+      continue(i + 1)
+    }
   };
   vecToList(out)
 }
@@ -71,12 +77,17 @@ def argFlag(argv: Vec String, flag: String): Option String = {
   let n = vecLen(argv);
   let i = cell 0;
   let found: Cell (Option String) = cell None;
-  while (@i + 1 < n) {
-    if (vecAt(argv, @i) == flag) {
-      found <- Some(vecAt(argv, @i + 1));
-      break
-    };
-    i <- @i + 1
+  boundary loopDone {
+    for () {
+      if (@i + 1 < n) {
+        if (vecAt(argv, @i) == flag) {
+          found <- Some(vecAt(argv, @i + 1));
+          exit loopDone
+        };
+        i <- @i + 1;
+        continue()
+      }
+    }
   };
   @found
 }
@@ -116,10 +127,13 @@ def renderOneDemoBundle(
   // Export 3 representative full-resolution keyframe PNGs for crispness audit.
   let kfVec: Vec Int = vecNew();
   let cur = cell keyframes;
-  while (true) {
-    match @cur {
-      Nil -> break,
-      Cons(f, rest) -> { vecPush(kfVec, f); cur <- rest },
+  boundary loopDone {
+    for () {
+      match @cur {
+        Nil -> exit loopDone,
+        Cons(f, rest) -> { vecPush(kfVec, f); cur <- rest },
+      };
+      continue()
     }
   };
   let kn = vecLen(kfVec);
@@ -130,17 +144,20 @@ def renderOneDemoBundle(
   };
   let pngErr: Cell (Option String) = cell None;
   let pc = cell picks;
-  while (true) {
-    match @pc {
-      Nil -> break,
-      Cons(f, rest) -> {
-        let pngPath = outDir + "/" + name + "_f" + show(f) + ".png";
-        match exportFramePng(comp, sceneFn, f, pngPath) {
-          Ok(()) -> printLn("[zoetrope] keyframe PNG -> " + pngPath),
-          Err(e) -> { pngErr <- Some(e); break },
-        };
-        pc <- rest
-      },
+  boundary loopExit {
+    for () {
+      match @pc {
+        Nil -> exit loopExit,
+        Cons(f, rest) -> {
+          let pngPath = outDir + "/" + name + "_f" + show(f) + ".png";
+          match exportFramePng(comp, sceneFn, f, pngPath) {
+            Ok(()) -> printLn("[zoetrope] keyframe PNG -> " + pngPath),
+            Err(e) -> { pngErr <- Some(e); exit loopExit },
+          };
+          pc <- rest
+        },
+      };
+      continue()
     }
   };
   match @pngErr {
@@ -289,10 +306,13 @@ pub def main(): Void = {
   let rawArgs = args();
   let argv: Vec String = vecNew();
   let cur = cell rawArgs;
-  while (true) {
-    match @cur {
-      Nil -> break,
-      Cons(a, rest) -> { vecPush(argv, a); cur <- rest },
+  boundary loopDone {
+    for () {
+      match @cur {
+        Nil -> exit loopDone,
+        Cons(a, rest) -> { vecPush(argv, a); cur <- rest },
+      };
+      continue()
     }
   };
   if (vecLen(argv) < 2) {

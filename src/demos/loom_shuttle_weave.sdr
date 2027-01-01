@@ -884,33 +884,39 @@ def wovenStageBackground(pal: StagePalette, camY: Float): SceneNode = {
   let off80 = camY - floor(camY / 80.0) * 80.0;
   let off160 = camY - floor(camY / 160.0) * 160.0;
 
-  let gx = cell 80;
-  while (@gx < 1920) {
-    let fx = intToFloat(@gx);
-    vecPush(ch, lineNode("bg.v_" + show(@gx), fx, 0.0, fx, 1080.0, gridCol, 1.0));
-    gx <- @gx + 80
+  for (gx = 80) {
+    if (gx < 1920) {
+      let fx = intToFloat(gx);
+      vecPush(ch, lineNode("bg.v_" + show(gx), fx, 0.0, fx, 1080.0, gridCol, 1.0));
+      continue(gx + 80)
+    }
   };
-  let gy = cell 0;
-  while (@gy < 1160) {
-    let fy = intToFloat(@gy) + off80 - 80.0;
-    if (fy >= 0.0 && fy <= 1080.0) {
-      vecPush(ch, lineNode("bg.h_" + show(@gy), 0.0, fy, 1920.0, fy, gridCol, 1.0))
-    };
-    gy <- @gy + 80
+  for (gy = 0) {
+    if (gy < 1160) {
+      let fy = intToFloat(gy) + off80 - 80.0;
+      if (fy >= 0.0 && fy <= 1080.0) {
+        vecPush(ch, lineNode("bg.h_" + show(gy), 0.0, fy, 1920.0, fy, gridCol, 1.0))
+      };
+      continue(gy + 80)
+    }
   };
   let tx = cell 160;
-  while (@tx < 1920) {
-    let ty = cell 0;
-    while (@ty < 1240) {
-      let ftx = intToFloat(@tx);
-      let fty = intToFloat(@ty) + off160 - 160.0;
-      if (fty >= 8.0 && fty <= 1072.0) {
-        vecPush(ch, lineNode("bg.tx_" + show(@tx) + "_" + show(@ty), ftx - 4.0, fty, ftx + 4.0, fty, tickCol, 1.0));
-        vecPush(ch, lineNode("bg.ty_" + show(@tx) + "_" + show(@ty), ftx, fty - 4.0, ftx, fty + 4.0, tickCol, 1.0))
+  for () {
+    if (@tx < 1920) {
+      for (ty = 0) {
+        if (ty < 1240) {
+          let ftx = intToFloat(@tx);
+          let fty = intToFloat(ty) + off160 - 160.0;
+          if (fty >= 8.0 && fty <= 1072.0) {
+            vecPush(ch, lineNode("bg.tx_" + show(@tx) + "_" + show(ty), ftx - 4.0, fty, ftx + 4.0, fty, tickCol, 1.0));
+            vecPush(ch, lineNode("bg.ty_" + show(@tx) + "_" + show(ty), ftx, fty - 4.0, ftx, fty + 4.0, tickCol, 1.0))
+          };
+          continue(ty + 160)
+        }
       };
-      ty <- @ty + 160
-    };
-    tx <- @tx + 160
+      tx <- @tx + 160;
+      continue()
+    }
   };
   groupNode("stage.grid", transformIdentity(), 1.0, None, vecToList(ch))
 }
@@ -931,15 +937,18 @@ def userChatBubble(
   let widest = cell 0.0;
   let lineCnt = cell 0;
   let cur = cell lines;
-  while (true) {
-    match @cur {
-      Nil -> break,
-      Cons(ln, rest) -> {
-        let m = measureTextLine(ln, FontSans, fontSize, 500, tracking);
-        if (m.width > @widest) widest <- m.width;
-        lineCnt <- @lineCnt + 1;
-        cur <- rest
-      },
+  boundary loopDone {
+    for () {
+      match @cur {
+        Nil -> exit loopDone,
+        Cons(ln, rest) -> {
+          let m = measureTextLine(ln, FontSans, fontSize, 500, tracking);
+          if (m.width > @widest) widest <- m.width;
+          lineCnt <- @lineCnt + 1;
+          cur <- rest
+        },
+      };
+      continue()
     }
   };
   let padX = 26.0;
@@ -1153,19 +1162,22 @@ def eurekaSparkBadge(pal: StagePalette, id: String, cx: Float, cy: Float, startF
   let angles: List Float = [-150.0, -120.0, -90.0, -60.0, -30.0];
   let cur = cell angles;
   let idx = cell 0;
-  while (true) {
-    match @cur {
-      Nil -> break,
-      Cons(deg, rest) -> {
-        let rad = deg * pi() / 180.0;
-        let x0 = bx + cos(rad) * rIn;
-        let y0 = by + sin(rad) * rIn;
-        let x1 = bx + cos(rad) * rOut;
-        let y1 = by + sin(rad) * rOut;
-        vecPush(ch, lineNode(id + ".ray_" + show(@idx), x0, y0, x1, y1, rayCol, 4.0));
-        idx <- @idx + 1;
-        cur <- rest
-      },
+  boundary loopDone {
+    for () {
+      match @cur {
+        Nil -> exit loopDone,
+        Cons(deg, rest) -> {
+          let rad = deg * pi() / 180.0;
+          let x0 = bx + cos(rad) * rIn;
+          let y0 = by + sin(rad) * rIn;
+          let x1 = bx + cos(rad) * rOut;
+          let y1 = by + sin(rad) * rOut;
+          vecPush(ch, lineNode(id + ".ray_" + show(@idx), x0, y0, x1, y1, rayCol, 4.0));
+          idx <- @idx + 1;
+          cur <- rest
+        },
+      };
+      continue()
     }
   };
   vecPush(ch, rectNode(
@@ -1331,16 +1343,17 @@ def parallelTaskCard(
     let isRunning = match mode { ModeActive -> true, _ -> false };
     if (isRunning && aw > 0.6 && fillW > 46.0) {
       let dashOff = intToFloat((frame * 4 + floatToInt(phase * 17.0)) % 64);
-      let k = cell 0;
-      while (@k < 12) {
-        let dx = barX + 14.0 + intToFloat(@k) * 64.0 + dashOff - 64.0;
-        if (dx > barX + 8.0 && dx + 20.0 < barX + fillW - 8.0) {
-          vecPush(ch, rectNode(
-            id + ".sh_" + show(@k), dx, barY + 7.0, 20.0, 6.0, 3.0,
-            rgba(255, 255, 255, 120), None, None
-          ))
-        };
-        k <- @k + 1
+      for (k = 0) {
+        if (k < 12) {
+          let dx = barX + 14.0 + intToFloat(k) * 64.0 + dashOff - 64.0;
+          if (dx > barX + 8.0 && dx + 20.0 < barX + fillW - 8.0) {
+            vecPush(ch, rectNode(
+              id + ".sh_" + show(k), dx, barY + 7.0, 20.0, 6.0, 3.0,
+              rgba(255, 255, 255, 120), None, None
+            ))
+          };
+          continue(k + 1)
+        }
       }
     }
   };
@@ -1440,11 +1453,12 @@ def pingPongArcNode(
     let p2 = pt(ctrlBowX, y0 + (y1 - y0) * 0.75);
     let steps = 30;
     let pts: Vec Point2 = vecNew();
-    let i = cell 0;
-    while (@i <= steps) {
-      let t = (intToFloat(@i) / intToFloat(steps)) * p;
-      vecPush(pts, evalCubicBezier(p0, p1, p2, p3, t));
-      i <- @i + 1
+    for (i = 0) {
+      if (i <= steps) {
+        let t = (intToFloat(i) / intToFloat(steps)) * p;
+        vecPush(pts, evalCubicBezier(p0, p1, p2, p3, t));
+        continue(i + 1)
+      }
     };
     let ptList = vecToList(pts);
     vecPush(ch, NodePath {

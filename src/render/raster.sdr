@@ -105,10 +105,11 @@ def clearBuffer(pixels: Bytes, w: Int, h: Int, bg: Rgba): Void = {
   let total = w * h;
   bytesWithPtr(pixels, (p, byteLen) -> {
     let limit = if (total * 4 <= byteLen) total else (byteLen / 4);
-    let i = cell 0;
-    while (@i < limit) {
-      writeU32Le(p, @i * 4, packed);
-      i <- @i + 1
+    for (i = 0) {
+      if (i < limit) {
+        writeU32Le(p, i * 4, packed);
+        continue(i + 1)
+      }
     }
   })
 }
@@ -216,27 +217,31 @@ def drawSoftShadow(
 
     if (ix0 < ix1 && iy0 < iy1) {
       bytesWithPtr(fb.pixels, (p, _) -> {
-        let py = cell iy0;
-        while (@py < iy1) {
-          let rowBase = @py * fbW * 4;
-          let dy = (intToFloat(@py) + 0.5) - cy;
-          let inSkipY = canSkip && @py >= ocY0 && @py < ocY1;
-          let px = cell ix0;
-          while (@px < ix1) {
-            if (inSkipY && @px == ocX0) {
-              px <- ocX1
-            } else {
-              let dx = (intToFloat(@px) + 0.5) - cx;
-              let sd = sdfRoundedBox(dx, dy, bx, by, sr);
-              let cov = gaussianShadowCoverage(sd, sigma);
-              let a = floatToInt(baseA * cov + 0.5);
-              if (a > 0) {
-                blendPixelAt(p, rowBase + @px * 4, cR, cG, cB, clampChannel(a))
-              };
-              px <- @px + 1
-            }
-          };
-          py <- @py + 1
+        for (py = iy0) {
+          if (py < iy1) {
+            let rowBase = py * fbW * 4;
+            let dy = (intToFloat(py) + 0.5) - cy;
+            let inSkipY = canSkip && py >= ocY0 && py < ocY1;
+            let px = cell ix0;
+            for () {
+              if (@px < ix1) {
+                if (inSkipY && @px == ocX0) {
+                  px <- ocX1
+                } else {
+                  let dx = (intToFloat(@px) + 0.5) - cx;
+                  let sd = sdfRoundedBox(dx, dy, bx, by, sr);
+                  let cov = gaussianShadowCoverage(sd, sigma);
+                  let a = floatToInt(baseA * cov + 0.5);
+                  if (a > 0) {
+                    blendPixelAt(p, rowBase + @px * 4, cR, cG, cB, clampChannel(a))
+                  };
+                  px <- @px + 1
+                };
+                continue()
+              }
+            };
+            continue(py + 1)
+          }
         }
       })
     }
@@ -301,36 +306,38 @@ def drawRotatedRoundedRect(
 
       if (ix0 < ix1 && iy0 < iy1) {
         bytesWithPtr(fb.pixels, (p, _) -> {
-          let py = cell iy0;
-          while (@py < iy1) {
-            let rowBase = @py * fbW * 4;
-            let dy = (intToFloat(@py) + 0.5) - ctr.y;
-            let px = cell ix0;
-            while (@px < ix1) {
-              let dx = (intToFloat(@px) + 0.5) - ctr.x;
-              let lx = dx * cosR + dy * sinR;
-              let ly = (0.0 - dx) * sinR + dy * cosR;
-              let sd = sdfRoundedBox(lx, ly, bx, by, r);
-              let off = rowBase + @px * 4;
-              if (fill.a > 0 && sd < 0.75) {
-                let fCov = clampUnit(0.5 - sd);
-                let fa = floatToInt(intToFloat(fill.a) * fCov + 0.5);
-                if (fa > 0) {
-                  blendPixelAt(p, off, fill.r, fill.g, fill.b, clampChannel(fa))
+          for (py = iy0) {
+            if (py < iy1) {
+              let rowBase = py * fbW * 4;
+              let dy = (intToFloat(py) + 0.5) - ctr.y;
+              for (px = ix0) {
+                if (px < ix1) {
+                  let dx = (intToFloat(px) + 0.5) - ctr.x;
+                  let lx = dx * cosR + dy * sinR;
+                  let ly = (0.0 - dx) * sinR + dy * cosR;
+                  let sd = sdfRoundedBox(lx, ly, bx, by, r);
+                  let off = rowBase + px * 4;
+                  if (fill.a > 0 && sd < 0.75) {
+                    let fCov = clampUnit(0.5 - sd);
+                    let fa = floatToInt(intToFloat(fill.a) * fCov + 0.5);
+                    if (fa > 0) {
+                      blendPixelAt(p, off, fill.r, fill.g, fill.b, clampChannel(fa))
+                    }
+                  };
+                  if (hasStroke && sd < 0.75 && sd > (0.0 - stW - 0.75)) {
+                    let outerCov = clampUnit(0.5 - sd);
+                    let innerCov = clampUnit(0.5 + sd + stW);
+                    let sCov = if (outerCov < innerCov) outerCov else innerCov;
+                    let sa = floatToInt(intToFloat(stCol.a) * sCov + 0.5);
+                    if (sa > 0) {
+                      blendPixelAt(p, off, stCol.r, stCol.g, stCol.b, clampChannel(sa))
+                    }
+                  };
+                  continue(px + 1)
                 }
               };
-              if (hasStroke && sd < 0.75 && sd > (0.0 - stW - 0.75)) {
-                let outerCov = clampUnit(0.5 - sd);
-                let innerCov = clampUnit(0.5 + sd + stW);
-                let sCov = if (outerCov < innerCov) outerCov else innerCov;
-                let sa = floatToInt(intToFloat(stCol.a) * sCov + 0.5);
-                if (sa > 0) {
-                  blendPixelAt(p, off, stCol.r, stCol.g, stCol.b, clampChannel(sa))
-                }
-              };
-              px <- @px + 1
-            };
-            py <- @py + 1
+              continue(py + 1)
+            }
           }
         })
       }
@@ -405,54 +412,60 @@ def drawRoundedRect(
 
         if (ix0 < ix1 && iy0 < iy1) {
           bytesWithPtr(fb.pixels, (p, _) -> {
-            let py = cell iy0;
-            while (@py < iy1) {
-              let rowBase = @py * fbW * 4;
-              let dy = (intToFloat(@py) + 0.5) - cy;
-              let rowFast = canFastSpan && (@py >= fastY0) && (@py < fastY1);
-              let px = cell ix0;
-              while (@px < ix1) {
-                if (rowFast && @px == fastX0) {
-                  // Fast unbranched interior scanline fill!
-                  if (fill.a >= 255) {
-                    let fx = cell fastX0;
-                    while (@fx < fastX1) {
-                      writeU32Le(p, rowBase + @fx * 4, fillPacked);
-                      fx <- @fx + 1
-                    }
-                  } else if (fill.a > 0) {
-                    let fx = cell fastX0;
-                    while (@fx < fastX1) {
-                      blendPixelAt(p, rowBase + @fx * 4, fill.r, fill.g, fill.b, fill.a);
-                      fx <- @fx + 1
-                    }
-                  };
-                  px <- fastX1
-                } else {
-                  let dx = (intToFloat(@px) + 0.5) - cx;
-                  let sd = sdfRoundedBox(dx, dy, bx, by, r);
-                  let off = rowBase + @px * 4;
-                  if (fill.a > 0 && sd < 0.75) {
-                    let fCov = clampUnit(0.5 - sd);
-                    let fa = floatToInt(intToFloat(fill.a) * fCov + 0.5);
-                    if (fa > 0) {
-                      blendPixelAt(p, off, fill.r, fill.g, fill.b, clampChannel(fa))
-                    }
-                  };
-                  if (hasStroke && sd < 0.75 && sd > (0.0 - stW - 0.75)) {
-                    // Crisp inner-aligned hairline/border stroke.
-                    let outerCov = clampUnit(0.5 - sd);
-                    let innerCov = clampUnit(0.5 + sd + stW);
-                    let sCov = if (outerCov < innerCov) outerCov else innerCov;
-                    let sa = floatToInt(intToFloat(stCol.a) * sCov + 0.5);
-                    if (sa > 0) {
-                      blendPixelAt(p, off, stCol.r, stCol.g, stCol.b, clampChannel(sa))
-                    }
-                  };
-                  px <- @px + 1
-                }
-              };
-              py <- @py + 1
+            for (py = iy0) {
+              if (py < iy1) {
+                let rowBase = py * fbW * 4;
+                let dy = (intToFloat(py) + 0.5) - cy;
+                let rowFast = canFastSpan && (py >= fastY0) && (py < fastY1);
+                let px = cell ix0;
+                for () {
+                  if (@px < ix1) {
+                    if (rowFast && @px == fastX0) {
+                      // Fast unbranched interior scanline fill!
+                      if (fill.a >= 255) {
+                        for (fx = fastX0) {
+                          if (fx < fastX1) {
+                            writeU32Le(p, rowBase + fx * 4, fillPacked);
+                            continue(fx + 1)
+                          }
+                        }
+                      } else if (fill.a > 0) {
+                        for (fx = fastX0) {
+                          if (fx < fastX1) {
+                            blendPixelAt(p, rowBase + fx * 4, fill.r, fill.g, fill.b, fill.a);
+                            continue(fx + 1)
+                          }
+                        }
+                      };
+                      px <- fastX1
+                    } else {
+                      let dx = (intToFloat(@px) + 0.5) - cx;
+                      let sd = sdfRoundedBox(dx, dy, bx, by, r);
+                      let off = rowBase + @px * 4;
+                      if (fill.a > 0 && sd < 0.75) {
+                        let fCov = clampUnit(0.5 - sd);
+                        let fa = floatToInt(intToFloat(fill.a) * fCov + 0.5);
+                        if (fa > 0) {
+                          blendPixelAt(p, off, fill.r, fill.g, fill.b, clampChannel(fa))
+                        }
+                      };
+                      if (hasStroke && sd < 0.75 && sd > (0.0 - stW - 0.75)) {
+                        // Crisp inner-aligned hairline/border stroke.
+                        let outerCov = clampUnit(0.5 - sd);
+                        let innerCov = clampUnit(0.5 + sd + stW);
+                        let sCov = if (outerCov < innerCov) outerCov else innerCov;
+                        let sa = floatToInt(intToFloat(stCol.a) * sCov + 0.5);
+                        if (sa > 0) {
+                          blendPixelAt(p, off, stCol.r, stCol.g, stCol.b, clampChannel(sa))
+                        }
+                      };
+                      px <- @px + 1
+                    };
+                    continue()
+                  }
+                };
+                continue(py + 1)
+              }
             }
           })
         }
@@ -492,29 +505,31 @@ def drawCircle(
 
     if (ix0 < ix1 && iy0 < iy1) {
       bytesWithPtr(fb.pixels, (p, _) -> {
-        let py = cell iy0;
-        while (@py < iy1) {
-          let rowBase = @py * fbW * 4;
-          let dy = (intToFloat(@py) + 0.5) - c.y;
-          let dy2 = dy * dy;
-          let px = cell ix0;
-          while (@px < ix1) {
-            let dx = (intToFloat(@px) + 0.5) - c.x;
-            let sd = sqrt(dx * dx + dy2) - r;
-            let off = rowBase + @px * 4;
-            if (fill.a > 0 && sd < 0.75) {
-              let cov = clampUnit(0.5 - sd);
-              let fa = floatToInt(intToFloat(fill.a) * cov + 0.5);
-              if (fa > 0) blendPixelAt(p, off, fill.r, fill.g, fill.b, clampChannel(fa))
+        for (py = iy0) {
+          if (py < iy1) {
+            let rowBase = py * fbW * 4;
+            let dy = (intToFloat(py) + 0.5) - c.y;
+            let dy2 = dy * dy;
+            for (px = ix0) {
+              if (px < ix1) {
+                let dx = (intToFloat(px) + 0.5) - c.x;
+                let sd = sqrt(dx * dx + dy2) - r;
+                let off = rowBase + px * 4;
+                if (fill.a > 0 && sd < 0.75) {
+                  let cov = clampUnit(0.5 - sd);
+                  let fa = floatToInt(intToFloat(fill.a) * cov + 0.5);
+                  if (fa > 0) blendPixelAt(p, off, fill.r, fill.g, fill.b, clampChannel(fa))
+                };
+                if (hasStroke && abs(sd) < stW * 0.5 + 0.75) {
+                  let scov = clampUnit(stW * 0.5 + 0.5 - abs(sd));
+                  let sa = floatToInt(intToFloat(stCol.a) * scov + 0.5);
+                  if (sa > 0) blendPixelAt(p, off, stCol.r, stCol.g, stCol.b, clampChannel(sa))
+                };
+                continue(px + 1)
+              }
             };
-            if (hasStroke && abs(sd) < stW * 0.5 + 0.75) {
-              let scov = clampUnit(stW * 0.5 + 0.5 - abs(sd));
-              let sa = floatToInt(intToFloat(stCol.a) * scov + 0.5);
-              if (sa > 0) blendPixelAt(p, off, stCol.r, stCol.g, stCol.b, clampChannel(sa))
-            };
-            px <- @px + 1
-          };
-          py <- @py + 1
+            continue(py + 1)
+          }
         }
       })
     }
@@ -549,36 +564,38 @@ def drawSegmentCapsule(
 
     if (ix0 < ix1 && iy0 < iy1) {
       bytesWithPtr(fb.pixels, (p, _) -> {
-        let py = cell iy0;
-        while (@py < iy1) {
-          let rowBase = @py * fbW * 4;
-          let pyf = intToFloat(@py) + 0.5;
-          let px = cell ix0;
-          while (@px < ix1) {
-            let pxf = intToFloat(@px) + 0.5;
-            let wx = pxf - x1;
-            let wy = pyf - y1;
-            let t = if (len2 > 0.0001) clampUnit((wx * vx + wy * vy) / len2) else 0.0;
-            let dashOk = if (!dashed || segLen < 1.0) {
-              true
-            } else {
-              let along = t * segLen;
-              let cycle = floatToInt(along) % 10;
-              cycle < 5
-            };
-            if (dashOk) {
-              let dx = wx - vx * t;
-              let dy = wy - vy * t;
-              let d = sqrt(dx * dx + dy * dy);
-              let cov = clampUnit(halfW + 0.5 - d);
-              let a = floatToInt(intToFloat(col.a) * cov + 0.5);
-              if (a > 0) {
-                blendPixelAt(p, rowBase + @px * 4, col.r, col.g, col.b, clampChannel(a))
+        for (py = iy0) {
+          if (py < iy1) {
+            let rowBase = py * fbW * 4;
+            let pyf = intToFloat(py) + 0.5;
+            for (px = ix0) {
+              if (px < ix1) {
+                let pxf = intToFloat(px) + 0.5;
+                let wx = pxf - x1;
+                let wy = pyf - y1;
+                let t = if (len2 > 0.0001) clampUnit((wx * vx + wy * vy) / len2) else 0.0;
+                let dashOk = if (!dashed || segLen < 1.0) {
+                  true
+                } else {
+                  let along = t * segLen;
+                  let cycle = floatToInt(along) % 10;
+                  cycle < 5
+                };
+                if (dashOk) {
+                  let dx = wx - vx * t;
+                  let dy = wy - vy * t;
+                  let d = sqrt(dx * dx + dy * dy);
+                  let cov = clampUnit(halfW + 0.5 - d);
+                  let a = floatToInt(intToFloat(col.a) * cov + 0.5);
+                  if (a > 0) {
+                    blendPixelAt(p, rowBase + px * 4, col.r, col.g, col.b, clampChannel(a))
+                  }
+                };
+                continue(px + 1)
               }
             };
-            px <- @px + 1
-          };
-          py <- @py + 1
+            continue(py + 1)
+          }
         }
       })
     }
@@ -593,12 +610,13 @@ def drawFilledPolygon(fb: FrameBuffer, st: RenderState, pts: Vec Point2, col: Rg
   } else {
     let minY = cell 1000000.0;
     let maxY = cell -1000000.0;
-    let i = cell 0;
-    while (@i < n) {
-      let ptI = vecAt(pts, @i);
-      if (ptI.y < @minY) minY <- ptI.y;
-      if (ptI.y > @maxY) maxY <- ptI.y;
-      i <- @i + 1
+    for (i = 0) {
+      if (i < n) {
+        let ptI = vecAt(pts, i);
+        if (ptI.y < @minY) minY <- ptI.y;
+        if (ptI.y > @maxY) maxY <- ptI.y;
+        continue(i + 1)
+      }
     };
     let iy0 = clipCoord(floatToInt(floor(@minY)), st.clipY0, st.clipY1);
     let iy1 = clipCoord(floatToInt(ceil(@maxY)), st.clipY0, st.clipY1);
@@ -606,46 +624,54 @@ def drawFilledPolygon(fb: FrameBuffer, st: RenderState, pts: Vec Point2, col: Rg
 
     if (iy0 < iy1) {
       bytesWithPtr(fb.pixels, (p, _) -> {
-        let py = cell iy0;
-        while (@py < iy1) {
-          let scanY = intToFloat(@py) + 0.5;
-          let xs: Vec Float = vecNew();
-          let k = cell 0;
-          while (@k < n) {
-            let a = vecAt(pts, @k);
-            let b = vecAt(pts, if (@k + 1 < n) @k + 1 else 0);
-            if ((a.y <= scanY && b.y > scanY) || (b.y <= scanY && a.y > scanY)) {
-              let xInt = a.x + (scanY - a.y) * (b.x - a.x) / (b.y - a.y);
-              vecPush(xs, xInt)
+        for (py = iy0) {
+          if (py < iy1) {
+            let scanY = intToFloat(py) + 0.5;
+            let xs: Vec Float = vecNew();
+            for (k = 0) {
+              if (k < n) {
+                let a = vecAt(pts, k);
+                let b = vecAt(pts, if (k + 1 < n) k + 1 else 0);
+                if ((a.y <= scanY && b.y > scanY) || (b.y <= scanY && a.y > scanY)) {
+                  let xInt = a.x + (scanY - a.y) * (b.x - a.x) / (b.y - a.y);
+                  vecPush(xs, xInt)
+                };
+                continue(k + 1)
+              }
             };
-            k <- @k + 1
-          };
-          // Insertion sort edge intersections (typically 2-6 crossings).
-          let xn = vecLen(xs);
-          let si = cell 1;
-          while (@si < xn) {
-            let key = vecAt(xs, @si);
-            let sj = cell (@si - 1);
-            while (@sj >= 0 && vecAt(xs, @sj) > key) {
-              vecSet(xs, @sj + 1, vecAt(xs, @sj));
-              sj <- @sj - 1
+            // Insertion sort edge intersections (typically 2-6 crossings).
+            let xn = vecLen(xs);
+            for (si = 1) {
+              if (si < xn) {
+                let key = vecAt(xs, si);
+                let sj = cell (si - 1);
+                for () {
+                  if (@sj >= 0 && vecAt(xs, @sj) > key) {
+                    vecSet(xs, @sj + 1, vecAt(xs, @sj));
+                    sj <- @sj - 1;
+                    continue()
+                  }
+                };
+                vecSet(xs, @sj + 1, key);
+                continue(si + 1)
+              }
             };
-            vecSet(xs, @sj + 1, key);
-            si <- @si + 1
-          };
-          let rowBase = @py * fbW * 4;
-          let pair = cell 0;
-          while (@pair + 1 < xn) {
-            let sx0 = clipCoord(floatToInt(floor(vecAt(xs, @pair) + 0.5)), st.clipX0, st.clipX1);
-            let sx1 = clipCoord(floatToInt(floor(vecAt(xs, @pair + 1) + 0.5)), st.clipX0, st.clipX1);
-            let px = cell sx0;
-            while (@px < sx1) {
-              blendPixelAt(p, rowBase + @px * 4, col.r, col.g, col.b, col.a);
-              px <- @px + 1
+            let rowBase = py * fbW * 4;
+            for (pair = 0) {
+              if (pair + 1 < xn) {
+                let sx0 = clipCoord(floatToInt(floor(vecAt(xs, pair) + 0.5)), st.clipX0, st.clipX1);
+                let sx1 = clipCoord(floatToInt(floor(vecAt(xs, pair + 1) + 0.5)), st.clipX0, st.clipX1);
+                for (px = sx0) {
+                  if (px < sx1) {
+                    blendPixelAt(p, rowBase + px * 4, col.r, col.g, col.b, col.a);
+                    continue(px + 1)
+                  }
+                };
+                continue(pair + 2)
+              }
             };
-            pair <- @pair + 2
-          };
-          py <- @py + 1
+            continue(py + 1)
+          }
         }
       })
     }
@@ -662,13 +688,16 @@ def drawPathNode(
 ): Void = {
   let mapped: Vec Point2 = vecNew();
   let cur = cell points;
-  while (true) {
-    match @cur {
-      Nil -> break,
-      Cons(pt0, rest) -> {
-        vecPush(mapped, mapPoint(st, pt0.x, pt0.y));
-        cur <- rest
-      },
+  boundary loopDone {
+    for () {
+      match @cur {
+        Nil -> exit loopDone,
+        Cons(pt0, rest) -> {
+          vecPush(mapped, mapPoint(st, pt0.x, pt0.y));
+          cur <- rest
+        },
+      };
+      continue()
     }
   };
   let n = vecLen(mapped);
@@ -682,12 +711,13 @@ def drawPathNode(
     Some(sk) -> {
       let col = mulOpacity(sk.color, st.opacity);
       let sw = clampFloat(sk.width * avgScale(st), 0.5, 64.0);
-      let i = cell 0;
-      while (@i + 1 < n) {
-        let a = vecAt(mapped, @i);
-        let b = vecAt(mapped, @i + 1);
-        drawSegmentCapsule(fb, st, a.x, a.y, b.x, b.y, col, sw, false);
-        i <- @i + 1
+      for (i = 0) {
+        if (i + 1 < n) {
+          let a = vecAt(mapped, i);
+          let b = vecAt(mapped, i + 1);
+          drawSegmentCapsule(fb, st, a.x, a.y, b.x, b.y, col, sw, false);
+          continue(i + 1)
+        }
       };
       if (closed && n >= 3) {
         let a = vecAt(mapped, n - 1);
@@ -728,26 +758,28 @@ def blitGlyphMask(
     if (x0 < x1 && y0 < y1) {
       bytesWithPtr(fb.pixels, (dstP, _) -> {
         bytesWithPtr(mask.alpha, (srcP, srcLen) -> {
-          let py = cell y0;
-          while (@py < y1) {
-            let my = @py - drawY;
-            let dstRow = @py * fbW * 4;
-            let srcRow = my * mW;
-            let px = cell x0;
-            while (@px < x1) {
-              let srcIdx = srcRow + (@px - drawX);
-              if (srcIdx >= 0 && srcIdx < srcLen) {
-                let cov = byteAt(srcP, srcIdx);
-                if (cov > 0) {
-                  let eff = if (cA >= 255) cov else (cov * cA + 127) / 255;
-                  if (eff > 0) {
-                    blendPixelAt(dstP, dstRow + @px * 4, cR, cG, cB, clampChannel(eff))
-                  }
+          for (py = y0) {
+            if (py < y1) {
+              let my = py - drawY;
+              let dstRow = py * fbW * 4;
+              let srcRow = my * mW;
+              for (px = x0) {
+                if (px < x1) {
+                  let srcIdx = srcRow + (px - drawX);
+                  if (srcIdx >= 0 && srcIdx < srcLen) {
+                    let cov = byteAt(srcP, srcIdx);
+                    if (cov > 0) {
+                      let eff = if (cA >= 255) cov else (cov * cA + 127) / 255;
+                      if (eff > 0) {
+                        blendPixelAt(dstP, dstRow + px * 4, cR, cG, cB, clampChannel(eff))
+                      }
+                    }
+                  };
+                  continue(px + 1)
                 }
               };
-              px <- @px + 1
-            };
-            py <- @py + 1
+              continue(py + 1)
+            }
           }
         })
       })
@@ -763,21 +795,29 @@ def findSubstringByte(haystack: String, needle: String): Int = {
   } else {
     let i = cell 0;
     let found = cell -1;
-    while (@i <= hn - nn) {
-      let j = cell 0;
-      let ok = cell true;
-      while (@j < nn) {
-        if (strByteAt(haystack, @i + @j) != strByteAt(needle, @j)) {
-          ok <- false;
-          break
-        };
-        j <- @j + 1
-      };
-      if (@ok) {
-        found <- @i;
-        break
-      };
-      i <- @i + 1
+    boundary loopExit {
+      for () {
+        if (@i <= hn - nn) {
+          let ok = cell true;
+          boundary loopDone {
+            for (j = 0) {
+              if (j < nn) {
+                if (strByteAt(haystack, @i + j) != strByteAt(needle, j)) {
+                  ok <- false;
+                  exit loopDone
+                };
+                continue(j + 1)
+              }
+            }
+          };
+          if (@ok) {
+            found <- @i;
+            exit loopExit
+          };
+          i <- @i + 1;
+          continue()
+        }
+      }
     };
     @found
   }
@@ -889,18 +929,21 @@ def renderNode(fb: FrameBuffer, st: RenderState, node: SceneNode): Void = {
         let col = mulOpacity(color, st.opacity);
         let cur = cell lines;
         let li = cell 0;
-        while (true) {
-          match @cur {
-            Nil -> break,
-            Cons(ln, rest) -> {
-              drawSingleTextLine(
-                fb, st, ln, origin.x, origin.y + intToFloat(@li) * stepY,
-                family, effSize, weight, effTrack, col, align,
-                highlightWord, highlightColor, highlightBg
-              );
-              li <- @li + 1;
-              cur <- rest
-            },
+        boundary loopDone {
+          for () {
+            match @cur {
+              Nil -> exit loopDone,
+              Cons(ln, rest) -> {
+                drawSingleTextLine(
+                  fb, st, ln, origin.x, origin.y + intToFloat(@li) * stepY,
+                  family, effSize, weight, effTrack, col, align,
+                  highlightWord, highlightColor, highlightBg
+                );
+                li <- @li + 1;
+                cur <- rest
+              },
+            };
+            continue()
           }
         }
       },
@@ -913,21 +956,24 @@ def renderNode(fb: FrameBuffer, st: RenderState, node: SceneNode): Void = {
         let baseM = measureTextLine("Ag", family, effSize, 400, effTrack);
         let curX = cell origin.x;
         let cur = cell spans;
-        while (true) {
-          match @cur {
-            Nil -> break,
-            Cons(sp, rest) -> {
-              if (strLen(sp.text) > 0) {
-                let sm = measureTextLine(sp.text, family, effSize, sp.weight, effTrack);
-                let mask = rasterizeTextLine(sp.text, family, effSize, sp.weight, effTrack);
-                let col = mulOpacity(sp.color, st.opacity);
-                let gx = floatToInt(@curX + 0.5) - mask.padX;
-                let gy = floatToInt(origin.y + baseM.ascent + 0.5) - mask.baselineY;
-                blitGlyphMask(fb, st, mask, gx, gy, col);
-                curX <- @curX + sm.width
-              };
-              cur <- rest
-            },
+        boundary loopDone {
+          for () {
+            match @cur {
+              Nil -> exit loopDone,
+              Cons(sp, rest) -> {
+                if (strLen(sp.text) > 0) {
+                  let sm = measureTextLine(sp.text, family, effSize, sp.weight, effTrack);
+                  let mask = rasterizeTextLine(sp.text, family, effSize, sp.weight, effTrack);
+                  let col = mulOpacity(sp.color, st.opacity);
+                  let gx = floatToInt(@curX + 0.5) - mask.padX;
+                  let gy = floatToInt(origin.y + baseM.ascent + 0.5) - mask.baselineY;
+                  blitGlyphMask(fb, st, mask, gx, gy, col);
+                  curX <- @curX + sm.width
+                };
+                cur <- rest
+              },
+            };
+            continue()
           }
         }
       },
@@ -978,13 +1024,16 @@ def renderNode(fb: FrameBuffer, st: RenderState, node: SceneNode): Void = {
         };
         if (hasArea) {
           let cur = cell children;
-          while (true) {
-            match @cur {
-              Nil -> break,
-              Cons(ch, rest) -> {
-                renderNode(fb, nextSt, ch);
-                cur <- rest
-              },
+          boundary loopDone {
+            for () {
+              match @cur {
+                Nil -> exit loopDone,
+                Cons(ch, rest) -> {
+                  renderNode(fb, nextSt, ch);
+                  cur <- rest
+                },
+              };
+              continue()
             }
           }
         }
@@ -1002,13 +1051,16 @@ pub def renderScene(scene: Scene): FrameBuffer = {
   let fb = FrameBuffer { width: w, height: h, pixels: pixels };
   let st = rootRenderState(w, h);
   let cur = cell scene.nodes;
-  while (true) {
-    match @cur {
-      Nil -> break,
-      Cons(nd, rest) -> {
-        renderNode(fb, st, nd);
-        cur <- rest
-      },
+  boundary loopDone {
+    for () {
+      match @cur {
+        Nil -> exit loopDone,
+        Cons(nd, rest) -> {
+          renderNode(fb, st, nd);
+          cur <- rest
+        },
+      };
+      continue()
     }
   };
   fb

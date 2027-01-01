@@ -44,26 +44,29 @@ pub def loomLaunchAudioCues(): List AudioCue = {
   let cues: Vec AudioCue = vecNew();
 
   // Message 1 typing (`f = 8..30`) + crisp send pop (`f = 34`)
-  let k1 = cell 0;
-  while (@k1 < 8) {
-    vecPush(cues, CueKeyClick { frame: 9 + @k1 * 3, volume: 0.24, pitch: 0.94 + intToFloat(@k1 % 4) * 0.03 });
-    k1 <- @k1 + 1
+  for (k1 = 0) {
+    if (k1 < 8) {
+      vecPush(cues, CueKeyClick { frame: 9 + k1 * 3, volume: 0.24, pitch: 0.94 + intToFloat(k1 % 4) * 0.03 });
+      continue(k1 + 1)
+    }
   };
   vecPush(cues, CueSpringPop { frame: 34, volume: 0.42, freqHz: 440.00 });
 
   // Message 2 typing (`f = 56..90`) + crisp send pop (`f = 94`)
-  let k2 = cell 0;
-  while (@k2 < 11) {
-    vecPush(cues, CueKeyClick { frame: 57 + @k2 * 3, volume: 0.24, pitch: 0.96 + intToFloat(@k2 % 4) * 0.03 });
-    k2 <- @k2 + 1
+  for (k2 = 0) {
+    if (k2 < 11) {
+      vecPush(cues, CueKeyClick { frame: 57 + k2 * 3, volume: 0.24, pitch: 0.96 + intToFloat(k2 % 4) * 0.03 });
+      continue(k2 + 1)
+    }
   };
   vecPush(cues, CueSpringPop { frame: 94, volume: 0.42, freqHz: 493.88 });
 
   // Message 3 typing (`f = 118..152`) + crisp send pop (`f = 156`)
-  let k3 = cell 0;
-  while (@k3 < 11) {
-    vecPush(cues, CueKeyClick { frame: 119 + @k3 * 3, volume: 0.24, pitch: 0.98 + intToFloat(@k3 % 4) * 0.03 });
-    k3 <- @k3 + 1
+  for (k3 = 0) {
+    if (k3 < 11) {
+      vecPush(cues, CueKeyClick { frame: 119 + k3 * 3, volume: 0.24, pitch: 0.98 + intToFloat(k3 % 4) * 0.03 });
+      continue(k3 + 1)
+    }
   };
   vecPush(cues, CueSpringPop { frame: 156, volume: 0.44, freqHz: 554.37 });
 

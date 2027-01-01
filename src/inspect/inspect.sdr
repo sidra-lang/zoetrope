@@ -218,15 +218,18 @@ def collectNode(
           let widest = cell 0.0;
           let lineCnt = cell 0;
           let cur = cell lines;
-          while (true) {
-            match @cur {
-              Nil -> break,
-              Cons(ln, rest) -> {
-                let m = measureTextLine(ln, family, effSize, weight, effTrack);
-                if (m.width > @widest) widest <- m.width;
-                lineCnt <- @lineCnt + 1;
-                cur <- rest
-              },
+          boundary loopDone {
+            for () {
+              match @cur {
+                Nil -> exit loopDone,
+                Cons(ln, rest) -> {
+                  let m = measureTextLine(ln, family, effSize, weight, effTrack);
+                  if (m.width > @widest) widest <- m.width;
+                  lineCnt <- @lineCnt + 1;
+                  cur <- rest
+                },
+              };
+              continue()
             }
           };
           let totalH = if (@lineCnt <= 0) 0.0
@@ -282,14 +285,17 @@ def collectNode(
         let effTrack = tracking * sc;
         let totalW = cell 0.0;
         let cur = cell spans;
-        while (true) {
-          match @cur {
-            Nil -> break,
-            Cons(sp, rest) -> {
-              let m = measureTextLine(sp.text, family, effSize, sp.weight, effTrack);
-              totalW <- @totalW + m.width;
-              cur <- rest
-            },
+        boundary loopDone {
+          for () {
+            match @cur {
+              Nil -> exit loopDone,
+              Cons(sp, rest) -> {
+                let m = measureTextLine(sp.text, family, effSize, sp.weight, effTrack);
+                totalW <- @totalW + m.width;
+                cur <- rest
+              },
+            };
+            continue()
           }
         };
         if (@totalW > 0.5) {
@@ -366,13 +372,16 @@ def collectNode(
         };
         if (hasArea) {
           let cur = cell children;
-          while (true) {
-            match @cur {
-              Nil -> break,
-              Cons(ch, rest) -> {
-                collectNode(ch, nextSt, canvasW, canvasH, boxes, issues, nodeCount);
-                cur <- rest
-              },
+          boundary loopDone {
+            for () {
+              match @cur {
+                Nil -> exit loopDone,
+                Cons(ch, rest) -> {
+                  collectNode(ch, nextSt, canvasW, canvasH, boxes, issues, nodeCount);
+                  cur <- rest
+                },
+              };
+              continue()
             }
           }
         }
@@ -400,27 +409,29 @@ def analyzeFramePixels(fb: FrameBuffer, bg: Rgba): (Int, Int, Int, Int, Bool, Bo
   let nonBg = cell 0;
 
   bytesWithPtr(fb.pixels, (p, _) -> {
-    let y = cell 0;
-    while (@y < h) {
-      let row = @y * w * 4;
-      let x = cell 0;
-      while (@x < w) {
-        let off = row + @x * 4;
-        let r = byteAt(p, off);
-        let g = byteAt(p, off + 1);
-        let b = byteAt(p, off + 2);
-        let luma = (r * 2126 + g * 7152 + b * 722 + 5000) / 10000;
-        if (luma < @minL) minL <- luma;
-        if (luma > @maxL) maxL <- luma;
-        sumL <- @sumL + luma;
-        let diff = (if (r > bgR) r - bgR else bgR - r)
-          + (if (g > bgG) g - bgG else bgG - g)
-          + (if (b > bgB) b - bgB else bgB - b);
-        if (diff > 10) nonBg <- @nonBg + 1;
-        samples <- @samples + 1;
-        x <- @x + stepX
-      };
-      y <- @y + stepY
+    for (y = 0) {
+      if (y < h) {
+        let row = y * w * 4;
+        for (x = 0) {
+          if (x < w) {
+            let off = row + x * 4;
+            let r = byteAt(p, off);
+            let g = byteAt(p, off + 1);
+            let b = byteAt(p, off + 2);
+            let luma = (r * 2126 + g * 7152 + b * 722 + 5000) / 10000;
+            if (luma < @minL) minL <- luma;
+            if (luma > @maxL) maxL <- luma;
+            sumL <- @sumL + luma;
+            let diff = (if (r > bgR) r - bgR else bgR - r)
+              + (if (g > bgG) g - bgG else bgG - g)
+              + (if (b > bgB) b - bgB else bgB - b);
+            if (diff > 10) nonBg <- @nonBg + 1;
+            samples <- @samples + 1;
+            continue(x + stepX)
+          }
+        };
+        continue(y + stepY)
+      }
     }
   });
 
@@ -442,54 +453,61 @@ pub def inspectScene(scene: Scene): FrameDiagnostic = {
   let rootSt = rootInspectState();
 
   let cur = cell scene.nodes;
-  while (true) {
-    match @cur {
-      Nil -> break,
-      Cons(nd, rest) -> {
-        collectNode(nd, rootSt, w, h, boxes, issues, nodeCount);
-        cur <- rest
-      },
+  boundary loopDone {
+    for () {
+      match @cur {
+        Nil -> exit loopDone,
+        Cons(nd, rest) -> {
+          collectNode(nd, rootSt, w, h, boxes, issues, nodeCount);
+          cur <- rest
+        },
+      };
+      continue()
     }
   };
 
   // Pairwise overlap detection using verified `aabbIntersects` & `aabbOverlapArea`.
   let bn = vecLen(boxes);
   let i = cell 0;
-  while (@i < bn) {
-    let a = vecAt(boxes, @i);
-    let j = cell (@i + 1);
-    while (@j < bn) {
-      let b = vecAt(boxes, @j);
-      if (a.kind == "text" && b.kind == "text") {
-        if (aabbIntersects(a.x1, a.y1, a.x2, a.y2, b.x1, b.y1, b.x2, b.y2)) {
-          let area = aabbOverlapArea(a.x1, a.y1, a.x2, a.y2, b.x1, b.y1, b.x2, b.y2);
-          if (area > 24) {
-            vecPush(issues, VisualIssue {
-              code: "text_overlap",
-              severity: SevError,
-              nodeId: a.id,
-              otherId: b.id,
-              detail: "text elements overlap by " + show(area) + " px^2",
-            })
-          }
-        }
-      } else if (a.kind == "card" && b.kind == "card" && a.groupId == b.groupId) {
-        if (aabbIntersects(a.x1, a.y1, a.x2, a.y2, b.x1, b.y1, b.x2, b.y2)) {
-          let area = aabbOverlapArea(a.x1, a.y1, a.x2, a.y2, b.x1, b.y1, b.x2, b.y2);
-          if (area > 64) {
-            vecPush(issues, VisualIssue {
-              code: "card_overlap",
-              severity: SevWarn,
-              nodeId: a.id,
-              otherId: b.id,
-              detail: "sibling cards overlap by " + show(area) + " px^2",
-            })
-          }
+  for () {
+    if (@i < bn) {
+      let a = vecAt(boxes, @i);
+      for (j = (@i + 1)) {
+        if (j < bn) {
+          let b = vecAt(boxes, j);
+          if (a.kind == "text" && b.kind == "text") {
+            if (aabbIntersects(a.x1, a.y1, a.x2, a.y2, b.x1, b.y1, b.x2, b.y2)) {
+              let area = aabbOverlapArea(a.x1, a.y1, a.x2, a.y2, b.x1, b.y1, b.x2, b.y2);
+              if (area > 24) {
+                vecPush(issues, VisualIssue {
+                  code: "text_overlap",
+                  severity: SevError,
+                  nodeId: a.id,
+                  otherId: b.id,
+                  detail: "text elements overlap by " + show(area) + " px^2",
+                })
+              }
+            }
+          } else if (a.kind == "card" && b.kind == "card" && a.groupId == b.groupId) {
+            if (aabbIntersects(a.x1, a.y1, a.x2, a.y2, b.x1, b.y1, b.x2, b.y2)) {
+              let area = aabbOverlapArea(a.x1, a.y1, a.x2, a.y2, b.x1, b.y1, b.x2, b.y2);
+              if (area > 64) {
+                vecPush(issues, VisualIssue {
+                  code: "card_overlap",
+                  severity: SevWarn,
+                  nodeId: a.id,
+                  otherId: b.id,
+                  detail: "sibling cards overlap by " + show(area) + " px^2",
+                })
+              }
+            }
+          };
+          continue(j + 1)
         }
       };
-      j <- @j + 1
-    };
-    i <- @i + 1
+      i <- @i + 1;
+      continue()
+    }
   };
 
   // Render frame & audit pixels for blank / all-black anomalies.
@@ -538,24 +556,30 @@ pub def inspectComposition(
   let diags: Vec FrameDiagnostic = vecNew();
   let totalIssues = cell 0;
   let cur = cell frames;
-  while (true) {
-    match @cur {
-      Nil -> break,
-      Cons(f, rest) -> {
-        let cf = clampInt(f, 0, comp.durationInFrames - 1);
-        let d = inspectScene(sceneFn(cf, comp.fps));
-        let cnt = cell 0;
-        let ic = cell d.issues;
-        while (true) {
-          match @ic {
-            Nil -> break,
-            Cons(_, ir) -> { cnt <- @cnt + 1; ic <- ir },
-          }
-        };
-        totalIssues <- @totalIssues + @cnt;
-        vecPush(diags, d);
-        cur <- rest
-      },
+  boundary loopExit {
+    for () {
+      match @cur {
+        Nil -> exit loopExit,
+        Cons(f, rest) -> {
+          let cf = clampInt(f, 0, comp.durationInFrames - 1);
+          let d = inspectScene(sceneFn(cf, comp.fps));
+          let cnt = cell 0;
+          let ic = cell d.issues;
+          boundary loopDone {
+            for () {
+              match @ic {
+                Nil -> exit loopDone,
+                Cons(_, ir) -> { cnt <- @cnt + 1; ic <- ir },
+              };
+              continue()
+            }
+          };
+          totalIssues <- @totalIssues + @cnt;
+          vecPush(diags, d);
+          cur <- rest
+        },
+      };
+      continue()
     }
   };
   match contactSheetOut {
@@ -586,16 +610,17 @@ pub def inspectComposition(
 def jsonEscape(s: String): String = {
   let out = cell "\"";
   let n = strLen(s);
-  let i = cell 0;
-  while (@i < n) {
-    let b = strByteAt(s, @i) & 255;
-    if (b == 34) out <- @out + "\\\""
-    else if (b == 92) out <- @out + "\\\\"
-    else if (b == 10) out <- @out + "\\n"
-    else if (b == 13) out <- @out + "\\r"
-    else if (b == 9) out <- @out + "\\t"
-    else out <- @out + strSlice(s, @i, @i + 1);
-    i <- @i + 1
+  for (i = 0) {
+    if (i < n) {
+      let b = strByteAt(s, i) & 255;
+      if (b == 34) out <- @out + "\\\""
+      else if (b == 92) out <- @out + "\\\\"
+      else if (b == 10) out <- @out + "\\n"
+      else if (b == 13) out <- @out + "\\r"
+      else if (b == 9) out <- @out + "\\t"
+      else out <- @out + strSlice(s, i, i + 1);
+      continue(i + 1)
+    }
   };
   @out + "\""
 }
@@ -613,43 +638,49 @@ pub def reportToJson(r: InspectionReport): String = {
   sb <- @sb + "  \"frames\": [\n";
   let cf = cell r.frames;
   let firstF = cell true;
-  while (true) {
-    match @cf {
-      Nil -> break,
-      Cons(fd, rest) -> {
-        if (!@firstF) sb <- @sb + ",\n";
-        firstF <- false;
-        sb <- @sb + "    {\"frame\": " + show(fd.frame)
-          + ", \"timeSec\": " + fmtTenths(fd.timeSec10)
-          + ", \"nodeCount\": " + show(fd.nodeCount)
-          + ", \"nonBgPercent\": " + fmtTenths(fd.nonBgPermille)
-          + ", \"minLuma\": " + show(fd.minLuma)
-          + ", \"maxLuma\": " + show(fd.maxLuma)
-          + ", \"meanLuma\": " + show(fd.meanLuma)
-          + ", \"isBlank\": " + (if (fd.isBlank) "true" else "false")
-          + ", \"isAllBlack\": " + (if (fd.isAllBlack) "true" else "false")
-          + ", \"issues\": [";
-        let ci = cell fd.issues;
-        let firstI = cell true;
-        while (true) {
-          match @ci {
-            Nil -> break,
-            Cons(iss, irest) -> {
-              if (!@firstI) sb <- @sb + ", ";
-              firstI <- false;
-              let sev = match iss.severity { SevError -> "error", SevWarn -> "warn" };
-              sb <- @sb + "{\"code\": " + jsonEscape(iss.code)
-                + ", \"severity\": " + jsonEscape(sev)
-                + ", \"nodeId\": " + jsonEscape(iss.nodeId)
-                + ", \"otherId\": " + jsonEscape(iss.otherId)
-                + ", \"detail\": " + jsonEscape(iss.detail) + "}";
-              ci <- irest
-            },
-          }
-        };
-        sb <- @sb + "]}";
-        cf <- rest
-      },
+  boundary loopExit {
+    for () {
+      match @cf {
+        Nil -> exit loopExit,
+        Cons(fd, rest) -> {
+          if (!@firstF) sb <- @sb + ",\n";
+          firstF <- false;
+          sb <- @sb + "    {\"frame\": " + show(fd.frame)
+            + ", \"timeSec\": " + fmtTenths(fd.timeSec10)
+            + ", \"nodeCount\": " + show(fd.nodeCount)
+            + ", \"nonBgPercent\": " + fmtTenths(fd.nonBgPermille)
+            + ", \"minLuma\": " + show(fd.minLuma)
+            + ", \"maxLuma\": " + show(fd.maxLuma)
+            + ", \"meanLuma\": " + show(fd.meanLuma)
+            + ", \"isBlank\": " + (if (fd.isBlank) "true" else "false")
+            + ", \"isAllBlack\": " + (if (fd.isAllBlack) "true" else "false")
+            + ", \"issues\": [";
+          let ci = cell fd.issues;
+          let firstI = cell true;
+          boundary loopDone {
+            for () {
+              match @ci {
+                Nil -> exit loopDone,
+                Cons(iss, irest) -> {
+                  if (!@firstI) sb <- @sb + ", ";
+                  firstI <- false;
+                  let sev = match iss.severity { SevError -> "error", SevWarn -> "warn" };
+                  sb <- @sb + "{\"code\": " + jsonEscape(iss.code)
+                    + ", \"severity\": " + jsonEscape(sev)
+                    + ", \"nodeId\": " + jsonEscape(iss.nodeId)
+                    + ", \"otherId\": " + jsonEscape(iss.otherId)
+                    + ", \"detail\": " + jsonEscape(iss.detail) + "}";
+                  ci <- irest
+                },
+              };
+              continue()
+            }
+          };
+          sb <- @sb + "]}";
+          cf <- rest
+        },
+      };
+      continue()
     }
   };
   @sb + "\n  ]\n}"

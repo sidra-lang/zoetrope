@@ -217,15 +217,18 @@ def testVisualIntrospection(f: Cell Int): Void = {
   let sawOverflow = cell false;
   let sawOob = cell false;
   let cur = cell bugDiag.issues;
-  while (true) {
-    match @cur {
-      Nil -> break,
-      Cons(iss, rest) -> {
-        if (iss.code == "text_overlap") sawOverlap <- true;
-        if (iss.code == "text_overflow") sawOverflow <- true;
-        if (iss.code == "out_of_bounds") sawOob <- true;
-        cur <- rest
-      },
+  boundary loopDone {
+    for () {
+      match @cur {
+        Nil -> exit loopDone,
+        Cons(iss, rest) -> {
+          if (iss.code == "text_overlap") sawOverlap <- true;
+          if (iss.code == "text_overflow") sawOverflow <- true;
+          if (iss.code == "out_of_bounds") sawOob <- true;
+          cur <- rest
+        },
+      };
+      continue()
     }
   };
   assertTrue(f, "inspect_catches_overlap", @sawOverlap);
@@ -331,13 +334,16 @@ def testParallelDeterminism(f: Cell Int): Void = {
   match results {
     Cons(first, rest) -> {
       let cur = cell rest;
-      while (true) {
-        match @cur {
-          Nil -> break,
-          Cons(other, r) -> {
-            assertTrue(f, "parallel_frame_identical", first == other);
-            cur <- r
-          },
+      boundary loopDone {
+        for () {
+          match @cur {
+            Nil -> exit loopDone,
+            Cons(other, r) -> {
+              assertTrue(f, "parallel_frame_identical", first == other);
+              cur <- r
+            },
+          };
+          continue()
         }
       }
     },

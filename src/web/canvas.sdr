@@ -183,21 +183,29 @@ def findSubstringByte(haystack: String, needle: String): Int = {
   } else {
     let i = cell 0;
     let found = cell -1;
-    while (@i <= hn - nn) {
-      let j = cell 0;
-      let ok = cell true;
-      while (@j < nn) {
-        if (strByteAt(haystack, @i + @j) != strByteAt(needle, @j)) {
-          ok <- false;
-          break
-        };
-        j <- @j + 1
-      };
-      if (@ok) {
-        found <- @i;
-        break
-      };
-      i <- @i + 1
+    boundary loopExit {
+      for () {
+        if (@i <= hn - nn) {
+          let ok = cell true;
+          boundary loopDone {
+            for (j = 0) {
+              if (j < nn) {
+                if (strByteAt(haystack, @i + j) != strByteAt(needle, j)) {
+                  ok <- false;
+                  exit loopDone
+                };
+                continue(j + 1)
+              }
+            }
+          };
+          if (@ok) {
+            found <- @i;
+            exit loopExit
+          };
+          i <- @i + 1;
+          continue()
+        }
+      }
     };
     @found
   }
@@ -381,13 +389,16 @@ def renderNodeWeb(curOpacity: Float, node: SceneNode): Void = {
               jsPathBegin();
               jsPathMoveTo(p0.x, p0.y);
               let cur = cell rest0;
-              while (true) {
-                match @cur {
-                  Nil -> break,
-                  Cons(pt1, rest) -> {
-                    jsPathLineTo(pt1.x, pt1.y);
-                    cur <- rest
-                  },
+              boundary loopDone {
+                for () {
+                  match @cur {
+                    Nil -> exit loopDone,
+                    Cons(pt1, rest) -> {
+                      jsPathLineTo(pt1.x, pt1.y);
+                      cur <- rest
+                    },
+                  };
+                  continue()
                 }
               };
               jsPathEnd(
@@ -410,18 +421,21 @@ def renderNodeWeb(curOpacity: Float, node: SceneNode): Void = {
         let stepY = effSize * (if (lineHeight > 0.5) lineHeight else 1.32);
         let cur = cell lines;
         let li = cell 0;
-        while (true) {
-          match @cur {
-            Nil -> break,
-            Cons(ln, rest) -> {
-              renderSingleTextLineWeb(
-                ln, x, y + intToFloat(@li) * stepY,
-                family, effSize, weight, tracking, color, align,
-                highlightWord, highlightColor, highlightBg
-              );
-              li <- @li + 1;
-              cur <- rest
-            },
+        boundary loopDone {
+          for () {
+            match @cur {
+              Nil -> exit loopDone,
+              Cons(ln, rest) -> {
+                renderSingleTextLineWeb(
+                  ln, x, y + intToFloat(@li) * stepY,
+                  family, effSize, weight, tracking, color, align,
+                  highlightWord, highlightColor, highlightBg
+                );
+                li <- @li + 1;
+                cur <- rest
+              },
+            };
+            continue()
           }
         }
       },
@@ -433,24 +447,27 @@ def renderNodeWeb(curOpacity: Float, node: SceneNode): Void = {
         let baseY = y + baseM.ascent;
         let curX = cell x;
         let cur = cell spans;
-        while (true) {
-          match @cur {
-            Nil -> break,
-            Cons(sp, rest) -> {
-              if (strLen(sp.text) > 0) {
-                let sm = measureTextLine(sp.text, family, effSize, sp.weight, tracking);
-                if (sp.color.a > 0) {
-                  jsDrawText(
-                    sp.text, @curX, baseY, famCode, effSize,
-                    intToI32(clampInt(sp.weight, 100, 900)), tracking,
-                    toCh(sp.color.r), toCh(sp.color.g), toCh(sp.color.b), toCh(sp.color.a),
-                    0i32
-                  )
+        boundary loopDone {
+          for () {
+            match @cur {
+              Nil -> exit loopDone,
+              Cons(sp, rest) -> {
+                if (strLen(sp.text) > 0) {
+                  let sm = measureTextLine(sp.text, family, effSize, sp.weight, tracking);
+                  if (sp.color.a > 0) {
+                    jsDrawText(
+                      sp.text, @curX, baseY, famCode, effSize,
+                      intToI32(clampInt(sp.weight, 100, 900)), tracking,
+                      toCh(sp.color.r), toCh(sp.color.g), toCh(sp.color.b), toCh(sp.color.a),
+                      0i32
+                    )
+                  };
+                  curX <- @curX + sm.width
                 };
-                curX <- @curX + sm.width
-              };
-              cur <- rest
-            },
+                cur <- rest
+              },
+            };
+            continue()
           }
         }
       },
@@ -477,13 +494,16 @@ def renderNodeWeb(curOpacity: Float, node: SceneNode): Void = {
             }
           };
           let cur = cell children;
-          while (true) {
-            match @cur {
-              Nil -> break,
-              Cons(ch, rest) -> {
-                renderNodeWeb(nextOp, ch);
-                cur <- rest
-              },
+          boundary loopDone {
+            for () {
+              match @cur {
+                Nil -> exit loopDone,
+                Cons(ch, rest) -> {
+                  renderNodeWeb(nextOp, ch);
+                  cur <- rest
+                },
+              };
+              continue()
             }
           };
           if (needSave) {
@@ -505,13 +525,16 @@ pub def renderSceneToWebCanvas(scene: Scene): Void = {
     toCh(scene.background.b), toCh(scene.background.a)
   );
   let cur = cell scene.nodes;
-  while (true) {
-    match @cur {
-      Nil -> break,
-      Cons(nd, rest) -> {
-        renderNodeWeb(1.0, nd);
-        cur <- rest
-      },
+  boundary loopDone {
+    for () {
+      match @cur {
+        Nil -> exit loopDone,
+        Cons(nd, rest) -> {
+          renderNodeWeb(1.0, nd);
+          cur <- rest
+        },
+      };
+      continue()
     }
   }
 }
