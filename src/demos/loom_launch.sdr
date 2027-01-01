@@ -1,22 +1,20 @@
-// Loom Live Product Film (`loom-launch`, 1920x1080 @ 60fps, 12.0s = 720 frames).
-// Pure single-shot Loom UI narrative: zero dashboards, zero charts, zero KPI walls.
-// One chat stream -> 3 unrelated messages -> instant non-blocking reply + 2 parallel isolated tasks
-// + inline confirmation click -> clean independent completion -> minimalist brand lockup.
+// Loom v0.2.2 Launch Product Film (`loom-launch`, 1920x1080 @ 60fps, 28.0s = 1680 frames).
+// Minimalist flat light aesthetic aligned with real Loom v0.2.2 UI + 2x close-up social-feed legibility:
+//   Act 1 (0.0-5.8s,   f=0..348):     One infinite stream — 3 unrelated messages, 0 New Chat (48k+ turns scale)
+//   Act 2 (5.8-12.2s,  f=348..732):   Instant unblocked answer + multi-model parallel workers + Space Todo 6-state SSOT
+//   Act 3 (12.2-19.2s, f=732..1152):  Interactive decision click + 36px slim hairline update bar zero-drop hot-swap
+//   Act 4 (19.2-24.4s, f=1152..1464): Both workers green -> after_tasks trigger auto-fires -> 5-platform v0.2.2 delivery
+//   Act 5 (24.4-28.0s, f=1464..1680): Minimalist Loom brand lockup (`One infinite stream for all your agents.`)
 
 use std.option.{Option, Some, None}
 use std.math.{sin, pi}
 use std.vec.{Vec, vecNew, vecPush, vecToList}
+use std.show.{show}
 use zoetrope.time.kernel.{clampInt, clampFloat, clampUnit}
-use zoetrope.time.easing.{EaseLinear, EaseOutCubic, EaseInOutCubic}
+use zoetrope.time.easing.{EaseLinear, EaseOutCubic, EaseInOutCubic, EaseOutExpo}
 use zoetrope.time.spring.{springSnappy, springSmooth, springBouncy, springDelayed}
-use zoetrope.time.timeline.{
-  Composition, composition, interpolateEased
-}
-use zoetrope.scene.color.{
-  Rgba, rgb, rgba, withAlpha, lerpColor,
-  colZincBg, colZincSurface, colZincElevated, colZincHairline, colZincBorderStrong,
-  colZincText, colZincSubtle, colZincDim, colMintLive, colMintSoft, colCobaltAccent, colCobaltSoft
-}
+use zoetrope.time.timeline.{Composition, composition, interpolateEased}
+use zoetrope.scene.color.{Rgba, rgb, rgba, withAlpha, lerpColor}
 use zoetrope.scene.geom.{
   Point2, pt, rect2, transformIdentity, transformTranslate, transformTranslateScaleAt
 }
@@ -26,669 +24,1533 @@ use zoetrope.scene.node.{
   stroke, hairline, softShadow, span,
   rectNode, rectCard, circleNode, lineNode, textNode, groupNode, canvasScene
 }
-use zoetrope.scene.components.{
-  LoomMarkSpec, loomMarkComponent
-}
+use zoetrope.scene.components.{LoomMarkSpec, loomMarkComponent}
 use zoetrope.render.font.{measureTextLine, utf8CharCount, utf8TakeChars}
-use zoetrope.audio.synth.{AudioCue, CueKeyClick, CueSpringPop, CueWhoosh, CueChime}
+use zoetrope.audio.synth.{AudioCue, CueKeyClick, CueSpringPop, CueWhoosh, CueChime, CueNote}
 
 pub def loomLaunchComposition(): Composition =
-  composition("loom-launch", 1920, 1080, 60, 720)
+  composition("loom-launch", 1920, 1080, 60, 1680)
 
-/// 16 dense story keyframes spanning typing, 3-message drop, instant answer, parallel tasks, click, completion, and outro.
-pub def loomLaunchKeyframes(): List Int =
-  [22, 46, 80, 108, 142, 178, 224, 268, 326, 376, 396, 434, 480, 540, 628, 676]
+/// 20 representative story keyframes spanning all 5 acts, interactions, hot-swap, delivery, and outro.
+pub def loomLaunchKeyframes(): List Int = [
+  // Act 1: 3 unrelated messages in one stream + steady hold
+  48, 124, 214, 310,
+  // Act 2: instant reply + Gemini/GPT-6.3-Astra workers + Space Todo 6-state SSOT
+  388, 466, 560, 680,
+  // Act 3: decision card click + 36px update bar hover/click + zero-drop hot-swap complete
+  792, 852, 932, 1004, 1030, 1110,
+  // Act 4: parallel green -> after_tasks trigger fire -> 5-platform v0.2.2 delivery
+  1186, 1252, 1344, 1420,
+  // Act 5: minimalist Loom brand lockup
+  1520, 1630
+]
 
-/// Crisp, minimal tactile UI sound design synchronized to every typing burst, send pop, task spawn, click, and completion.
-pub def loomLaunchAudioCues(): List AudioCue = {
-  let cues: Vec AudioCue = vecNew();
+// ============================================================================
+// Authentic Loom v0.2.2 Light Minimalist Flat Palette (Zero Gradients)
+// ============================================================================
 
-  // Message 1 typing (`f = 8..30`) + crisp send pop (`f = 34`)
-  for (k1 = 0) {
-    if (k1 < 8) {
-      vecPush(cues, CueKeyClick { frame: 9 + k1 * 3, volume: 0.24, pitch: 0.94 + intToFloat(k1 % 4) * 0.03 });
-      continue(k1 + 1)
-    }
-  };
-  vecPush(cues, CueSpringPop { frame: 34, volume: 0.42, freqHz: 440.00 });
-
-  // Message 2 typing (`f = 56..90`) + crisp send pop (`f = 94`)
-  for (k2 = 0) {
-    if (k2 < 11) {
-      vecPush(cues, CueKeyClick { frame: 57 + k2 * 3, volume: 0.24, pitch: 0.96 + intToFloat(k2 % 4) * 0.03 });
-      continue(k2 + 1)
-    }
-  };
-  vecPush(cues, CueSpringPop { frame: 94, volume: 0.42, freqHz: 493.88 });
-
-  // Message 3 typing (`f = 118..152`) + crisp send pop (`f = 156`)
-  for (k3 = 0) {
-    if (k3 < 11) {
-      vecPush(cues, CueKeyClick { frame: 119 + k3 * 3, volume: 0.24, pitch: 0.98 + intToFloat(k3 % 4) * 0.03 });
-      continue(k3 + 1)
-    }
-  };
-  vecPush(cues, CueSpringPop { frame: 156, volume: 0.44, freqHz: 554.37 });
-
-  // 3.5s: Instant inline answer + 2 parallel isolated background tasks bloom
-  vecPush(cues, CueSpringPop { frame: 212, volume: 0.36, freqHz: 587.33 }); // loom-ios spawned
-  vecPush(cues, CueSpringPop { frame: 218, volume: 0.40, freqHz: 659.25 }); // instant inline reply
-  vecPush(cues, CueSpringPop { frame: 230, volume: 0.36, freqHz: 523.25 }); // sidra-site spawned
-
-  // 5.1s: Decision card pops in -> pointer glides -> clicks `[ Keep ✓ ]`
-  vecPush(cues, CueSpringPop { frame: 304, volume: 0.34, freqHz: 440.00 });
-  vecPush(cues, CueKeyClick { frame: 394, volume: 0.48, pitch: 1.15 }); // crisp mouse click
-  vecPush(cues, CueSpringPop { frame: 398, volume: 0.38, freqHz: 659.25 }); // confirmation snap
-
-  // 7.7s & 8.5s: Both background tasks complete independently
-  vecPush(cues, CueSpringPop { frame: 464, volume: 0.42, freqHz: 698.46 }); // TestFlight Build 44 live
-  vecPush(cues, CueSpringPop { frame: 508, volume: 0.46, freqHz: 783.99 }); // Site deployed
-
-  // 10.0s: Smooth dissolve to minimalist brand lockup + crystalline closing chime
-  vecPush(cues, CueWhoosh { frame: 590, durationFrames: 18, volume: 0.34 });
-  vecPush(cues, CueChime { frame: 608, volume: 0.56 });
-
-  vecToList(cues)
+data LoomLightPalette {
+  backdrop: Rgba,
+  surface: Rgba,
+  topbarBg: Rgba,
+  subtle: Rgba,
+  bubbleBg: Rgba,
+  hairlineCol: Rgba,
+  hairlineSubtle: Rgba,
+  hairlineStrong: Rgba,
+  ink: Rgba,
+  ink2: Rgba,
+  ink3: Rgba,
+  cobalt: Rgba,
+  cobaltSoft: Rgba,
+  cobaltLine: Rgba,
+  emerald: Rgba,
+  emeraldDeep: Rgba,
+  emeraldSoft: Rgba,
+  emeraldLine: Rgba,
+  violet: Rgba,
+  violetSoft: Rgba,
+  violetLine: Rgba,
+  amber: Rgba,
+  amberDeep: Rgba,
+  amberSoft: Rgba,
+  amberLine: Rgba,
+  rose: Rgba,
+  sky: Rgba,
 }
 
-/// Smooth breathing live mint dot (`#22C55E`).
-def breathingDot(id: String, cx: Float, cy: Float, coreR: Float, frame: Int, phaseOffset: Float): SceneNode = {
-  let wave = 0.5 + 0.5 * sin(intToFloat(frame) * 0.15 + phaseOffset);
-  let haloR = coreR * (1.85 + 0.55 * wave);
-  let haloA = 0.14 + 0.20 * wave;
-  groupNode(id, transformIdentity(), 1.0, None, [
-    circleNode(id + ".halo", cx, cy, haloR, withAlpha(colMintLive(), haloA), None),
-    circleNode(id + ".core", cx, cy, coreR, colMintLive(), None),
-  ])
+def loomPal(): LoomLightPalette = LoomLightPalette {
+  backdrop: rgb(244, 245, 248), // #F4F5F8 airy studio zinc
+  surface: rgb(255, 255, 255), // #FFFFFF flat canvas
+  topbarBg: rgb(250, 250, 252), // #FAFAFC quiet topbar
+  subtle: rgb(245, 246, 249), // #F5F6F9
+  bubbleBg: rgb(242, 243, 247), // #F2F3F7 crisp user chat bubble
+  hairlineCol: rgb(228, 230, 236), // #E4E6EC 1px architectural hairline
+  hairlineSubtle: rgb(239, 241, 245), // #EFF1F5
+  hairlineStrong: rgb(203, 207, 217), // #CBCFD9
+  ink: rgb(24, 26, 31), // #181A1F high-contrast primary ink
+  ink2: rgb(85, 88, 97), // #555861 secondary ink
+  ink3: rgb(120, 124, 135), // #787C87 muted ink
+  cobalt: rgb(37, 99, 235), // #2563EB Loom brand cobalt
+  cobaltSoft: rgb(239, 245, 255), // #EFF5FF
+  cobaltLine: rgb(199, 221, 254), // #C7DDFE
+  emerald: rgb(16, 185, 129), // #10B981 live & done mint-emerald
+  emeraldDeep: rgb(4, 120, 87), // #047857 legible emerald text on light
+  emeraldSoft: rgb(236, 253, 245), // #ECFDF5
+  emeraldLine: rgb(167, 243, 208), // #A7F3D0
+  violet: rgb(124, 58, 237), // #7C3AED armed trigger accent
+  violetSoft: rgb(245, 243, 255), // #F5F3FF
+  violetLine: rgb(221, 214, 254), // #DDD6FE
+  amber: rgb(217, 119, 6), // #D97706 decision / needs input
+  amberDeep: rgb(180, 83, 9), // #B45309
+  amberSoft: rgb(255, 251, 235), // #FFFBEB
+  amberLine: rgb(253, 230, 138), // #FDE68A
+  rose: rgb(220, 38, 38), // #DC2626 blocked dot
+  sky: rgb(2, 132, 199), // #0284C7 waiting dot
 }
 
-/// Crisp right-aligned user chat bubble (auto-sized with generous padding, phone-legible 25px Sans).
-def userBubble(id: String, rightX: Float, y: Float, msg: String): SceneNode = {
-  let m = measureTextLine(msg, FontSans, 25.0, 500, -0.2);
-  let padX = 26.0;
-  let w = m.width + padX * 2.0;
-  let h = 58.0;
-  let x = rightX - w;
-  groupNode(id, transformIdentity(), 1.0, None, [
-    rectNode(id + ".bg", x, y, w, h, 18.0, rgb(29, 29, 34), Some(hairline(rgb(48, 48, 56))), None),
-    NodeText {
-      id: id + ".txt",
-      x: x + padX, y: y + 14.0, maxWidth: w - padX, maxHeight: 36.0,
-      text: msg, family: FontSans, size: 25.0, weight: 500,
-      tracking: -0.2, lineHeight: 1.2, color: colZincText(), align: AlignLeft,
-      revealChars: -1, highlightWord: "", highlightColor: colZincText(), highlightBg: None,
-    },
-  ])
+// ============================================================================
+// Close-Up Geometry Constants (1920x1080, 2x+ Feed-Readable Typography)
+// ============================================================================
+
+def winX(): Float = 40.0
+def winY(): Float = 166.0
+def winW(): Float = 1840.0
+def winH(): Float = 878.0
+def topbarH(): Float = 68.0
+
+def actEnvelope(frame: Int, startF: Int, endF: Int, fadeIn: Int, fadeOut: Int): Float = {
+  let fi = if (fadeIn <= 0) 1.0 else interpolateEased(frame, startF, startF + fadeIn, 0.0, 1.0, EaseOutCubic);
+  let fo = if (fadeOut <= 0) 1.0 else interpolateEased(frame, endF - fadeOut, endF, 1.0, 0.0, EaseInOutCubic);
+  clampUnit(fi * fo)
 }
 
-/// Auto-threaded inline Topic tag + Live/Done parallel Task capsule row (authentic Loom UI style).
-def taskStatusRow(
-  id: String,
-  leftX: Float,
-  y: Float,
-  topicSlug: String,
-  runningLabel: String,
-  doneLabel: String,
-  isDone: Bool,
-  doneFlipP: Float,
-  frame: Int,
-  phase: Float
-): SceneNode = {
-  let ch: Vec SceneNode = vecNew();
-
-  // Mini Loom Shuttle avatar
-  vecPush(ch, loomMarkComponent(LoomMarkSpec {
-    id: id + ".shuttle",
-    cx: leftX + 14.0, cy: y + 24.0, scale: 0.78,
-    weftProgress: 1.0, blinkLid: 0.0, eyeDir: 0.0,
-    bodyColor: colZincText(), eyeColor: colZincBg(),
-    weftColor: colCobaltAccent(), warpColor: colZincBorderStrong(),
-    canvasColor: rgb(14, 14, 17), showTile: false,
-    tileBg: colZincSurface(), tileBorder: colZincHairline(), tileShadow: None,
-  }));
-
-  // Auto-threaded Topic badge (`↳ loom-ios` / `↳ sidra-site`)
-  let topicTxt = "↳ " + topicSlug;
-  let tm = measureTextLine(topicTxt, FontMono, 15.5, 600, 0.0);
-  let tW = tm.width + 24.0;
-  let tX = leftX + 40.0;
-  vecPush(ch, rectNode(id + ".tbg", tX, y + 7.0, tW, 34.0, 9.0, rgb(22, 22, 27), Some(hairline(colZincHairline())), None));
-  vecPush(ch, textNode(id + ".ttxt", tX + 12.0, y + 15.0, topicTxt, FontMono, 15.5, 600, colCobaltAccent(), AlignLeft));
-
-  // Task capsule right beside topic badge
-  let capX = tX + tW + 14.0;
-  let label = if (isDone) doneLabel else runningLabel;
-  let statusTag = if (isDone) "done" else "running";
-  let lm = measureTextLine(label, FontSans, 21.0, 600, -0.1);
-  let sm = measureTextLine(statusTag, FontMono, 14.0, 600, 0.0);
-  let capW = 44.0 + lm.width + 20.0 + sm.width + 22.0;
-
-  let capBg = lerpColor(rgb(20, 20, 25), rgb(16, 33, 24), doneFlipP);
-  let capBorder = lerpColor(rgb(42, 42, 50), rgba(34, 197, 94, 130), doneFlipP);
-  vecPush(ch, rectNode(id + ".cbg", capX, y + 2.0, capW, 44.0, 22.0, capBg, Some(hairline(capBorder)), None));
-
-  if (isDone) {
-    vecPush(ch, circleNode(id + ".chk_bg", capX + 22.0, y + 24.0, 10.0, colMintSoft(), None));
-    vecPush(ch, textNode(id + ".chk", capX + 22.0, y + 14.0, "✓", FontMono, 14.5, 700, colMintLive(), AlignCenter))
-  } else {
-    vecPush(ch, breathingDot(id + ".dot", capX + 22.0, y + 24.0, 4.5, frame, phase))
-  };
-
-  vecPush(ch, textNode(id + ".lbl", capX + 42.0, y + 12.0, label, FontSans, 21.0, 600, colZincText(), AlignLeft));
-  vecPush(ch, textNode(id + ".st", capX + capW - 20.0, y + 16.0, statusTag, FontMono, 14.0, 600, colMintLive(), AlignRight));
-
-  groupNode(id, transformIdentity(), 1.0, None, vecToList(ch))
-}
-
-/// Crisp pure-SDF macOS-style vector pointer cursor (`NodePath` polygon).
-def pointerCursor(id: String, x: Float, y: Float, scale: Float): SceneNode = {
-  let sc = clampFloat(scale, 0.6, 2.0);
-  let pts: List Point2 = [
-    pt(x, y),
-    pt(x, y + 26.0 * sc),
-    pt(x + 6.8 * sc, y + 20.0 * sc),
-    pt(x + 11.8 * sc, y + 30.2 * sc),
-    pt(x + 15.6 * sc, y + 28.4 * sc),
-    pt(x + 10.6 * sc, y + 18.4 * sc),
-    pt(x + 19.2 * sc, y + 17.8 * sc),
-  ];
-  NodePath {
-    id: id,
-    points: pts,
-    closed: true,
-    fill: Some(colZincText()),
-    stroke: Some(stroke(rgb(9, 9, 11), 1.8)),
+def wrapAct(out: Vec SceneNode, id: String, op: Float, kids: Vec SceneNode): Void = {
+  if (op > 0.01) {
+    let sc = 0.990 + 0.010 * op;
+    vecPush(out, groupNode(
+      id,
+      transformTranslateScaleAt(0.0, (1.0 - op) * 8.0, sc, sc, 960.0, 540.0),
+      op, None, vecToList(kids)
+    ))
   }
 }
 
-/// Pure frame evaluation function for `loom-launch`: `(frame, fps) -> Scene`.
-pub def loomLaunchScene(frame: Int, fps: Int): Scene = {
-  let nodes: Vec SceneNode = vecNew();
+// ============================================================================
+// Reusable High-Craft Vector Primitives & Brand Components
+// ============================================================================
 
-  // ========================================================================
-  // ACT 1-3 (0.0s - 10.1s · frames 0..610): Live Single-Shot Loom Chat UI
-  // ========================================================================
-  let appAlpha = if (frame < 584) {
-    interpolateEased(frame, 0, 10, 0.0, 1.0, EaseOutCubic)
-  } else if (frame < 600) {
-    interpolateEased(frame, 584, 599, 1.0, 0.0, EaseInOutCubic)
-  } else {
-    0.0
+/// Breathing emerald pulse dot (never pauses during hot-swap!).
+def pushPulseDot(
+  out: Vec SceneNode,
+  id: String,
+  cx: Float,
+  cy: Float,
+  coreR: Float,
+  col: Rgba,
+  frame: Int,
+  phase: Float
+): Void = {
+  let wave = 0.5 + 0.5 * sin(intToFloat(frame) * 0.16 + phase);
+  let haloR = coreR * (1.85 + 0.65 * wave);
+  let haloA = 0.16 + 0.22 * wave;
+  vecPush(out, circleNode(id + ".halo", cx, cy, haloR, withAlpha(col, haloA), None));
+  vecPush(out, circleNode(id + ".core", cx, cy, coreR, col, None))
+}
+
+/// Pill badge returning computed width for clean horizontal flow.
+def pushPill(
+  out: Vec SceneNode,
+  id: String,
+  x: Float,
+  y: Float,
+  h: Float,
+  padX: Float,
+  radius: Float,
+  label: String,
+  family: zoetrope.scene.node.FontFamily,
+  fontSize: Float,
+  weight: Int,
+  bg: Rgba,
+  borderOpt: Option Rgba,
+  txtCol: Rgba
+): Float = {
+  let m = measureTextLine(label, family, fontSize, weight, 0.0);
+  let w = m.width + padX * 2.0;
+  let st = match borderOpt {
+    Some(bc) -> Some(hairline(bc)),
+    None -> None,
+  };
+  vecPush(out, rectNode(id + ".bg", x, y, w, h, radius, bg, st, None));
+  let ty = y + (h - m.height) * 0.5 - 1.0;
+  vecPush(out, textNode(id + ".txt", x + padX, ty, label, family, fontSize, weight, txtCol, AlignLeft));
+  w
+}
+
+/// Right-aligned pill badge (computes left x automatically).
+def pushPillRight(
+  out: Vec SceneNode,
+  id: String,
+  rightX: Float,
+  y: Float,
+  h: Float,
+  padX: Float,
+  radius: Float,
+  label: String,
+  family: zoetrope.scene.node.FontFamily,
+  fontSize: Float,
+  weight: Int,
+  bg: Rgba,
+  borderOpt: Option Rgba,
+  txtCol: Rgba
+): Float = {
+  let m = measureTextLine(label, family, fontSize, weight, 0.0);
+  let w = m.width + padX * 2.0;
+  let _ = pushPill(out, id, rightX - w, y, h, padX, radius, label, family, fontSize, weight, bg, borderOpt, txtCol);
+  w
+}
+
+/// Crisp pure-vector Gemini 4-point sparkle logo (`NodePath`).
+def pushGeminiLogo(out: Vec SceneNode, id: String, cx: Float, cy: Float, r: Float, col: Rgba): Void = {
+  let inner = r * 0.30;
+  let pts: List Point2 = [
+    pt(cx, cy - r),
+    pt(cx + inner, cy - inner),
+    pt(cx + r, cy),
+    pt(cx + inner, cy + inner),
+    pt(cx, cy + r),
+    pt(cx - inner, cy + inner),
+    pt(cx - r, cy),
+    pt(cx - inner, cy - inner),
+  ];
+  vecPush(out, NodePath { id: id, points: pts, closed: true, fill: Some(col), stroke: None })
+}
+
+/// Crisp pure-vector GPT / Astra geometric hex-aperture logo (`NodePath` + core circle).
+def pushAstraLogo(out: Vec SceneNode, id: String, cx: Float, cy: Float, r: Float, col: Rgba, bg: Rgba): Void = {
+  let dx = r * 0.866;
+  let dy = r * 0.5;
+  let pts: List Point2 = [
+    pt(cx, cy - r),
+    pt(cx + dx, cy - dy),
+    pt(cx + dx, cy + dy),
+    pt(cx, cy + r),
+    pt(cx - dx, cy + dy),
+    pt(cx - dx, cy - dy),
+  ];
+  vecPush(out, NodePath { id: id + ".hex", points: pts, closed: true, fill: None, stroke: Some(stroke(col, 2.2)) });
+  vecPush(out, circleNode(id + ".core", cx, cy, r * 0.36, col, None));
+  vecPush(out, circleNode(id + ".hole", cx, cy, r * 0.14, bg, None))
+}
+
+/// Crisp pure-SDF macOS-style vector pointer cursor (`NodePath`).
+def pushPointerCursor(out: Vec SceneNode, id: String, p: LoomLightPalette, x: Float, y: Float, scale: Float): Void = {
+  let sc = clampFloat(scale, 0.75, 1.8) * 1.35;
+  let pts: List Point2 = [
+    pt(x, y),
+    pt(x, y + 25.0 * sc),
+    pt(x + 6.4 * sc, y + 19.2 * sc),
+    pt(x + 11.4 * sc, y + 29.0 * sc),
+    pt(x + 15.0 * sc, y + 27.2 * sc),
+    pt(x + 10.2 * sc, y + 17.6 * sc),
+    pt(x + 18.6 * sc, y + 17.0 * sc),
+  ];
+  vecPush(out, NodePath {
+    id: id,
+    points: pts,
+    closed: true,
+    fill: Some(p.ink),
+    stroke: Some(stroke(p.surface, 2.2)),
+  })
+}
+
+/// Giant Feed-Readable Kinetic Callout Header (`y = 0..158`, zero UI occlusion).
+def pushKineticHeader(
+  out: Vec SceneNode,
+  id: String,
+  p: LoomLightPalette,
+  headline: String,
+  subline: String,
+  subCol: Rgba,
+  badgeText: String,
+  badgeBg: Rgba,
+  badgeLine: Rgba,
+  badgeCol: Rgba,
+  actTag: String,
+  progressFrac: Float,
+  barCol: Rgba
+): Void = {
+  let leftX = 44.0;
+  let rightX = 1876.0;
+
+  vecPush(out, NodeText {
+    id: id + ".hl",
+    x: leftX, y: 18.0,
+    maxWidth: 0.0, maxHeight: 0.0,
+    text: headline,
+    family: FontDisplay, size: 50.0, weight: 700,
+    tracking: -1.0, lineHeight: 1.08,
+    color: p.ink, align: AlignLeft,
+    revealChars: -1, highlightWord: "", highlightColor: p.ink, highlightBg: None,
+  });
+
+  vecPush(out, textNode(
+    id + ".sub", leftX, 88.0, subline, FontSans, 24.0, 600, subCol, AlignLeft
+  ));
+
+  let _ = pushPillRight(
+    out, id + ".badge", rightX, 24.0, 48.0, 20.0, 24.0,
+    badgeText, FontMono, 21.0, 700, badgeBg, Some(badgeLine), badgeCol
+  );
+  vecPush(out, textNode(
+    id + ".act", rightX, 90.0, actTag, FontMono, 21.0, 600, p.ink3, AlignRight
+  ));
+
+  let barY = 148.0;
+  vecPush(out, rectNode(id + ".ptrk", winX(), barY, winW(), 5.0, 2.5, p.hairlineCol, None, None));
+  let pw = clampFloat(clampUnit(progressFrac) * winW(), 28.0, winW());
+  vecPush(out, rectNode(id + ".pfil", winX(), barY, pw, 5.0, 2.5, barCol, None, None))
+}
+
+/// Authentic Loom v0.2.2 Light Window Shell + Topbar (`Chat · Tasks · Todos · loomd version`).
+def pushLoomWindow(
+  out: Vec SceneNode,
+  prefix: String,
+  p: LoomLightPalette,
+  frame: Int,
+  activeNav: Int, // 0=Chat, 1=Tasks, 2=Todos
+  taskStatusKind: Int, // 0=idle(0), 1=2 running, 2=1 running, 3=2 done
+  todoCount: Int,
+  versionStr: String,
+  versionIsNew: Bool
+): Void = {
+  let wx = winX();
+  let wy = winY();
+  let ww = winW();
+  let wh = winH();
+  let tbH = topbarH();
+  let tbBot = wy + tbH;
+
+  // Main flat white shell with soft elevation shadow + 1px hairline border
+  vecPush(out, rectCard(
+    prefix + ".shell", wx, wy, ww, wh, 20.0,
+    p.surface, Some(hairline(p.hairlineCol)), Some(softShadow(18.0, 38.0, 28))
+  ));
+
+  // Quiet topbar surface (`#FAFAFC`) + crisp 1px bottom hairline
+  vecPush(out, rectNode(prefix + ".tb_top", wx + 1.0, wy + 1.0, ww - 2.0, tbH - 1.0, 19.0, p.topbarBg, None, None));
+  vecPush(out, rectNode(prefix + ".tb_sq", wx + 1.0, tbBot - 18.0, ww - 2.0, 18.0, 0.0, p.topbarBg, None, None));
+  vecPush(out, lineNode(prefix + ".tb_div", wx + 1.0, tbBot, wx + ww - 1.0, tbBot, p.hairlineCol, 1.0));
+
+  // Shuttle logo mark
+  vecPush(out, loomMarkComponent(LoomMarkSpec {
+    id: prefix + ".shuttle",
+    cx: wx + 46.0, cy: wy + tbH * 0.5, scale: 1.18,
+    weftProgress: 1.0, blinkLid: 0.0, eyeDir: 0.0,
+    bodyColor: p.ink, eyeColor: p.surface,
+    weftColor: p.cobalt, warpColor: p.hairlineStrong,
+    canvasColor: p.topbarBg, showTile: false,
+    tileBg: p.surface, tileBorder: p.hairlineCol, tileShadow: None,
+  }));
+
+  // Navigation tabs: Chat · Tasks · Todos
+  let navY = wy + 20.0;
+  let chatX = wx + 92.0;
+  vecPush(out, textNode(
+    prefix + ".nav_chat", chatX, navY, "Chat", FontSans, 22.0,
+    if (activeNav == 0) 700 else 500,
+    if (activeNav == 0) p.ink else p.ink3, AlignLeft
+  ));
+  if (activeNav == 0) {
+    vecPush(out, rectNode(prefix + ".nav_bar", chatX, tbBot - 3.0, 52.0, 3.0, 1.5, p.cobalt, None, None))
   };
 
-  if (appAlpha > 0.01) {
-    let appScale = if (frame < 584) {
-      let enterS = springDelayed(frame, 0, fps, springSmooth());
-      0.97 + 0.03 * enterS
-    } else {
-      interpolateEased(frame, 584, 599, 1.0, 0.95, EaseInOutCubic)
-    };
+  let tasksX = wx + 190.0;
+  vecPush(out, textNode(
+    prefix + ".nav_tasks", tasksX, navY, "Tasks", FontSans, 22.0,
+    if (activeNav == 1) 700 else 500,
+    if (activeNav == 1) p.ink else p.ink2, AlignLeft
+  ));
+  if (activeNav == 1) {
+    vecPush(out, rectNode(prefix + ".nav_tbar", tasksX, tbBot - 3.0, 62.0, 3.0, 1.5, p.cobalt, None, None))
+  };
 
-    let app: Vec SceneNode = vecNew();
+  // Live Tasks badge right beside `Tasks`
+  let tbBadgeX = tasksX + 74.0;
+  let tbBadgeY = wy + 16.0;
+  let nextNavX = if (taskStatusKind == 0) {
+    let bw = pushPill(
+      out, prefix + ".tc", tbBadgeX, tbBadgeY, 36.0, 12.0, 18.0,
+      "0", FontMono, 17.0, 600, p.subtle, Some(p.hairlineCol), p.ink3
+    );
+    tbBadgeX + bw + 34.0
+  } else if (taskStatusKind == 1 || taskStatusKind == 2) {
+    let lbl = if (taskStatusKind == 1) "2 running" else "1 running";
+    let rm = measureTextLine(lbl, FontMono, 17.0, 700, 0.0);
+    let bw = 34.0 + rm.width + 16.0;
+    vecPush(out, rectNode(prefix + ".tc_bg", tbBadgeX, tbBadgeY, bw, 36.0, 18.0, p.emeraldSoft, Some(hairline(p.emeraldLine)), None));
+    pushPulseDot(out, prefix + ".tc_dot", tbBadgeX + 18.0, tbBadgeY + 18.0, 4.5, p.emerald, frame, 0.2);
+    vecPush(out, textNode(prefix + ".tc_txt", tbBadgeX + 32.0, tbBadgeY + 8.0, lbl, FontMono, 17.0, 700, p.emeraldDeep, AlignLeft));
+    tbBadgeX + bw + 34.0
+  } else {
+    let bw = pushPill(
+      out, prefix + ".tc_done", tbBadgeX, tbBadgeY, 36.0, 15.0, 18.0,
+      "✓ 2 done", FontMono, 17.0, 700, p.emeraldSoft, Some(p.emeraldLine), p.emeraldDeep
+    );
+    tbBadgeX + bw + 34.0
+  };
 
-    // Outer Loom Desktop/Web Window Shell (`120, 44, 1680 × 992`)
-    let winX = 120.0;
-    let winY = 44.0;
-    let winW = 1680.0;
-    let winH = 992.0;
-    let winBg = rgb(14, 14, 17);
+  vecPush(out, textNode(
+    prefix + ".nav_todos", nextNavX, navY, "Todos", FontSans, 22.0,
+    if (activeNav == 2) 700 else 500,
+    if (activeNav == 2) p.ink else p.ink2, AlignLeft
+  ));
+  let tdPillX = nextNavX + 76.0;
+  let _ = pushPill(
+    out, prefix + ".td_cnt", tdPillX, tbBadgeY, 36.0, 12.0, 18.0,
+    show(todoCount), FontMono, 17.0, 700,
+    if (todoCount > 0) p.cobaltSoft else p.subtle,
+    Some(if (todoCount > 0) p.cobaltLine else p.hairlineCol),
+    if (todoCount > 0) p.cobalt else p.ink3
+  );
 
-    vecPush(app, rectCard(
-      "ui.window", winX, winY, winW, winH, 20.0,
-      winBg, Some(hairline(colZincHairline())), Some(softShadow(28.0, 56.0, 145))
-    ));
+  // Right side: Space name + loomd version badge
+  let rightEdge = wx + ww - 36.0;
+  let verBg = if (versionIsNew) p.emeraldSoft else p.subtle;
+  let verLine = if (versionIsNew) p.emeraldLine else p.hairlineCol;
+  let verCol = if (versionIsNew) p.emeraldDeep else p.ink2;
+  let verW = pushPillRight(
+    out, prefix + ".ver", rightEdge, tbBadgeY, 36.0, 16.0, 18.0,
+    versionStr, FontMono, 17.5, 700, verBg, Some(verLine), verCol
+  );
+  vecPush(out, textNode(
+    prefix + ".space", rightEdge - verW - 20.0, wy + 22.0,
+    "Air / Main", FontSans, 20.0, 600, p.ink2, AlignRight
+  ))
+}
 
-    // --------------------------------------------------------------------
-    // Authentic Loom Topbar (`y = 44..116`, height `72px`)
-    // --------------------------------------------------------------------
-    let tbY = winY;
-    let tbBot = winY + 72.0;
-    vecPush(app, lineNode("ui.tb_div", winX + 1.0, tbBot, winX + winW - 1.0, tbBot, rgb(32, 32, 38), 1.0));
+/// Crisp right-aligned user chat bubble (light zinc flat `#F2F3F7`, big 27px text).
+def pushUserBubble(
+  out: Vec SceneNode,
+  id: String,
+  p: LoomLightPalette,
+  rightX: Float,
+  y: Float,
+  msg: String,
+  fontSize: Float
+): Float = {
+  let m = measureTextLine(msg, FontSans, fontSize, 500, -0.2);
+  let padX = 30.0;
+  let h = fontSize * 2.55;
+  let w = m.width + padX * 2.0;
+  let x = rightX - w;
+  vecPush(out, rectNode(id + ".bg", x, y, w, h, 20.0, p.bubbleBg, Some(hairline(p.hairlineCol)), None));
+  let ty = y + (h - m.height) * 0.5 - 1.0;
+  vecPush(out, textNode(id + ".txt", x + padX, ty, msg, FontSans, fontSize, 500, p.ink, AlignLeft));
+  h
+}
 
-    // Left: Loom Shuttle mark + Chat (active) · Topics · Tasks (live counter!)
-    vecPush(app, loomMarkComponent(LoomMarkSpec {
-      id: "ui.tb_shuttle",
-      cx: winX + 46.0, cy: tbY + 36.0, scale: 1.0,
-      weftProgress: 1.0, blinkLid: 0.0, eyeDir: 0.0,
-      bodyColor: colZincText(), eyeColor: colZincBg(),
-      weftColor: colCobaltAccent(), warpColor: colZincBorderStrong(),
-      canvasColor: winBg, showTile: false,
-      tileBg: colZincSurface(), tileBorder: colZincHairline(), tileShadow: None,
-    }));
+/// Model identity chip (`Gemini` or `GPT-6.3-Astra`) with authentic vector icon.
+def pushModelChip(
+  out: Vec SceneNode,
+  id: String,
+  p: LoomLightPalette,
+  x: Float,
+  y: Float,
+  isGemini: Bool
+): Float = {
+  let label = if (isGemini) "Gemini" else "GPT-6.3-Astra";
+  let m = measureTextLine(label, FontMono, 18.5, 700, 0.0);
+  let h = 38.0;
+  let w = 42.0 + m.width + 18.0;
+  let bg = if (isGemini) p.cobaltSoft else p.subtle;
+  let bd = if (isGemini) p.cobaltLine else p.hairlineStrong;
+  let fg = if (isGemini) p.cobalt else p.ink;
+  vecPush(out, rectNode(id + ".bg", x, y, w, h, 10.0, bg, Some(hairline(bd)), None));
+  if (isGemini) {
+    pushGeminiLogo(out, id + ".ico", x + 21.0, y + h * 0.5, 10.0, p.cobalt)
+  } else {
+    pushAstraLogo(out, id + ".ico", x + 21.0, y + h * 0.5, 9.5, p.ink, bg)
+  };
+  vecPush(out, textNode(id + ".lbl", x + 40.0, y + (h - m.height) * 0.5 - 1.0, label, FontMono, 18.5, 700, fg, AlignLeft));
+  w
+}
 
-    vecPush(app, textNode("ui.nav_chat", winX + 86.0, tbY + 24.0, "Chat", FontSans, 20.0, 600, colZincText(), AlignLeft));
-    vecPush(app, rectNode("ui.nav_chat_bar", winX + 86.0, tbBot - 2.0, 46.0, 2.5, 1.0, colZincText(), None, None));
-    vecPush(app, textNode("ui.nav_topics", winX + 168.0, tbY + 24.0, "Topics", FontSans, 20.0, 500, colZincDim(), AlignLeft));
-    vecPush(app, textNode("ui.nav_tasks", winX + 266.0, tbY + 24.0, "Tasks", FontSans, 20.0, 500, colZincSubtle(), AlignLeft));
+// ============================================================================
+// ACT 1 (0.0-5.8s, f=0..348): 告别 New Chat — 一条流丢进 3 件无关的事
+// ============================================================================
 
-    // Live Tasks status badge right beside `Tasks` (`0` -> `● 1 running` -> `● 2 running` -> `✓ 2 done`)
-    let badgeX = winX + 334.0;
-    let badgeY = tbY + 20.0;
-    if (frame < 212) {
-      vecPush(app, rectNode("ui.tc_bg", badgeX, badgeY, 34.0, 32.0, 16.0, rgb(22, 22, 27), Some(hairline(colZincHairline())), None));
-      vecPush(app, textNode("ui.tc_txt", badgeX + 17.0, badgeY + 7.0, "0", FontMono, 15.0, 600, colZincDim(), AlignCenter))
-    } else if (frame < 508) {
-      let runLabel = if (frame < 230) "1 running" else if (frame < 464) "2 running" else "1 running";
-      let rm = measureTextLine(runLabel, FontMono, 14.5, 600, 0.0);
-      let bw = 34.0 + rm.width + 16.0;
-      vecPush(app, rectNode("ui.tc_bg", badgeX, badgeY, bw, 32.0, 16.0, colMintSoft(), Some(hairline(rgba(34, 197, 94, 85))), None));
-      vecPush(app, breathingDot("ui.tc_dot", badgeX + 16.0, badgeY + 16.0, 4.0, frame, 0.3));
-      vecPush(app, textNode("ui.tc_txt", badgeX + 30.0, badgeY + 7.5, runLabel, FontMono, 14.5, 600, colMintLive(), AlignLeft))
-    } else {
-      let doneTxt = "✓ 2 done";
-      let dm = measureTextLine(doneTxt, FontMono, 14.5, 600, 0.0);
-      let bw = dm.width + 26.0;
-      vecPush(app, rectNode("ui.tc_bg", badgeX, badgeY, bw, 32.0, 16.0, colMintSoft(), Some(hairline(rgba(34, 197, 94, 110))), None));
-      vecPush(app, textNode("ui.tc_txt", badgeX + bw * 0.5, badgeY + 7.5, doneTxt, FontMono, 14.5, 600, colMintLive(), AlignCenter))
-    };
+def renderAct1(out: Vec SceneNode, p: LoomLightPalette, frame: Int, fps: Int): Void = {
+  let op = actEnvelope(frame, 0, 348, 12, 12);
+  if (op <= 0.01) {
+    ()
+  } else {
+    let kids: Vec SceneNode = vecNew();
+    let prog = interpolateEased(frame, 0, 348, 0.02, 0.22, EaseLinear);
+    pushKineticHeader(
+      kids, "a1.hdr", p,
+      "一条无限对话流，告别 New Chat",
+      "48,000+ turns  ·  194 auto-handovers  ·  0 New Chat", p.cobalt,
+      "ONE INFINITE STREAM", p.cobaltSoft, p.cobaltLine, p.cobalt,
+      "ACT 01 / 05", prog, p.cobalt
+    );
 
-    // Right: `Air / Main` workspace header
-    let rightEdge = winX + winW - 44.0;
-    vecPush(app, textNode("ui.space_main", rightEdge, tbY + 24.0, "Main", FontSans, 19.0, 600, colZincText(), AlignRight));
-    let mainM = measureTextLine("Main", FontSans, 19.0, 600, 0.0);
-    vecPush(app, textNode("ui.space_air", rightEdge - mainM.width - 8.0, tbY + 24.0, "Air /", FontSans, 19.0, 500, colZincDim(), AlignRight));
+    pushLoomWindow(kids, "a1.win", p, frame, 0, 0, 0, "loomd v0.2.1", false);
 
-    // --------------------------------------------------------------------
-    // Chat Thread Content (`x = 300..1620`, `y = 144..904`)
-    // Smooth in-place spring accordion opens room for auto-threaded tasks!
-    // --------------------------------------------------------------------
-    let chatLeft = 300.0;
-    let chatRight = 1620.0;
+    let chatLeft = 176.0;
+    let chatRight = 1744.0;
+    let chatW = chatRight - chatLeft;
 
-    let msg1Text = "Fix the iOS login redirect";
-    let msg2Text = "Redesign the site logo in cobalt blue";
-    let msg3Text = "Wait — why 60Hz instead of 120Hz?";
+    // Quiet real-scale banner strip inside top of chat stream
+    let scaleStr = "单条长会话实测：48,000+ turns · 194 次无感交接 · 0 次 New Chat";
+    let sm = measureTextLine(scaleStr, FontMono, 20.5, 600, 0.0);
+    let sbW = sm.width + 48.0;
+    let sbX = (1920.0 - sbW) * 0.5;
+    vecPush(kids, rectNode("a1.scale_bg", sbX, 260.0, sbW, 44.0, 22.0, p.subtle, Some(hairline(p.hairlineCol)), None));
+    vecPush(kids, textNode("a1.scale_txt", 960.0, 270.0, scaleStr, FontMono, 20.5, 600, p.ink2, AlignCenter));
 
-    let m1S = springDelayed(frame, 34, fps, springSnappy());
-    let m2S = springDelayed(frame, 94, fps, springSnappy());
-    let m3S = springDelayed(frame, 156, fps, springSnappy());
+    let msg1 = "为什么用 60Hz 逻辑帧 + 120fps 插值？";
+    let msg2 = "把 Space Todos 面板重构成极简 6 态扁平布局";
+    let msg3 = "给 All Tasks 加上模型标识，顺便准备好 v0.2.2 全端发版";
 
-    let slot1Open = springDelayed(frame, 210, fps, springSmooth());
-    let slot2Open = springDelayed(frame, 228, fps, springSmooth());
-    let ans3S = springDelayed(frame, 216, fps, springSnappy());
+    let m1S = springDelayed(frame, 58, fps, springSnappy());
+    let m2S = springDelayed(frame, 132, fps, springSnappy());
+    let m3S = springDelayed(frame, 208, fps, springSnappy());
 
-    let y1 = 150.0;
-    let y2 = 228.0 + slot1Open * 76.0;
-    let y3 = 306.0 + slot1Open * 76.0 + slot2Open * 76.0;
-
-    // 1. User Message #1 + Auto-threaded `loom-ios` parallel task
+    // Bubble 1 (Technical Q&A)
     if (m1S > 0.02) {
-      vecPush(app, groupNode(
-        "chat.m1_g",
-        transformTranslate(0.0, (1.0 - m1S) * 26.0),
-        clampUnit(m1S),
-        None,
-        [userBubble("chat.m1", chatRight, y1, msg1Text)]
-      ))
-    };
-    if (slot1Open > 0.04) {
-      let t1Done = frame >= 464;
-      let t1Flip = interpolateEased(frame, 464, 480, 0.0, 1.0, EaseOutCubic);
-      vecPush(app, groupNode(
-        "chat.t1_g",
-        transformTranslate(0.0, (1.0 - slot1Open) * 14.0),
-        clampUnit(slot1Open),
-        None,
-        [
-          taskStatusRow(
-            "chat.t1", chatLeft, y1 + 72.0,
-            "loom-ios", "Fix OAuth redirect", "TestFlight Build 44 live",
-            t1Done, t1Flip, frame, 0.0
-          ),
-        ]
+      let b1: Vec SceneNode = vecNew();
+      let _ = pushUserBubble(b1, "a1.m1", p, chatRight, 348.0, msg1, 29.0);
+      let _ = pushPill(b1, "a1.t1", chatLeft, 366.0, 42.0, 18.0, 12.0, "01 · 即时技术问答", FontMono, 18.5, 700, p.cobaltSoft, Some(p.cobaltLine), p.cobalt);
+      vecPush(kids, groupNode(
+        "a1.m1_g", transformTranslate(0.0, (1.0 - m1S) * 24.0), clampUnit(m1S), None, vecToList(b1)
       ))
     };
 
-    // 2. User Message #2 + Auto-threaded `sidra-site` parallel task
+    // Bubble 2 (UI Refactor)
     if (m2S > 0.02) {
-      vecPush(app, groupNode(
-        "chat.m2_g",
-        transformTranslate(0.0, (1.0 - m2S) * 26.0),
-        clampUnit(m2S),
-        None,
-        [userBubble("chat.m2", chatRight, y2, msg2Text)]
-      ))
-    };
-    if (slot2Open > 0.04) {
-      let t2Done = frame >= 508;
-      let t2Flip = interpolateEased(frame, 508, 524, 0.0, 1.0, EaseOutCubic);
-      vecPush(app, groupNode(
-        "chat.t2_g",
-        transformTranslate(0.0, (1.0 - slot2Open) * 14.0),
-        clampUnit(slot2Open),
-        None,
-        [
-          taskStatusRow(
-            "chat.t2", chatLeft, y2 + 72.0,
-            "sidra-site", "Rebrand logo", "Site deployed",
-            t2Done, t2Flip, frame, 1.8
-          ),
-        ]
+      let b2: Vec SceneNode = vecNew();
+      let _ = pushUserBubble(b2, "a1.m2", p, chatRight, 468.0, msg2, 29.0);
+      let _ = pushPill(b2, "a1.t2", chatLeft, 486.0, 42.0, 18.0, 12.0, "02 · 并行界面重构", FontMono, 18.5, 700, p.emeraldSoft, Some(p.emeraldLine), p.emeraldDeep);
+      vecPush(kids, groupNode(
+        "a1.m2_g", transformTranslate(0.0, (1.0 - m2S) * 24.0), clampUnit(m2S), None, vecToList(b2)
       ))
     };
 
-    // 3. User Message #3 + Instant Non-Blocking Inline Answer
+    // Bubble 3 (Multi-Platform Release)
     if (m3S > 0.02) {
-      vecPush(app, groupNode(
-        "chat.m3_g",
-        transformTranslate(0.0, (1.0 - m3S) * 26.0),
-        clampUnit(m3S),
-        None,
-        [userBubble("chat.m3", chatRight, y3, msg3Text)]
-      ))
-    };
-    if (ans3S > 0.04) {
-      let ansY = y3 + 74.0;
-      vecPush(app, groupNode(
-        "chat.ans_g",
-        transformTranslate(0.0, (1.0 - ans3S) * 18.0),
-        clampUnit(ans3S),
-        None,
-        [
-          loomMarkComponent(LoomMarkSpec {
-            id: "chat.ans_shuttle",
-            cx: chatLeft + 14.0, cy: ansY + 18.0, scale: 0.78,
-            weftProgress: 1.0, blinkLid: 0.0, eyeDir: 0.0,
-            bodyColor: colZincText(), eyeColor: colZincBg(),
-            weftColor: colCobaltAccent(), warpColor: colZincBorderStrong(),
-            canvasColor: winBg, showTile: false,
-            tileBg: colZincSurface(), tileBorder: colZincHairline(), tileShadow: None,
-          }),
-          textNode("chat.ans_who", chatLeft + 40.0, ansY + 4.0, "Loom", FontSans, 18.0, 600, colZincText(), AlignLeft),
-          textNode("chat.ans_meta", chatLeft + 100.0, ansY + 7.0, "instant · unblocked", FontMono, 14.0, 500, colZincDim(), AlignLeft),
-          NodeText {
-            id: "chat.ans_body",
-            x: chatLeft + 40.0, y: ansY + 38.0, maxWidth: 1360.0, maxHeight: 44.0,
-            text: "Sim tick ≠ render FPS. 60Hz sim + 120fps interpolation.",
-            family: FontSans, size: 25.0, weight: 500,
-            tracking: -0.2, lineHeight: 1.3, color: rgb(232, 232, 238), align: AlignLeft,
-            revealChars: -1, highlightWord: "60Hz sim + 120fps interpolation.", highlightColor: colZincText(), highlightBg: None,
-          },
-        ]
+      let b3: Vec SceneNode = vecNew();
+      let _ = pushUserBubble(b3, "a1.m3", p, chatRight, 588.0, msg3, 29.0);
+      let _ = pushPill(b3, "a1.t3", chatLeft, 606.0, 42.0, 18.0, 12.0, "03 · 全端版本交付", FontMono, 18.5, 700, p.violetSoft, Some(p.violetLine), p.violet);
+      vecPush(kids, groupNode(
+        "a1.m3_g", transformTranslate(0.0, (1.0 - m3S) * 24.0), clampUnit(m3S), None, vecToList(b3)
       ))
     };
 
-    // 4. Minimalist Inline Confirmation Card (`Keep opaque invariant?` `[ Keep ✓ ]` `[ Drop ]`)
-    let decS = springDelayed(frame, 304, fps, springSnappy());
-    if (decS > 0.02) {
-      let cardX = chatLeft + 40.0;
-      let cardY = 648.0;
-      let cardW = 860.0;
-      let cardH = 198.0;
-      let hovered = frame >= 368 && frame < 402;
-      let clicking = frame >= 392 && frame < 402;
-      let confirmed = frame >= 402;
-
-      let cardNodes: Vec SceneNode = vecNew();
-      let cardBorder = if (confirmed) rgb(38, 48, 42) else rgb(48, 48, 58);
-      vecPush(cardNodes, rectCard(
-        "dec.card", cardX, cardY, cardW, cardH, 16.0,
-        rgb(20, 20, 25), Some(hairline(cardBorder)), Some(softShadow(16.0, 32.0, 95))
+    // Calm takeaway strip once all 3 messages land (`f >= 230`)
+    let noteS = springDelayed(frame, 230, fps, springSmooth());
+    if (noteS > 0.02) {
+      let nKids: Vec SceneNode = vecNew();
+      vecPush(nKids, lineNode("a1.ndiv", chatLeft, 720.0, chatRight, 720.0, p.hairlineSubtle, 1.5));
+      vecPush(nKids, loomMarkComponent(LoomMarkSpec {
+        id: "a1.nshuttle",
+        cx: chatLeft + 22.0, cy: 780.0, scale: 1.12,
+        weftProgress: 1.0, blinkLid: 0.0, eyeDir: 0.0,
+        bodyColor: p.ink, eyeColor: p.surface,
+        weftColor: p.cobalt, warpColor: p.hairlineStrong,
+        canvasColor: p.surface, showTile: false,
+        tileBg: p.surface, tileBorder: p.hairlineCol, tileShadow: None,
+      }));
+      vecPush(nKids, textNode(
+        "a1.ntxt", chatLeft + 58.0, 763.0,
+        "三件完全无关的事，直接丢进同一条流 —— Loom 自动分流，互不堵塞。",
+        FontSans, 27.0, 600, p.ink, AlignLeft
       ));
-
-      // Top eyebrow inside decision card
-      vecPush(cardNodes, textNode("dec.topic", cardX + 26.0, cardY + 22.0, "↳ loom-ios", FontMono, 14.5, 600, colCobaltAccent(), AlignLeft));
-      if (confirmed) {
-        vecPush(cardNodes, textNode("dec.st", cardX + 132.0, cardY + 22.0, "·  APPROVED", FontMono, 13.5, 600, colMintLive(), AlignLeft))
-      } else {
-        vecPush(cardNodes, circleNode("dec.amb", cardX + 132.0, cardY + 30.0, 4.0, rgb(245, 158, 11), None));
-        vecPush(cardNodes, textNode("dec.st", cardX + 146.0, cardY + 22.0, "NEEDS INPUT", FontMono, 13.5, 600, rgb(245, 158, 11), AlignLeft))
-      };
-
-      // Question headline
-      vecPush(cardNodes, textNode(
-        "dec.q", cardX + 26.0, cardY + 58.0,
-        "Keep opaque invariant?",
-        FontDisplay, 29.0, 700, colZincText(), AlignLeft
-      ));
-
-      if (!confirmed) {
-        // `[ Keep ✓ ]` primary interactive button + `[ Drop ]` secondary button
-        let btnX = cardX + 26.0;
-        let btnY = cardY + 120.0;
-        let btnW = 166.0;
-        let btnH = 50.0;
-        let btnBg = if (clicking) colCobaltAccent()
-          else if (hovered) rgba(96, 165, 250, 52)
-          else colCobaltSoft();
-        let btnTxtCol = if (clicking) rgb(9, 9, 11) else colZincText();
-        let btnScale = if (clicking) 0.96 else 1.0;
-
-        vecPush(cardNodes, groupNode(
-          "dec.keep_g",
-          transformTranslateScaleAt(0.0, 0.0, btnScale, btnScale, btnX + btnW * 0.5, btnY + btnH * 0.5),
-          1.0,
-          None,
-          [
-            rectNode("dec.keep_bg", btnX, btnY, btnW, btnH, 12.0, btnBg, Some(hairline(colCobaltAccent())), None),
-            textNode("dec.keep_txt", btnX + btnW * 0.5, btnY + 13.0, "Keep ✓", FontSans, 21.0, 600, btnTxtCol, AlignCenter),
-          ]
-        ));
-
-        vecPush(cardNodes, rectNode(
-          "dec.drop_bg", btnX + btnW + 16.0, btnY, 126.0, btnH, 12.0,
-          rgb(26, 26, 32), Some(hairline(rgb(48, 48, 56))), None
-        ));
-        vecPush(cardNodes, textNode(
-          "dec.drop_txt", btnX + btnW + 16.0 + 63.0, btnY + 13.0,
-          "Drop", FontSans, 21.0, 500, colZincSubtle(), AlignCenter
-        ))
-      } else {
-        // Clean confirmed pill replacing buttons
-        let doneConf = frame >= 464;
-        let confTxt = if (doneConf) "✓ Kept opaque invariant  ·  Shipped to TestFlight"
-          else "✓ Kept opaque invariant  ·  Continuing build...";
-        let cm = measureTextLine(confTxt, FontSans, 20.0, 600, 0.0);
-        let pillW = cm.width + 44.0;
-        vecPush(cardNodes, rectNode(
-          "dec.ok_bg", cardX + 26.0, cardY + 122.0, pillW, 46.0, 12.0,
-          colMintSoft(), Some(hairline(rgba(34, 197, 94, 96))), None
-        ));
-        vecPush(cardNodes, textNode(
-          "dec.ok_txt", cardX + 48.0, cardY + 133.0,
-          confTxt, FontSans, 20.0, 600, colMintLive(), AlignLeft
-        ))
-      };
-
-      vecPush(app, groupNode(
-        "dec.root",
-        transformTranslate(0.0, (1.0 - decS) * 26.0),
-        clampUnit(decS),
-        None,
-        vecToList(cardNodes)
+      vecPush(kids, groupNode(
+        "a1.note_g", transformTranslate(0.0, (1.0 - noteS) * 16.0), clampUnit(noteS), None, vecToList(nKids)
       ))
     };
 
-    // --------------------------------------------------------------------
-    // Authentic Loom Bottom Composer Bar (`y = 934..1002`)
-    // Flashes live typing right before each of the 3 messages fires!
-    // --------------------------------------------------------------------
-    let compX = chatLeft;
-    let compY = 934.0;
-    let compW = chatRight - chatLeft;
-    let compH = 66.0;
-
-    let (draftStr, isTyping, sendFlash) = if (frame >= 8 && frame < 34) {
-      let p = interpolateEased(frame, 8, 30, 0.0, 1.0, EaseLinear);
-      let n = clampInt(floatToInt(p * intToFloat(utf8CharCount(msg1Text)) + 0.5), 0, utf8CharCount(msg1Text));
-      (utf8TakeChars(msg1Text, n), true, frame >= 30)
-    } else if (frame >= 56 && frame < 94) {
-      let p = interpolateEased(frame, 56, 90, 0.0, 1.0, EaseLinear);
-      let n = clampInt(floatToInt(p * intToFloat(utf8CharCount(msg2Text)) + 0.5), 0, utf8CharCount(msg2Text));
-      (utf8TakeChars(msg2Text, n), true, frame >= 90)
-    } else if (frame >= 118 && frame < 156) {
-      let p = interpolateEased(frame, 118, 152, 0.0, 1.0, EaseLinear);
-      let n = clampInt(floatToInt(p * intToFloat(utf8CharCount(msg3Text)) + 0.5), 0, utf8CharCount(msg3Text));
-      (utf8TakeChars(msg3Text, n), true, frame >= 152)
+    // Bottom Composer Bar (`y = 918..994`) with live typing bursts
+    let compY = 918.0;
+    let compH = 76.0;
+    let (draftStr, isTyping, sendFlash) = if (frame >= 14 && frame < 58) {
+      let t = interpolateEased(frame, 14, 52, 0.0, 1.0, EaseLinear);
+      let n = clampInt(floatToInt(t * intToFloat(utf8CharCount(msg1)) + 0.5), 0, utf8CharCount(msg1));
+      (utf8TakeChars(msg1, n), true, frame >= 52)
+    } else if (frame >= 84 && frame < 132) {
+      let t = interpolateEased(frame, 84, 126, 0.0, 1.0, EaseLinear);
+      let n = clampInt(floatToInt(t * intToFloat(utf8CharCount(msg2)) + 0.5), 0, utf8CharCount(msg2));
+      (utf8TakeChars(msg2, n), true, frame >= 126)
+    } else if (frame >= 158 && frame < 208) {
+      let t = interpolateEased(frame, 158, 202, 0.0, 1.0, EaseLinear);
+      let n = clampInt(floatToInt(t * intToFloat(utf8CharCount(msg3)) + 0.5), 0, utf8CharCount(msg3));
+      (utf8TakeChars(msg3, n), true, frame >= 202)
     } else {
       ("", false, false)
     };
 
-    let compBorder = if (isTyping) rgb(68, 68, 82) else colZincHairline();
-    vecPush(app, rectNode("ui.comp_bg", compX, compY, compW, compH, 33.0, rgb(21, 21, 26), Some(hairline(compBorder)), None));
+    let compBorder = if (isTyping) p.cobaltLine else p.hairlineCol;
+    vecPush(kids, rectNode("a1.comp_bg", chatLeft, compY, chatW, compH, 38.0, p.topbarBg, Some(hairline(compBorder)), None));
 
     if (isTyping && strLen(draftStr) > 0) {
-      vecPush(app, textNode("ui.comp_txt", compX + 28.0, compY + 19.0, draftStr, FontSans, 22.0, 500, colZincText(), AlignLeft));
-      let dm = measureTextLine(draftStr, FontSans, 22.0, 500, 0.0);
-      vecPush(app, rectNode("ui.comp_cur", compX + 30.0 + dm.width, compY + 19.0, 2.5, 28.0, 1.0, colCobaltAccent(), None, None))
+      vecPush(kids, textNode("a1.comp_txt", chatLeft + 34.0, compY + 21.0, draftStr, FontSans, 26.0, 500, p.ink, AlignLeft));
+      let dm = measureTextLine(draftStr, FontSans, 26.0, 500, 0.0);
+      vecPush(kids, rectNode("a1.comp_cur", chatLeft + 38.0 + dm.width, compY + 22.0, 3.0, 32.0, 1.5, p.cobalt, None, None))
     } else {
-      vecPush(app, textNode("ui.comp_ph", compX + 28.0, compY + 20.0, "Message Loom...", FontSans, 21.0, 400, rgb(92, 92, 104), AlignLeft))
+      vecPush(kids, textNode("a1.comp_ph", chatLeft + 34.0, compY + 22.0, "直接继续说下一件事，不用新建对话…", FontSans, 25.0, 400, p.ink3, AlignLeft))
     };
 
-    // Send button on right of composer
-    let sendCx = compX + compW - 34.0;
+    let sendCx = chatRight - 40.0;
     let sendCy = compY + compH * 0.5;
-    let sendBg = if (sendFlash) colZincText() else if (isTyping) colCobaltAccent() else rgb(36, 36, 44);
-    let sendArrowCol = if (sendFlash || isTyping) rgb(9, 9, 11) else colZincSubtle();
-    vecPush(app, circleNode("ui.send_bg", sendCx, sendCy, 20.0, sendBg, None));
-    vecPush(app, lineNode("ui.send_stem", sendCx, sendCy + 7.0, sendCx, sendCy - 7.0, sendArrowCol, 2.2));
-    vecPush(app, lineNode("ui.send_l", sendCx - 6.0, sendCy - 1.0, sendCx, sendCy - 7.0, sendArrowCol, 2.2));
-    vecPush(app, lineNode("ui.send_r", sendCx + 6.0, sendCy - 1.0, sendCx, sendCy - 7.0, sendArrowCol, 2.2));
+    let sendBg = if (sendFlash) p.ink else if (isTyping) p.cobalt else p.hairlineCol;
+    let arrowCol = if (sendFlash || isTyping) p.surface else p.ink2;
+    vecPush(kids, circleNode("a1.send_bg", sendCx, sendCy, 23.0, sendBg, None));
+    vecPush(kids, lineNode("a1.send_s", sendCx, sendCy + 8.0, sendCx, sendCy - 8.0, arrowCol, 2.6));
+    vecPush(kids, lineNode("a1.send_l", sendCx - 7.0, sendCy - 1.0, sendCx, sendCy - 8.0, arrowCol, 2.6));
+    vecPush(kids, lineNode("a1.send_r", sendCx + 7.0, sendCy - 1.0, sendCx, sendCy - 8.0, arrowCol, 2.6));
 
-    // --------------------------------------------------------------------
-    // Silky Pointer Cursor Gliding to Click `[ Keep ✓ ]` (`f = 330..436`)
-    // --------------------------------------------------------------------
-    if (frame >= 330 && frame <= 436) {
-      let curA = if (frame < 344) {
-        interpolateEased(frame, 330, 344, 0.0, 1.0, EaseOutCubic)
-      } else if (frame > 416) {
-        interpolateEased(frame, 416, 436, 1.0, 0.0, EaseOutCubic)
+    wrapAct(out, "act1", op, kids)
+  }
+}
+
+// ============================================================================
+// ACT 2 (5.8-12.2s, f=348..732): 秒回 + 多模型隔离并行 + Space Todo 6 态 SSOT
+// ============================================================================
+
+def pushInlineWorkerCard(
+  out: Vec SceneNode,
+  id: String,
+  p: LoomLightPalette,
+  x: Float,
+  y: Float,
+  w: Float,
+  h: Float,
+  isGemini: Bool,
+  slug: String,
+  title: String,
+  progFrac: Float,
+  frame: Int,
+  phase: Float
+): Void = {
+  vecPush(out, rectNode(id + ".bg", x, y, w, h, 16.0, p.surface, Some(hairline(p.hairlineCol)), None));
+
+  // Top row: Model Logo Chip + task slug + emerald running pill
+  let cw = pushModelChip(out, id + ".mod", p, x + 22.0, y + 18.0, isGemini);
+  vecPush(out, textNode(id + ".slug", x + 22.0 + cw + 16.0, y + 26.0, slug, FontMono, 19.0, 600, p.ink2, AlignLeft));
+
+  let stW = 136.0;
+  let stX = x + w - stW - 22.0;
+  vecPush(out, rectNode(id + ".st_bg", stX, y + 19.0, stW, 36.0, 18.0, p.emeraldSoft, Some(hairline(p.emeraldLine)), None));
+  pushPulseDot(out, id + ".st_dot", stX + 20.0, y + 37.0, 4.5, p.emerald, frame, phase);
+  vecPush(out, textNode(id + ".st_txt", stX + 36.0, y + 27.0, "running", FontMono, 17.5, 700, p.emeraldDeep, AlignLeft));
+
+  // Task title
+  vecPush(out, textNode(id + ".title", x + 24.0, y + 74.0, title, FontSans, 25.0, 600, p.ink, AlignLeft));
+
+  // Live progress track + percentage
+  let barX = x + 24.0;
+  let barY = y + 128.0;
+  let barW = w - 140.0;
+  let pf = clampUnit(progFrac);
+  vecPush(out, rectNode(id + ".trk", barX, barY, barW, 8.0, 4.0, p.subtle, None, None));
+  vecPush(out, rectNode(id + ".fil", barX, barY, clampFloat(barW * pf, 18.0, barW), 8.0, 4.0, if (isGemini) p.cobalt else p.emerald, None, None));
+  vecPush(out, textNode(
+    id + ".pct", x + w - 24.0, barY - 8.0,
+    show(floatToInt(pf * 100.0)) + "%", FontMono, 19.0, 700, p.ink2, AlignRight
+  ))
+}
+
+def renderAct2(out: Vec SceneNode, p: LoomLightPalette, frame: Int, fps: Int): Void = {
+  let op = actEnvelope(frame, 348, 732, 12, 12);
+  if (op <= 0.01) {
+    ()
+  } else {
+    let kids: Vec SceneNode = vecNew();
+    let prog = interpolateEased(frame, 348, 732, 0.22, 0.46, EaseLinear);
+    pushKineticHeader(
+      kids, "a2.hdr", p,
+      "问答零阻塞秒回 · 多模型隔离并行",
+      "独立工作区并行推进  ·  Space Todo 6 态 SSOT 自动挂接 after_tasks 触发器", p.ink2,
+      "2 RUNNING · 1 ARMED", p.emeraldSoft, p.emeraldLine, p.emeraldDeep,
+      "ACT 02 / 05", prog, p.emerald
+    );
+
+    let activeTasks = if (frame >= 426) 1 else if (frame >= 400) 2 else 0;
+    let tdCnt = if (frame >= 532) 3 else if (frame >= 500) 2 else if (frame >= 470) 1 else 0;
+    pushLoomWindow(kids, "a2.win", p, frame, 0, activeTasks, tdCnt, "loomd v0.2.1", false);
+
+    // Split line inside window: Left Chat + Workers (`x=72..1048`) | Right Space Todo Panel (`x=1092..1846`)
+    let splitX = 1074.0;
+    vecPush(kids, lineNode("a2.split", splitX, winY() + topbarH() + 18.0, splitX, winY() + winH() - 24.0, p.hairlineSubtle, 1.5));
+
+    let leftX = 76.0;
+    let leftW = 964.0;
+    let leftRight = leftX + leftW;
+
+    // 1. Q1 Bubble + Instant Unblocked Reply
+    let _ = pushUserBubble(kids, "a2.q1", p, leftRight, 260.0, "为什么用 60Hz 逻辑帧 + 120fps 插值？", 24.0);
+
+    let ansS = springDelayed(frame, 368, fps, springSnappy());
+    if (ansS > 0.02) {
+      let ak: Vec SceneNode = vecNew();
+      let ay = 348.0;
+      vecPush(ak, loomMarkComponent(LoomMarkSpec {
+        id: "a2.ans_sh",
+        cx: leftX + 18.0, cy: ay + 20.0, scale: 0.96,
+        weftProgress: 1.0, blinkLid: 0.0, eyeDir: 0.0,
+        bodyColor: p.ink, eyeColor: p.surface,
+        weftColor: p.cobalt, warpColor: p.hairlineStrong,
+        canvasColor: p.surface, showTile: false,
+        tileBg: p.surface, tileBorder: p.hairlineCol, tileShadow: None,
+      }));
+      vecPush(ak, textNode("a2.ans_who", leftX + 48.0, ay + 6.0, "Loom", FontSans, 22.0, 700, p.ink, AlignLeft));
+      let _ = pushPill(ak, "a2.ans_pill", leftX + 124.0, ay + 3.0, 32.0, 12.0, 16.0, "秒回 · 零阻塞", FontMono, 16.5, 700, p.emeraldSoft, Some(p.emeraldLine), p.emeraldDeep);
+      vecPush(ak, textNode("a2.ans_l1", leftX + 48.0, ay + 52.0, "模拟步进 ≠ 渲染帧率：固定 60Hz 保证物理确定性，", FontSans, 24.5, 500, p.ink, AlignLeft));
+      vecPush(ak, textNode("a2.ans_l2", leftX + 48.0, ay + 90.0, "渲染端 120fps 丝滑插值，长任务后台并发互不挡路。", FontSans, 24.5, 500, p.ink2, AlignLeft));
+      vecPush(kids, groupNode("a2.ans_g", transformTranslate(0.0, (1.0 - ansS) * 18.0), clampUnit(ansS), None, vecToList(ak)))
+    };
+
+    // 2. Parallel Isolated Workers Dispatched Below
+    vecPush(kids, lineNode("a2.wdiv", leftX, 504.0, leftRight, 504.0, p.hairlineSubtle, 1.5));
+    vecPush(kids, textNode("a2.wlbl", leftX, 524.0, "PARALLEL ISOLATED WORKERS", FontMono, 17.5, 700, p.ink3, AlignLeft));
+
+    let w1S = springDelayed(frame, 400, fps, springSnappy());
+    if (w1S > 0.02) {
+      let w1Prog = interpolateEased(frame, 400, 732, 0.08, 0.46, EaseOutCubic);
+      let wk1: Vec SceneNode = vecNew();
+      pushInlineWorkerCard(
+        wk1, "a2.w1", p, leftX, 566.0, leftW, 164.0,
+        true, "refactor-todos-ui", "重构 Space Todos 极简 6 态扁平布局",
+        w1Prog, frame, 0.0
+      );
+      vecPush(kids, groupNode("a2.w1_g", transformTranslate(0.0, (1.0 - w1S) * 20.0), clampUnit(w1S), None, vecToList(wk1)))
+    };
+
+    let w2S = springDelayed(frame, 426, fps, springSnappy());
+    if (w2S > 0.02) {
+      let w2Prog = interpolateEased(frame, 426, 732, 0.06, 0.40, EaseOutCubic);
+      let wk2: Vec SceneNode = vecNew();
+      pushInlineWorkerCard(
+        wk2, "a2.w2", p, leftX, 756.0, leftW, 164.0,
+        false, "tasks-model-badges", "All Tasks 行内模型 Logo 与思考档位",
+        w2Prog, frame, 1.7
+      );
+      vecPush(kids, groupNode("a2.w2_g", transformTranslate(0.0, (1.0 - w2S) * 20.0), clampUnit(w2S), None, vecToList(wk2)))
+    };
+
+    // 3. Right Column: Floating Space Todos Panel (6-state SSOT)
+    let tdS = springDelayed(frame, 446, fps, springSmooth());
+    if (tdS > 0.02) {
+      let px = 1106.0;
+      let py = 260.0;
+      let pw = 740.0;
+      let ph = 748.0;
+      let tk: Vec SceneNode = vecNew();
+
+      vecPush(tk, rectCard(
+        "a2.td_card", px, py, pw, ph, 18.0,
+        p.surface, Some(hairline(rgba(15, 23, 42, 26))), Some(softShadow(20.0, 44.0, 32))
+      ));
+
+      // Header
+      vecPush(tk, textNode("a2.td_h", px + 28.0, py + 26.0, "Space Todos", FontDisplay, 28.0, 700, p.ink, AlignLeft));
+      let _ = pushPillRight(tk, "a2.td_ssot", px + pw - 28.0, py + 24.0, 34.0, 14.0, 17.0, "6 态 SSOT", FontMono, 16.5, 700, p.subtle, Some(p.hairlineCol), p.ink2);
+
+      // Authentic 6-state semantic dot strip (`ready · active · armed` / `decision · waiting · blocked`)
+      let lgY1 = py + 80.0;
+      let lgY2 = py + 114.0;
+      vecPush(tk, circleNode("a2.lg_d0", px + 36.0, lgY1 + 10.0, 5.5, p.emerald, None));
+      vecPush(tk, textNode("a2.lg_t0", px + 52.0, lgY1, "ready", FontMono, 18.0, 600, p.ink2, AlignLeft));
+      vecPush(tk, circleNode("a2.lg_d1", px + 266.0, lgY1 + 10.0, 5.5, p.cobalt, None));
+      vecPush(tk, textNode("a2.lg_t1", px + 282.0, lgY1, "active", FontMono, 18.0, 700, p.cobalt, AlignLeft));
+      vecPush(tk, circleNode("a2.lg_d2", px + 498.0, lgY1 + 10.0, 5.5, p.violet, None));
+      vecPush(tk, textNode("a2.lg_t2", px + 514.0, lgY1, "armed", FontMono, 18.0, 700, p.violet, AlignLeft));
+
+      vecPush(tk, circleNode("a2.lg_d3", px + 36.0, lgY2 + 10.0, 5.5, p.amber, None));
+      vecPush(tk, textNode("a2.lg_t3", px + 52.0, lgY2, "decision", FontMono, 18.0, 600, p.ink2, AlignLeft));
+      vecPush(tk, circleNode("a2.lg_d4", px + 266.0, lgY2 + 10.0, 5.5, p.sky, None));
+      vecPush(tk, textNode("a2.lg_t4", px + 282.0, lgY2, "waiting", FontMono, 18.0, 600, p.ink2, AlignLeft));
+      vecPush(tk, circleNode("a2.lg_d5", px + 498.0, lgY2 + 10.0, 5.5, p.rose, None));
+      vecPush(tk, textNode("a2.lg_t5", px + 514.0, lgY2, "blocked", FontMono, 18.0, 600, p.ink2, AlignLeft));
+
+      vecPush(tk, lineNode("a2.td_div0", px + 24.0, py + 152.0, px + pw - 24.0, py + 152.0, p.hairlineCol, 1.0));
+
+      // Todo Row 1 (`[active]`)
+      let r1S = springDelayed(frame, 470, fps, springSnappy());
+      if (r1S > 0.02) {
+        let ry = py + 178.0;
+        let rk: Vec SceneNode = vecNew();
+        vecPush(rk, circleNode("a2.r1_chk", px + 40.0, ry + 18.0, 11.0, p.surface, Some(stroke(p.hairlineStrong, 2.0))));
+        vecPush(rk, textNode("a2.r1_t", px + 68.0, ry + 2.0, "重构 Todos 极简 6 态扁平布局", FontSans, 24.0, 600, p.ink, AlignLeft));
+        vecPush(rk, circleNode("a2.r1_dot", px + 74.0, ry + 58.0, 5.5, p.cobalt, None));
+        let _ = pushPill(rk, "a2.r1_st", px + 90.0, ry + 41.0, 34.0, 12.0, 8.0, "[active]", FontMono, 17.5, 700, p.cobaltSoft, Some(p.cobaltLine), p.cobalt);
+        vecPush(rk, textNode("a2.r1_lnk", px + 216.0, ry + 48.0, "↗ Gemini · refactor-todos-ui", FontMono, 18.0, 500, p.ink2, AlignLeft));
+        vecPush(rk, lineNode("a2.r1_sep", px + 24.0, ry + 104.0, px + pw - 24.0, ry + 104.0, p.hairlineSubtle, 1.0));
+        vecPush(tk, groupNode("a2.r1_g", transformTranslate(0.0, (1.0 - r1S) * 14.0), clampUnit(r1S), None, vecToList(rk)))
+      };
+
+      // Todo Row 2 (`[active]`)
+      let r2S = springDelayed(frame, 500, fps, springSnappy());
+      if (r2S > 0.02) {
+        let ry = py + 306.0;
+        let rk: Vec SceneNode = vecNew();
+        vecPush(rk, circleNode("a2.r2_chk", px + 40.0, ry + 18.0, 11.0, p.surface, Some(stroke(p.hairlineStrong, 2.0))));
+        vecPush(rk, textNode("a2.r2_t", px + 68.0, ry + 2.0, "All Tasks 模型 Logo 与思考档位", FontSans, 24.0, 600, p.ink, AlignLeft));
+        vecPush(rk, circleNode("a2.r2_dot", px + 74.0, ry + 58.0, 5.5, p.cobalt, None));
+        let _ = pushPill(rk, "a2.r2_st", px + 90.0, ry + 41.0, 34.0, 12.0, 8.0, "[active]", FontMono, 17.5, 700, p.cobaltSoft, Some(p.cobaltLine), p.cobalt);
+        vecPush(rk, textNode("a2.r2_lnk", px + 216.0, ry + 48.0, "↗ GPT-6.3-Astra · tasks-model", FontMono, 18.0, 500, p.ink2, AlignLeft));
+        vecPush(rk, lineNode("a2.r2_sep", px + 24.0, ry + 104.0, px + pw - 24.0, ry + 104.0, p.hairlineSubtle, 1.0));
+        vecPush(tk, groupNode("a2.r2_g", transformTranslate(0.0, (1.0 - r2S) * 14.0), clampUnit(r2S), None, vecToList(rk)))
+      };
+
+      // Todo Row 3 (`[armed]` bound to `after_tasks` trigger — violet accent box!)
+      let r3S = springDelayed(frame, 532, fps, springSnappy());
+      if (r3S > 0.02) {
+        let ry = py + 436.0;
+        let rk: Vec SceneNode = vecNew();
+        vecPush(rk, rectNode("a2.r3_box", px + 20.0, ry - 12.0, pw - 40.0, 174.0, 14.0, p.violetSoft, Some(hairline(p.violetLine)), None));
+        vecPush(rk, circleNode("a2.r3_chk", px + 44.0, ry + 20.0, 11.0, p.surface, Some(stroke(p.violet, 2.0))));
+        vecPush(rk, textNode("a2.r3_t", px + 72.0, ry + 4.0, "自动发布 Loom v0.2.2 全端版本", FontSans, 24.5, 700, p.ink, AlignLeft));
+        pushPulseDot(rk, "a2.r3_dot", px + 78.0, ry + 62.0, 5.0, p.violet, frame, 0.9);
+        let _ = pushPill(rk, "a2.r3_st", px + 94.0, ry + 45.0, 34.0, 12.0, 8.0, "[armed]", FontMono, 17.5, 700, p.surface, Some(p.violetLine), p.violet);
+        vecPush(rk, textNode("a2.r3_trg", px + 208.0, ry + 52.0, "after_tasks(2) 自动接力", FontMono, 18.5, 700, p.violet, AlignLeft));
+        vecPush(rk, textNode("a2.r3_sub", px + 72.0, ry + 102.0, "待上方 2 个并行任务绿灯后自动点火交付", FontSans, 20.5, 500, p.ink2, AlignLeft));
+        vecPush(tk, groupNode("a2.r3_g", transformTranslate(0.0, (1.0 - r3S) * 16.0), clampUnit(r3S), None, vecToList(rk)))
+      };
+
+      // Quiet footer inside Todo panel
+      vecPush(tk, textNode("a2.td_foot", px + 28.0, py + ph - 46.0, "后端状态单一事实来源 · 零手动勾选维护", FontSans, 19.5, 500, p.ink3, AlignLeft));
+
+      vecPush(kids, groupNode("a2.td_g", transformTranslate((1.0 - tdS) * 28.0, 0.0), clampUnit(tdS), None, vecToList(tk)))
+    };
+
+    wrapAct(out, "act2", op, kids)
+  }
+}
+
+// ============================================================================
+// ACT 3 (12.2-19.2s, f=732..1152): 一键拍板决策 + 36px 细条零中断热升级
+// ============================================================================
+
+def formatSecMmSs(sec: Int): String = {
+  let s = clampInt(sec, 0, 59);
+  if (s < 10) "00:0" + show(s) else "00:" + show(s)
+}
+
+def renderAct3(out: Vec SceneNode, p: LoomLightPalette, frame: Int, fps: Int): Void = {
+  let op = actEnvelope(frame, 732, 1152, 12, 12);
+  if (op <= 0.01) {
+    ()
+  } else {
+    let kids: Vec SceneNode = vecNew();
+    let prog = interpolateEased(frame, 732, 1152, 0.46, 0.76, EaseLinear);
+
+    let decApproved = frame >= 858;
+    let barSlide = springDelayed(frame, 886, fps, springSmooth());
+    let swapping = frame >= 1004 && frame < 1038;
+    let swapped = frame >= 1038;
+
+    let (hdrBadge, hdrBg, hdrLine, hdrCol) = if (swapped) {
+      ("loomd v0.2.2 · 0 DROP", p.emeraldSoft, p.emeraldLine, p.emeraldDeep)
+    } else if (swapping) {
+      ("HOT-SWAPPING...", p.cobaltSoft, p.cobaltLine, p.cobalt)
+    } else {
+      ("DECISION + HOT-SWAP", p.amberSoft, p.amberLine, p.amberDeep)
+    };
+
+    pushKineticHeader(
+      kids, "a3.hdr", p,
+      "一键拍板决策 · 热升级全程零中断",
+      "36px 极简发丝线更新细条  ·  平滑热替换 loomd v0.2.2 时活跃任务不断线", p.ink2,
+      hdrBadge, hdrBg, hdrLine, hdrCol,
+      "ACT 03 / 05", prog, if (swapped) p.emerald else p.cobalt
+    );
+
+    let verStr = if (swapped) "✓ loomd v0.2.2" else "loomd v0.2.1";
+    pushLoomWindow(kids, "a3.win", p, frame, 0, 1, 3, verStr, swapped);
+
+    // ----------------------------------------------------------------------
+    // Authentic Loom v0.2.2 36px Slim Hairline Update Bar (`f >= 886`)
+    // Scaled cleanly for 2x close-up readability (`h = 54px`, flat zero-gradient)
+    // ----------------------------------------------------------------------
+    let barH = 54.0 * clampUnit(barSlide);
+    let barY = winY() + topbarH();
+    if (barSlide > 0.04) {
+      let bk: Vec SceneNode = vecNew();
+      let bgCol = if (swapped) p.emeraldSoft else rgb(248, 250, 255);
+      let lineCol = if (swapped) p.emeraldLine else p.cobaltLine;
+      vecPush(bk, rectNode("a3.ub_bg", winX() + 1.0, barY, winW() - 2.0, barH, 0.0, bgCol, None, None));
+      vecPush(bk, lineNode("a3.ub_div", winX() + 1.0, barY + barH, winX() + winW() - 1.0, barY + barH, lineCol, 1.0));
+
+      if (barSlide > 0.55) {
+        let contentA = clampUnit((barSlide - 0.55) / 0.45);
+        let ck: Vec SceneNode = vecNew();
+        let midY = barY + barH * 0.5;
+
+        if (swapped) {
+          vecPush(ck, circleNode("a3.ub_okd", winX() + 48.0, midY, 5.5, p.emerald, None));
+          vecPush(ck, textNode(
+            "a3.ub_okt", winX() + 68.0, midY - 13.0,
+            "已热升级至 loomd v0.2.2  ·  2 个活跃任务全程零中断",
+            FontSans, 22.0, 600, p.emeraldDeep, AlignLeft
+          ));
+          let _ = pushPillRight(
+            ck, "a3.ub_donep", winX() + winW() - 36.0, midY - 17.0, 34.0, 16.0, 8.0,
+            "✓ 0 中断 · 已切换", FontMono, 17.5, 700, p.surface, Some(p.emeraldLine), p.emeraldDeep
+          );
+          ()
+        } else if (swapping) {
+          pushPulseDot(ck, "a3.ub_swd", winX() + 48.0, midY, 5.5, p.cobalt, frame, 0.0);
+          vecPush(ck, textNode(
+            "a3.ub_swt", winX() + 68.0, midY - 13.0,
+            "正在平滑热替换 loomd v0.2.2… 活跃 Worker 句柄保持在线",
+            FontSans, 22.0, 600, p.cobalt, AlignLeft
+          ));
+          // Subtle cobalt sweep progress bar along bottom hairline of the slim banner
+          let swP = interpolateEased(frame, 1004, 1038, 0.0, 1.0, EaseInOutCubic);
+          vecPush(ck, rectNode("a3.ub_swb", winX() + 1.0, barY + barH - 2.5, (winW() - 2.0) * swP, 2.5, 1.0, p.cobalt, None, None))
+        } else {
+          pushPulseDot(ck, "a3.ub_rdy", winX() + 48.0, midY, 5.0, p.cobalt, frame, 0.4);
+          vecPush(ck, textNode(
+            "a3.ub_txt", winX() + 68.0, midY - 13.0,
+            "loomd v0.2.2 就绪  ·  2 个活跃任务",
+            FontSans, 22.5, 600, p.ink, AlignLeft
+          ));
+
+          // Featherweight brand-blue tint capsule (`立即热替换`) + quiet `稍后`
+          let hovSwap = frame >= 982 && frame < 1004;
+          let clkSwap = frame >= 998 && frame < 1004;
+          let laterX = winX() + winW() - 38.0;
+          vecPush(ck, textNode("a3.ub_later", laterX, midY - 11.0, "稍后", FontSans, 19.5, 500, p.ink3, AlignRight));
+
+          let btnW = 156.0;
+          let btnH = 38.0;
+          let btnX = laterX - 66.0 - btnW;
+          let btnY = midY - btnH * 0.5;
+          let btnM = measureTextLine("立即热替换", FontSans, 19.5, 700, 0.0);
+          let btnBg = if (clkSwap) p.cobalt else if (hovSwap) rgb(219, 234, 254) else p.cobaltSoft;
+          let btnFg = if (clkSwap) p.surface else p.cobalt;
+          let btnSc = if (clkSwap) 0.95 else 1.0;
+          vecPush(ck, groupNode(
+            "a3.ub_btn_g",
+            transformTranslateScaleAt(0.0, 0.0, btnSc, btnSc, btnX + btnW * 0.5, btnY + btnH * 0.5),
+            1.0, None,
+            [
+              rectNode("a3.ub_btn_bg", btnX, btnY, btnW, btnH, 9.0, btnBg, Some(hairline(p.cobaltLine)), None),
+              textNode("a3.ub_btn_txt", btnX + btnW * 0.5, btnY + (btnH - btnM.height) * 0.5 - 1.0, "立即热替换", FontSans, 19.5, 700, btnFg, AlignCenter),
+            ]
+          ))
+        };
+        vecPush(bk, groupNode("a3.ub_c", transformIdentity(), contentA, None, vecToList(ck)))
+      };
+      vecPush(kids, groupNode("a3.ub_g", transformIdentity(), 1.0, None, vecToList(bk)))
+    };
+
+    // ----------------------------------------------------------------------
+    // Upper Zone: 2 Persistent Active Workers (NEVER pause during hot-swap!)
+    // ----------------------------------------------------------------------
+    let slideY = barH;
+    let laneY = winY() + topbarH() + 26.0 + slideY;
+    let cardW = 858.0;
+    let cardH = 196.0;
+    let w1X = 76.0;
+    let w2X = 986.0;
+
+    // Continuously advancing uptime clock & progress bars throughout entire Act 3!
+    let elapsedSec = 14 + (frame - 732) / 60;
+    let timeStr = formatSecMmSs(elapsedSec);
+    let w1Prog = interpolateEased(frame, 732, 1152, 0.46, 0.88, EaseLinear);
+    let w2Prog = interpolateEased(frame, 732, 1152, 0.40, 0.82, EaseLinear);
+
+    // Worker 1 card
+    let w1Border = if (swapping || swapped) p.emeraldLine else p.hairlineCol;
+    vecPush(kids, rectNode("a3.w1_bg", w1X, laneY, cardW, cardH, 16.0, p.surface, Some(hairline(w1Border)), None));
+    let m1W = pushModelChip(kids, "a3.w1_m", p, w1X + 24.0, laneY + 20.0, true);
+    vecPush(kids, textNode("a3.w1_sl", w1X + 24.0 + m1W + 16.0, laneY + 28.0, "refactor-todos-ui", FontMono, 19.5, 600, p.ink2, AlignLeft));
+    let s1X = w1X + cardW - 216.0;
+    vecPush(kids, rectNode("a3.w1_sb", s1X, laneY + 21.0, 192.0, 36.0, 18.0, p.emeraldSoft, Some(hairline(p.emeraldLine)), None));
+    pushPulseDot(kids, "a3.w1_dot", s1X + 20.0, laneY + 39.0, 5.0, p.emerald, frame, 0.0);
+    vecPush(kids, textNode("a3.w1_st", s1X + 36.0, laneY + 29.0, "running · " + timeStr, FontMono, 17.5, 700, p.emeraldDeep, AlignLeft));
+
+    vecPush(kids, textNode("a3.w1_t", w1X + 24.0, laneY + 78.0, "重构 Space Todos 极简 6 态扁平布局", FontSans, 25.0, 600, p.ink, AlignLeft));
+    let b1W = cardW - 150.0;
+    vecPush(kids, rectNode("a3.w1_trk", w1X + 24.0, laneY + 132.0, b1W, 9.0, 4.5, p.subtle, None, None));
+    vecPush(kids, rectNode("a3.w1_fil", w1X + 24.0, laneY + 132.0, b1W * w1Prog, 9.0, 4.5, p.emerald, None, None));
+    vecPush(kids, textNode("a3.w1_pct", w1X + cardW - 24.0, laneY + 122.0, show(floatToInt(w1Prog * 100.0)) + "%", FontMono, 20.0, 700, p.emeraldDeep, AlignRight));
+    let w1Note = if (swapped) "✓ 热替换后进程无缝存活 · 持续推进中" else if (swapping) "● 热切换中保持绿灯脉冲不断线" else "● 独立 Worker 持续执行中";
+    vecPush(kids, textNode("a3.w1_nt", w1X + 24.0, laneY + 156.0, w1Note, FontSans, 18.5, 600, if (swapping || swapped) p.emeraldDeep else p.ink3, AlignLeft));
+
+    // Worker 2 card
+    vecPush(kids, rectNode("a3.w2_bg", w2X, laneY, cardW, cardH, 16.0, p.surface, Some(hairline(w1Border)), None));
+    let m2W = pushModelChip(kids, "a3.w2_m", p, w2X + 24.0, laneY + 20.0, false);
+    vecPush(kids, textNode("a3.w2_sl", w2X + 24.0 + m2W + 16.0, laneY + 28.0, "tasks-model-badges", FontMono, 19.5, 600, p.ink2, AlignLeft));
+    let s2X = w2X + cardW - 216.0;
+    vecPush(kids, rectNode("a3.w2_sb", s2X, laneY + 21.0, 192.0, 36.0, 18.0, p.emeraldSoft, Some(hairline(p.emeraldLine)), None));
+    pushPulseDot(kids, "a3.w2_dot", s2X + 20.0, laneY + 39.0, 5.0, p.emerald, frame, 1.9);
+    vecPush(kids, textNode("a3.w2_st", s2X + 36.0, laneY + 29.0, "running · " + timeStr, FontMono, 17.5, 700, p.emeraldDeep, AlignLeft));
+
+    vecPush(kids, textNode("a3.w2_t", w2X + 24.0, laneY + 78.0, "All Tasks 行内模型 Logo 与思考档位", FontSans, 25.0, 600, p.ink, AlignLeft));
+    vecPush(kids, rectNode("a3.w2_trk", w2X + 24.0, laneY + 132.0, b1W, 9.0, 4.5, p.subtle, None, None));
+    vecPush(kids, rectNode("a3.w2_fil", w2X + 24.0, laneY + 132.0, b1W * w2Prog, 9.0, 4.5, p.emerald, None, None));
+    vecPush(kids, textNode("a3.w2_pct", w2X + cardW - 24.0, laneY + 122.0, show(floatToInt(w2Prog * 100.0)) + "%", FontMono, 20.0, 700, p.emeraldDeep, AlignRight));
+    vecPush(kids, textNode("a3.w2_nt", w2X + 24.0, laneY + 156.0, w1Note, FontSans, 18.5, 600, if (swapping || swapped) p.emeraldDeep else p.ink3, AlignLeft));
+
+    // ----------------------------------------------------------------------
+    // Lower Zone: Floating Interactive Decision Card (soft diffuse shadow!)
+    // ----------------------------------------------------------------------
+    let decS = springDelayed(frame, 750, fps, springSnappy());
+    if (decS > 0.02) {
+      let cardX = 290.0;
+      let cardY = laneY + cardH + 40.0;
+      let dcW = 1340.0;
+      let dcH = 318.0;
+
+      let dk: Vec SceneNode = vecNew();
+      let dcBorder = if (decApproved) p.emeraldLine else rgba(15, 23, 42, 26);
+      vecPush(dk, rectCard(
+        "a3.dec_card", cardX, cardY, dcW, dcH, 20.0,
+        p.surface, Some(hairline(dcBorder)), Some(softShadow(26.0, 52.0, 40))
+      ));
+
+      // Eyebrow row
+      let _ = pushPill(dk, "a3.dec_slug", cardX + 36.0, cardY + 28.0, 34.0, 14.0, 9.0, "↳ refactor-todos-ui", FontMono, 17.5, 700, p.cobaltSoft, Some(p.cobaltLine), p.cobalt);
+      if (decApproved) {
+        let _ = pushPill(dk, "a3.dec_st", cardX + 286.0, cardY + 28.0, 34.0, 14.0, 17.0, "✓ 已拍板", FontMono, 17.0, 700, p.emeraldSoft, Some(p.emeraldLine), p.emeraldDeep);
+        ()
+      } else {
+        vecPush(dk, rectNode("a3.dec_stbg", cardX + 286.0, cardY + 28.0, 166.0, 34.0, 17.0, p.amberSoft, Some(hairline(p.amberLine)), None));
+        pushPulseDot(dk, "a3.dec_amb", cardX + 306.0, cardY + 45.0, 4.5, p.amber, frame, 0.5);
+        vecPush(dk, textNode("a3.dec_sttx", cardX + 322.0, cardY + 35.0, "NEEDS INPUT", FontMono, 16.5, 700, p.amberDeep, AlignLeft))
+      };
+
+      // Question headline & subtitle
+      vecPush(dk, textNode(
+        "a3.dec_q", cardX + 36.0, cardY + 86.0,
+        "Space Todos 状态徽章采用哪种视觉风格？",
+        FontDisplay, 33.0, 700, p.ink, AlignLeft
+      ));
+      vecPush(dk, textNode(
+        "a3.dec_sub", cardX + 36.0, cardY + 138.0,
+        "一键拍板后立即回传给 Gemini Worker，其他任务无需等待。",
+        FontSans, 22.0, 500, p.ink2, AlignLeft
+      ));
+
+      if (!decApproved) {
+        let hovOpt = frame >= 830 && frame < 858;
+        let clkOpt = frame >= 848 && frame < 858;
+        let b1X = cardX + 36.0;
+        let b1Y = cardY + 206.0;
+        let b1W = 446.0;
+        let b1H = 68.0;
+        let b1Bg = if (clkOpt) p.cobalt else if (hovOpt) rgb(219, 234, 254) else p.cobaltSoft;
+        let b1Fg = if (clkOpt) p.surface else p.cobalt;
+        let b1Sc = if (clkOpt) 0.96 else 1.0;
+
+        vecPush(dk, groupNode(
+          "a3.opt1_g",
+          transformTranslateScaleAt(0.0, 0.0, b1Sc, b1Sc, b1X + b1W * 0.5, b1Y + b1H * 0.5),
+          1.0, None,
+          [
+            rectNode("a3.opt1_bg", b1X, b1Y, b1W, b1H, 14.0, b1Bg, Some(hairline(p.cobalt)), None),
+            textNode("a3.opt1_tx", b1X + b1W * 0.5, b1Y + 19.0, "6px 语义圆点 + 极简扁平 ✓", FontSans, 23.0, 700, b1Fg, AlignCenter),
+          ]
+        ));
+
+        let b2X = b1X + b1W + 24.0;
+        let b2W = 248.0;
+        vecPush(dk, rectNode("a3.opt2_bg", b2X, b1Y, b2W, b1H, 14.0, p.subtle, Some(hairline(p.hairlineCol)), None));
+        vecPush(dk, textNode("a3.opt2_tx", b2X + b2W * 0.5, b1Y + 19.0, "实心彩色胶囊", FontSans, 23.0, 500, p.ink2, AlignCenter))
+      } else {
+        let okY = cardY + 208.0;
+        vecPush(dk, rectNode("a3.ok_bg", cardX + 36.0, okY, dcW - 72.0, 64.0, 14.0, p.emeraldSoft, Some(hairline(p.emeraldLine)), None));
+        vecPush(dk, textNode(
+          "a3.ok_tx", cardX + 64.0, okY + 18.0,
+          "✓ 已确认「6px 语义圆点 + 极简扁平」  ·  Gemini Worker 已无缝恢复构建",
+          FontSans, 23.0, 600, p.emeraldDeep, AlignLeft
+        ))
+      };
+
+      vecPush(kids, groupNode(
+        "a3.dec_g", transformTranslate(0.0, (1.0 - decS) * 26.0), clampUnit(decS), None, vecToList(dk)
+      ))
+    };
+
+    // ----------------------------------------------------------------------
+    // Silky Vector Cursor: Clicks Decision Option (f=850) -> Clicks Hot-Swap (f=1002)
+    // ----------------------------------------------------------------------
+    if (frame >= 786 && frame <= 1044) {
+      let curA = if (frame < 800) {
+        interpolateEased(frame, 786, 800, 0.0, 1.0, EaseOutCubic)
+      } else if (frame > 1022) {
+        interpolateEased(frame, 1022, 1044, 1.0, 0.0, EaseOutCubic)
       } else {
         1.0
       };
-      let moveP = interpolateEased(frame, 330, 382, 0.0, 1.0, EaseInOutCubic);
-      let targetX = 466.0; // clean click spot on `[ Keep ✓ ]` button
-      let targetY = 797.0;
-      let cx = 1220.0 + (targetX - 1220.0) * moveP;
-      let cy = 875.0 + (targetY - 875.0) * moveP;
-      let clickScale = if (frame >= 392 && frame < 402) 0.90 else 1.0;
 
-      let curNodes: Vec SceneNode = vecNew();
-      // Subtle click ripple ring right on impact (`f = 392..414`)
-      if (frame >= 392 && frame <= 414) {
-        let rp = interpolateEased(frame, 392, 414, 0.0, 1.0, EaseOutCubic);
-        let ringR = 8.0 + rp * 26.0;
-        let ringA = (1.0 - rp) * 0.55;
-        vecPush(curNodes, circleNode(
-          "ui.click_ring", targetX, targetY, ringR,
-          rgba(0, 0, 0, 0), Some(stroke(withAlpha(colCobaltAccent(), ringA), 2.0))
+      // Target 1: primary button inside Decision card (`x = 550, y = 736`)
+      let t1X = 550.0;
+      let t1Y = 736.0;
+      // Target 2: `立即热替换` capsule inside 36px update bar (`x = 1700, y = 261`)
+      let t2X = 1700.0;
+      let t2Y = 261.0;
+
+      let (cx, cy) = if (frame < 938) {
+        let m1 = interpolateEased(frame, 786, 842, 0.0, 1.0, EaseInOutCubic);
+        (1340.0 + (t1X - 1340.0) * m1, 900.0 + (t1Y - 900.0) * m1)
+      } else {
+        let m2 = interpolateEased(frame, 938, 994, 0.0, 1.0, EaseInOutCubic);
+        (t1X + (t2X - t1X) * m2, t1Y + (t2Y - t1Y) * m2)
+      };
+
+      let clicking = (frame >= 848 && frame < 858) || (frame >= 998 && frame < 1006);
+      let cScale = if (clicking) 0.88 else 1.0;
+
+      let curK: Vec SceneNode = vecNew();
+      if (frame >= 848 && frame <= 872) {
+        let rp = interpolateEased(frame, 848, 872, 0.0, 1.0, EaseOutCubic);
+        vecPush(curK, circleNode(
+          "a3.rip1", t1X, t1Y, 8.0 + rp * 32.0,
+          rgba(0, 0, 0, 0), Some(stroke(withAlpha(p.cobalt, (1.0 - rp) * 0.65), 2.5))
         ))
       };
-      vecPush(curNodes, pointerCursor("ui.cursor", cx, cy, clickScale));
-      vecPush(app, groupNode("ui.cursor_g", transformIdentity(), curA, None, vecToList(curNodes)))
+      if (frame >= 998 && frame <= 1022) {
+        let rp = interpolateEased(frame, 998, 1022, 0.0, 1.0, EaseOutCubic);
+        vecPush(curK, circleNode(
+          "a3.rip2", t2X, t2Y, 8.0 + rp * 32.0,
+          rgba(0, 0, 0, 0), Some(stroke(withAlpha(p.cobalt, (1.0 - rp) * 0.65), 2.5))
+        ))
+      };
+      pushPointerCursor(curK, "a3.cursor", p, cx, cy, cScale);
+      vecPush(kids, groupNode("a3.cursor_g", transformIdentity(), curA, None, vecToList(curK)))
     };
 
-    vecPush(nodes, groupNode(
-      "ui.root",
-      transformTranslateScaleAt(0.0, 0.0, appScale, appScale, 960.0, 540.0),
-      appAlpha,
-      None,
-      vecToList(app)
-    ))
+    wrapAct(out, "act3", op, kids)
+  }
+}
+
+// ============================================================================
+// ACT 4 (19.2-24.4s, f=1152..1464): 触发器自动接力完成全端交付
+// ============================================================================
+
+def renderAct4(out: Vec SceneNode, p: LoomLightPalette, frame: Int, fps: Int): Void = {
+  let op = actEnvelope(frame, 1152, 1464, 12, 12);
+  if (op <= 0.01) {
+    ()
+  } else {
+    let kids: Vec SceneNode = vecNew();
+    let prog = interpolateEased(frame, 1152, 1464, 0.76, 0.96, EaseLinear);
+
+    let w1Done = frame >= 1168;
+    let w2Done = frame >= 1204;
+    let trigFired = frame >= 1244;
+    let delivered = frame >= 1294;
+
+    let (hb, hbg, hbd, hcol) = if (delivered) {
+      ("✓ v0.2.2 SHIPPED", p.emeraldSoft, p.emeraldLine, p.emeraldDeep)
+    } else if (trigFired) {
+      ("⚡ TRIGGER FIRED", p.cobaltSoft, p.cobaltLine, p.cobalt)
+    } else {
+      ("COMPLETING...", p.violetSoft, p.violetLine, p.violet)
+    };
+
+    pushKineticHeader(
+      kids, "a4.hdr", p,
+      "触发器自动接力 · 全端一键交付",
+      "两个并行任务全部绿灯 → after_tasks 触发器自动点火发布 Loom v0.2.2", p.ink2,
+      hb, hbg, hbd, hcol,
+      "ACT 04 / 05", prog, p.emerald
+    );
+
+    let topStatus = if (w1Done && w2Done) 3 else if (w1Done) 2 else 1;
+    let tdRem = if (delivered) 0 else if (w1Done && w2Done) 1 else if (w1Done) 2 else 3;
+    pushLoomWindow(kids, "a4.win", p, frame, 1, topStatus, tdRem, "✓ loomd v0.2.2", true);
+
+    // ----------------------------------------------------------------------
+    // Top Row: Both Parallel Workers Complete Independently (`y = 264..444`)
+    // ----------------------------------------------------------------------
+    let topY = 264.0;
+    let cW = 858.0;
+    let cH = 178.0;
+    let xL = 76.0;
+    let xR = 986.0;
+
+    let p1 = if (w1Done) 1.0 else interpolateEased(frame, 1152, 1168, 0.88, 1.0, EaseOutCubic);
+    let p2 = if (w2Done) 1.0 else interpolateEased(frame, 1152, 1204, 0.82, 1.0, EaseOutCubic);
+
+    // Left Worker Card (Gemini)
+    vecPush(kids, rectNode(
+      "a4.w1_bg", xL, topY, cW, cH, 16.0,
+      if (w1Done) p.emeraldSoft else p.surface,
+      Some(hairline(if (w1Done) p.emeraldLine else p.hairlineCol)), None
+    ));
+    let m1W = pushModelChip(kids, "a4.w1_m", p, xL + 24.0, topY + 20.0, true);
+    vecPush(kids, textNode("a4.w1_sl", xL + 24.0 + m1W + 16.0, topY + 28.0, "refactor-todos-ui", FontMono, 19.5, 600, p.ink2, AlignLeft));
+    let _ = pushPillRight(
+      kids, "a4.w1_st", xL + cW - 24.0, topY + 21.0, 36.0, 16.0, 18.0,
+      if (w1Done) "✓ done" else "finishing", FontMono, 18.0, 700,
+      if (w1Done) p.surface else p.emeraldSoft, Some(p.emeraldLine), p.emeraldDeep
+    );
+    vecPush(kids, textNode("a4.w1_t", xL + 24.0, topY + 78.0, "极简 6 态扁平 Space Todos 已合入 main", FontSans, 24.5, 600, p.ink, AlignLeft));
+    vecPush(kids, rectNode("a4.w1_trk", xL + 24.0, topY + 134.0, cW - 140.0, 8.0, 4.0, p.surface, None, None));
+    vecPush(kids, rectNode("a4.w1_fil", xL + 24.0, topY + 134.0, (cW - 140.0) * p1, 8.0, 4.0, p.emerald, None, None));
+    vecPush(kids, textNode("a4.w1_pct", xL + cW - 24.0, topY + 124.0, show(floatToInt(p1 * 100.0)) + "%", FontMono, 19.5, 700, p.emeraldDeep, AlignRight));
+
+    // Right Worker Card (GPT-6.3-Astra)
+    vecPush(kids, rectNode(
+      "a4.w2_bg", xR, topY, cW, cH, 16.0,
+      if (w2Done) p.emeraldSoft else p.surface,
+      Some(hairline(if (w2Done) p.emeraldLine else p.hairlineCol)), None
+    ));
+    let m2W = pushModelChip(kids, "a4.w2_m", p, xR + 24.0, topY + 20.0, false);
+    vecPush(kids, textNode("a4.w2_sl", xR + 24.0 + m2W + 16.0, topY + 28.0, "tasks-model-badges", FontMono, 19.5, 600, p.ink2, AlignLeft));
+    let _ = pushPillRight(
+      kids, "a4.w2_st", xR + cW - 24.0, topY + 21.0, 36.0, 16.0, 18.0,
+      if (w2Done) "✓ done" else "running", FontMono, 18.0, 700,
+      if (w2Done) p.surface else p.emeraldSoft, Some(p.emeraldLine), p.emeraldDeep
+    );
+    vecPush(kids, textNode("a4.w2_t", xR + 24.0, topY + 78.0, "All Tasks 模型 Logo 与思考档位已合入", FontSans, 24.5, 600, p.ink, AlignLeft));
+    vecPush(kids, rectNode("a4.w2_trk", xR + 24.0, topY + 134.0, cW - 140.0, 8.0, 4.0, p.surface, None, None));
+    vecPush(kids, rectNode("a4.w2_fil", xR + 24.0, topY + 134.0, (cW - 140.0) * p2, 8.0, 4.0, p.emerald, None, None));
+    vecPush(kids, textNode("a4.w2_pct", xR + cW - 24.0, topY + 124.0, show(floatToInt(p2 * 100.0)) + "%", FontMono, 19.5, 700, p.emeraldDeep, AlignRight));
+
+    // ----------------------------------------------------------------------
+    // Flow Connectors Converging Into `[armed]` Trigger Card (`y = 442..516`)
+    // ----------------------------------------------------------------------
+    let connL = xL + cW * 0.5;
+    let connR = xR + cW * 0.5;
+    let midY = 478.0;
+    let lineColL = if (w1Done) p.emerald else p.hairlineStrong;
+    let lineColR = if (w2Done) p.emerald else p.hairlineStrong;
+    let stemCol = if (delivered) p.emerald else if (trigFired) p.cobalt else p.hairlineStrong;
+
+    vecPush(kids, lineNode("a4.cl_v", connL, topY + cH, connL, midY, lineColL, 2.5));
+    vecPush(kids, lineNode("a4.cl_h", connL, midY, 960.0, midY, lineColL, 2.5));
+    vecPush(kids, lineNode("a4.cr_v", connR, topY + cH, connR, midY, lineColR, 2.5));
+    vecPush(kids, lineNode("a4.cr_h", 960.0, midY, connR, midY, lineColR, 2.5));
+    vecPush(kids, lineNode("a4.c_stem", 960.0, midY, 960.0, 516.0, stemCol, 3.0));
+    vecPush(kids, circleNode("a4.c_node", 960.0, midY, 7.0, stemCol, None));
+
+    // ----------------------------------------------------------------------
+    // Middle Trigger Auto-Relay Card (`x = 180, y = 516, w = 1560, h = 180`)
+    // ----------------------------------------------------------------------
+    let trX = 180.0;
+    let trY = 516.0;
+    let trW = 1560.0;
+    let trH = 182.0;
+
+    let trBg = if (delivered) p.surface else if (trigFired) p.cobaltSoft else p.violetSoft;
+    let trBd = if (delivered) p.emeraldLine else if (trigFired) p.cobaltLine else p.violetLine;
+
+    vecPush(kids, rectNode(
+      "a4.tr_card", trX, trY, trW, trH, 18.0,
+      trBg, Some(hairline(trBd)), Some(softShadow(16.0, 34.0, 26))
+    ));
+
+    let (trBadge, trBBg, trBLine, trBCol) = if (delivered) {
+      ("✓ DELIVERED", p.emeraldSoft, p.emeraldLine, p.emeraldDeep)
+    } else if (trigFired) {
+      ("⚡ AUTO-FIRED", p.surface, p.cobaltLine, p.cobalt)
+    } else {
+      ("[armed] after_tasks(2)", p.surface, p.violetLine, p.violet)
+    };
+    let bw = pushPill(kids, "a4.tr_pill", trX + 32.0, trY + 26.0, 38.0, 16.0, 10.0, trBadge, FontMono, 18.5, 700, trBBg, Some(trBLine), trBCol);
+    vecPush(kids, textNode(
+      "a4.tr_meta", trX + 32.0 + bw + 20.0, trY + 34.0,
+      "TRIGGER  ·  all_done(refactor-todos-ui, tasks-model-badges)",
+      FontMono, 18.5, 600, p.ink2, AlignLeft
+    ));
+
+    vecPush(kids, textNode(
+      "a4.tr_title", trX + 32.0, trY + 84.0,
+      "自动接力构建并发布 Loom v0.2.2 全端版本",
+      FontDisplay, 32.0, 700, p.ink, AlignLeft
+    ));
+    let trSub = if (delivered) "5 大平台产物签名、校验与发布全部就绪，全程零人工值守。"
+      else if (trigFired) "检测到全部前置任务绿灯，触发器已自动点火打包全端产物…"
+      else "等待两个并行任务全部完成，自动接力发布…";
+    vecPush(kids, textNode("a4.tr_sub", trX + 32.0, trY + 134.0, trSub, FontSans, 22.0, 500, p.ink2, AlignLeft));
+
+    // ----------------------------------------------------------------------
+    // Bottom 5-Platform Delivery Row (`y = 748..976`, 5 crisp big cards)
+    // ----------------------------------------------------------------------
+    let platY = 748.0;
+    let pW = 324.0;
+    let pH = 212.0;
+    let pGap = 26.0;
+    let startX = 98.0; // 5*324 + 4*26 = 1724 -> (1920 - 1724)/2 = 98
+
+    let plats = [
+      ("macOS", "Apple Silicon", "DMG · Native"),
+      ("Linux", "x64 · arm64", "Binary · AppImage"),
+      ("Windows", "x64 Native", "MSI · Portable"),
+      ("iOS", "TestFlight", "Build 57 · Live"),
+      ("Android", "ARM64 APK", "Direct Download"),
+    ];
+
+    let curP = cell plats;
+    let pi = cell 0;
+    boundary loopDone {
+      for () {
+        match @curP {
+          Nil -> exit loopDone,
+          Cons((name, arch, detail), rest) -> {
+            let idx = @pi;
+            let delayF = 1294 + idx * 14;
+            let ps = springDelayed(frame, delayF, fps, springSnappy());
+            if (ps > 0.02) {
+              let px = startX + intToFloat(idx) * (pW + pGap);
+              let pk: Vec SceneNode = vecNew();
+              vecPush(pk, rectNode(
+                "a4.pl_bg_" + show(idx), px, platY, pW, pH, 16.0,
+                p.surface, Some(hairline(p.emeraldLine)), None
+              ));
+              // Green check circle top-left
+              vecPush(pk, circleNode("a4.pl_ckbg_" + show(idx), px + 36.0, platY + 38.0, 15.0, p.emeraldSoft, Some(hairline(p.emeraldLine))));
+              vecPush(pk, textNode("a4.pl_ck_" + show(idx), px + 36.0, platY + 28.0, "✓", FontMono, 19.0, 700, p.emeraldDeep, AlignCenter));
+              let _ = pushPillRight(pk, "a4.pl_tag_" + show(idx), px + pW - 20.0, platY + 23.0, 30.0, 11.0, 15.0, "v0.2.2", FontMono, 15.5, 700, p.emeraldSoft, None, p.emeraldDeep);
+
+              vecPush(pk, textNode("a4.pl_nm_" + show(idx), px + 24.0, platY + 84.0, name, FontDisplay, 31.0, 700, p.ink, AlignLeft));
+              vecPush(pk, textNode("a4.pl_ar_" + show(idx), px + 24.0, platY + 132.0, arch, FontMono, 20.0, 600, p.cobalt, AlignLeft));
+              vecPush(pk, textNode("a4.pl_dt_" + show(idx), px + 24.0, platY + 166.0, detail, FontSans, 18.5, 500, p.ink3, AlignLeft));
+
+              vecPush(kids, groupNode(
+                "a4.pl_g_" + show(idx),
+                transformTranslate(0.0, (1.0 - ps) * 24.0),
+                clampUnit(ps), None, vecToList(pk)
+              ))
+            };
+            pi <- idx + 1;
+            curP <- rest
+          },
+        };
+        continue()
+      }
+    };
+
+    wrapAct(out, "act4", op, kids)
+  }
+}
+
+// ============================================================================
+// ACT 5 (24.4-28.0s, f=1464..1680): 极简品牌收尾 (Keynote Lockup)
+// ============================================================================
+
+def renderAct5Outro(out: Vec SceneNode, p: LoomLightPalette, frame: Int, fps: Int): Void = {
+  let lf = frame - 1464;
+  let enterA = interpolateEased(lf, 0, 16, 0.0, 1.0, EaseOutCubic);
+
+  let markS = springDelayed(lf, 6, fps, springBouncy());
+  let weftP = interpolateEased(lf, 10, 38, 0.0, 1.0, EaseOutExpo);
+  let wordS = springDelayed(lf, 16, fps, springSmooth());
+  let tagS = springDelayed(lf, 28, fps, springSmooth());
+  let pillS = springDelayed(lf, 42, fps, springSnappy());
+  let subS = springDelayed(lf, 54, fps, springSmooth());
+
+  let blink = if (lf >= 96 && lf <= 108) {
+    sin((intToFloat(lf - 96) / 12.0) * pi())
+  } else {
+    0.0
   };
 
-  // ========================================================================
-  // ACT 4 (10.0s - 12.0s · frames 600..719): One-Line Minimalist Outro
-  // ========================================================================
-  if (frame >= 600) {
-    let lf = frame - 600;
-    let outAlpha = if (lf < 12) {
-      interpolateEased(lf, 0, 12, 0.0, 1.0, EaseOutCubic)
-    } else if (lf > 104) {
-      interpolateEased(lf, 104, 119, 1.0, 0.0, EaseInOutCubic)
-    } else {
-      1.0
-    };
-    let markS = springDelayed(lf, 2, fps, springBouncy());
-    let weftP = interpolateEased(lf, 6, 30, 0.0, 1.0, EaseOutCubic);
-    let wordS = springDelayed(lf, 10, fps, springSmooth());
-    let tagS = springDelayed(lf, 22, fps, springSmooth());
-    let pillS = springDelayed(lf, 32, fps, springSnappy());
+  let kids: Vec SceneNode = vecNew();
 
-    let blink = if (lf >= 52 && lf <= 64) {
-      sin((intToFloat(lf - 52) / 12.0) * pi())
-    } else {
-      0.0
-    };
-
-    let outNodes: Vec SceneNode = vecNew();
-
-    let markScale = 0.82 + 0.18 * markS;
-    vecPush(outNodes, groupNode(
-      "outro.mark_g",
-      transformTranslateScaleAt(0.0, (1.0 - markS) * 16.0, markScale, markScale, 960.0, 356.0),
-      clampUnit(markS),
-      None,
+  // Iconic Loom Shuttle emblem inside a crisp white floating architectural tile
+  if (markS > 0.01) {
+    let sc = 0.84 + 0.16 * markS;
+    vecPush(kids, groupNode(
+      "a5.mark_g",
+      transformTranslateScaleAt(0.0, (1.0 - markS) * 18.0, sc, sc, 960.0, 308.0),
+      clampUnit(markS), None,
       [
         loomMarkComponent(LoomMarkSpec {
-          id: "outro.shuttle",
-          cx: 960.0, cy: 356.0, scale: 3.3,
+          id: "a5.shuttle",
+          cx: 960.0, cy: 300.0, scale: 3.8,
           weftProgress: weftP,
           blinkLid: blink,
           eyeDir: 0.0,
-          bodyColor: colZincText(),
-          eyeColor: colZincBg(),
-          weftColor: colCobaltAccent(),
-          warpColor: colZincBorderStrong(),
-          canvasColor: colZincBg(),
+          bodyColor: p.ink,
+          eyeColor: p.surface,
+          weftColor: p.cobalt,
+          warpColor: p.hairlineStrong,
+          canvasColor: p.surface,
           showTile: true,
-          tileBg: colZincSurface(),
-          tileBorder: colZincHairline(),
-          tileShadow: Some(softShadow(24.0, 48.0, 130)),
+          tileBg: p.surface,
+          tileBorder: p.hairlineCol,
+          tileShadow: Some(softShadow(22.0, 46.0, 34)),
         }),
       ]
-    ));
-
-    vecPush(outNodes, groupNode(
-      "outro.word_g",
-      transformTranslate(0.0, (1.0 - wordS) * 24.0),
-      clampUnit(wordS),
-      None,
-      [
-        NodeText {
-          id: "outro.word",
-          x: 960.0, y: 454.0, maxWidth: 1000.0, maxHeight: 132.0,
-          text: "Loom",
-          family: FontDisplay, size: 108.0, weight: 700,
-          tracking: -3.0, lineHeight: 1.08, color: colZincText(), align: AlignCenter,
-          revealChars: -1, highlightWord: "", highlightColor: colZincText(), highlightBg: None,
-        },
-      ]
-    ));
-
-    vecPush(outNodes, groupNode(
-      "outro.tag_g",
-      transformTranslate(0.0, (1.0 - tagS) * 18.0),
-      clampUnit(tagS),
-      None,
-      [
-        NodeText {
-          id: "outro.tag",
-          x: 960.0, y: 590.0, maxWidth: 1400.0, maxHeight: 60.0,
-          text: "One chat. Everything in parallel.",
-          family: FontSans, size: 34.0, weight: 500,
-          tracking: -0.4, lineHeight: 1.25, color: colZincSubtle(), align: AlignCenter,
-          revealChars: -1, highlightWord: "Everything in parallel.", highlightColor: colZincText(), highlightBg: None,
-        },
-      ]
-    ));
-
-    let ctaW = 216.0;
-    let ctaX = (1920.0 - ctaW) * 0.5;
-    vecPush(outNodes, groupNode(
-      "outro.cta_g",
-      transformTranslate(0.0, (1.0 - pillS) * 16.0),
-      clampUnit(pillS),
-      None,
-      [
-        rectNode("outro.cta_bg", ctaX, 676.0, ctaW, 56.0, 28.0, colZincSurface(), Some(hairline(colZincHairline())), Some(softShadow(14.0, 28.0, 100))),
-        breathingDot("outro.cta_dot", ctaX + 34.0, 704.0, 4.5, frame, 0.0),
-        textNode("outro.cta_txt", 974.0, 691.0, "loomd.dev", FontMono, 20.0, 600, colZincText(), AlignCenter),
-      ]
-    ));
-
-    vecPush(nodes, groupNode("outro.root", transformIdentity(), outAlpha, None, vecToList(outNodes)))
+    ))
   };
 
-  canvasScene(1920, 1080, fps, frame, colZincBg(), vecToList(nodes))
+  // Wordmark `Loom`
+  if (wordS > 0.01) {
+    vecPush(kids, groupNode(
+      "a5.word_g",
+      transformTranslate(0.0, (1.0 - wordS) * 22.0),
+      clampUnit(wordS), None,
+      [
+        NodeText {
+          id: "a5.word",
+          x: 960.0, y: 422.0, maxWidth: 0.0, maxHeight: 0.0,
+          text: "Loom",
+          family: FontDisplay, size: 118.0, weight: 700,
+          tracking: -3.4, lineHeight: 1.05, color: p.ink, align: AlignCenter,
+          revealChars: -1, highlightWord: "", highlightColor: p.ink, highlightBg: None,
+        },
+      ]
+    ))
+  };
+
+  // Hero tagline (`One infinite stream for all your agents.`)
+  if (tagS > 0.01) {
+    vecPush(kids, groupNode(
+      "a5.tag_g",
+      transformTranslate(0.0, (1.0 - tagS) * 18.0),
+      clampUnit(tagS), None,
+      [
+        NodeText {
+          id: "a5.tag",
+          x: 960.0, y: 576.0, maxWidth: 0.0, maxHeight: 0.0,
+          text: "One infinite stream for all your agents.",
+          family: FontSans, size: 42.0, weight: 600,
+          tracking: -0.6, lineHeight: 1.25, color: p.ink2, align: AlignCenter,
+          revealChars: -1, highlightWord: "for all your agents.", highlightColor: p.ink, highlightBg: None,
+        },
+      ]
+    ))
+  };
+
+  // Floating `loomd.dev` CTA pill
+  if (pillS > 0.01) {
+    let pillW = 282.0;
+    let pillH = 64.0;
+    let pillX = (1920.0 - pillW) * 0.5;
+    let pillY = 678.0;
+    let pk: Vec SceneNode = vecNew();
+    vecPush(pk, rectCard(
+      "a5.cta_bg", pillX, pillY, pillW, pillH, 32.0,
+      p.surface, Some(hairline(p.hairlineCol)), Some(softShadow(16.0, 32.0, 26))
+    ));
+    pushPulseDot(pk, "a5.cta_dot", pillX + 42.0, pillY + pillH * 0.5, 5.5, p.emerald, frame, 0.0);
+    vecPush(pk, textNode("a5.cta_txt", 978.0, pillY + 16.0, "loomd.dev", FontMono, 26.0, 700, p.ink, AlignCenter));
+    vecPush(kids, groupNode("a5.cta_g", transformTranslate(0.0, (1.0 - pillS) * 14.0), clampUnit(pillS), None, vecToList(pk)))
+  };
+
+  // Version + 5 platforms line
+  if (subS > 0.01) {
+    vecPush(kids, groupNode(
+      "a5.sub_g",
+      transformTranslate(0.0, (1.0 - subS) * 12.0),
+      clampUnit(subS), None,
+      [
+        textNode(
+          "a5.sub", 960.0, 796.0,
+          "v0.2.2  ·  macOS / Linux / Windows / iOS / Android",
+          FontMono, 28.0, 600, p.ink2, AlignCenter
+        ),
+      ]
+    ))
+  };
+
+  vecPush(out, groupNode("act5", transformIdentity(), enterA, None, vecToList(kids)))
+}
+
+// ============================================================================
+// Master Frame Evaluator (`frame -> Scene`) & Synchronized Tactile Audio Cues
+// ============================================================================
+
+pub def loomLaunchScene(frame: Int, fps: Int): Scene = {
+  let f = clampInt(frame, 0, 1679);
+  let safeFps = clampInt(fps, 1, 240);
+  let p = loomPal();
+  let nodes: Vec SceneNode = vecNew();
+
+  let bg = if (f >= 1456) {
+    let t = interpolateEased(f, 1456, 1480, 0.0, 1.0, EaseOutCubic);
+    lerpColor(p.backdrop, rgb(250, 250, 252), t)
+  } else {
+    p.backdrop
+  };
+
+  if (f < 348) {
+    renderAct1(nodes, p, f, safeFps)
+  } else if (f < 732) {
+    renderAct2(nodes, p, f, safeFps)
+  } else if (f < 1152) {
+    renderAct3(nodes, p, f, safeFps)
+  } else if (f < 1464) {
+    renderAct4(nodes, p, f, safeFps)
+  } else {
+    renderAct5Outro(nodes, p, f, safeFps)
+  };
+
+  canvasScene(1920, 1080, safeFps, f, bg, vecToList(nodes))
+}
+
+/// Tactile, restrained stereo audio cues tightly synchronized to all 5 acts.
+pub def loomLaunchAudioCues(): List AudioCue = {
+  let cues: Vec AudioCue = vecNew();
+
+  // Act 1: 3 typing bursts + 3 ascending send pops + quiet takeaway note
+  for (k1 = 0) {
+    if (k1 < 10) {
+      vecPush(cues, CueKeyClick { frame: 16 + k1 * 3, volume: 0.22, pitch: 0.94 + intToFloat(k1 % 4) * 0.03 });
+      continue(k1 + 1)
+    }
+  };
+  vecPush(cues, CueSpringPop { frame: 58, volume: 0.38, freqHz: 440.00 });
+
+  for (k2 = 0) {
+    if (k2 < 11) {
+      vecPush(cues, CueKeyClick { frame: 86 + k2 * 3, volume: 0.22, pitch: 0.96 + intToFloat(k2 % 4) * 0.03 });
+      continue(k2 + 1)
+    }
+  };
+  vecPush(cues, CueSpringPop { frame: 132, volume: 0.38, freqHz: 493.88 });
+
+  for (k3 = 0) {
+    if (k3 < 12) {
+      vecPush(cues, CueKeyClick { frame: 160 + k3 * 3, volume: 0.22, pitch: 0.98 + intToFloat(k3 % 4) * 0.03 });
+      continue(k3 + 1)
+    }
+  };
+  vecPush(cues, CueSpringPop { frame: 208, volume: 0.40, freqHz: 554.37 });
+  vecPush(cues, CueNote { frame: 232, volume: 0.18, freqHz: 659.25, durationMs: 220 });
+
+  // Act 2: Instant reply + 2 isolated parallel workers + Space Todo 6-state panel
+  vecPush(cues, CueWhoosh { frame: 344, durationFrames: 16, volume: 0.24 });
+  vecPush(cues, CueSpringPop { frame: 368, volume: 0.36, freqHz: 659.25 });
+  vecPush(cues, CueSpringPop { frame: 400, volume: 0.34, freqHz: 523.25 });
+  vecPush(cues, CueSpringPop { frame: 426, volume: 0.34, freqHz: 587.33 });
+  vecPush(cues, CueWhoosh { frame: 446, durationFrames: 18, volume: 0.22 });
+  vecPush(cues, CueSpringPop { frame: 470, volume: 0.28, freqHz: 493.88 });
+  vecPush(cues, CueSpringPop { frame: 500, volume: 0.28, freqHz: 554.37 });
+  vecPush(cues, CueSpringPop { frame: 532, volume: 0.34, freqHz: 659.25 });
+
+  // Act 3: Decision card pop -> cursor click -> 36px update bar slide -> hot-swap click & zero-drop complete
+  vecPush(cues, CueSpringPop { frame: 750, volume: 0.32, freqHz: 440.00 });
+  vecPush(cues, CueKeyClick { frame: 850, volume: 0.44, pitch: 1.15 });
+  vecPush(cues, CueNote { frame: 858, volume: 0.26, freqHz: 659.25, durationMs: 220 });
+
+  vecPush(cues, CueSpringPop { frame: 890, volume: 0.30, freqHz: 523.25 });
+  vecPush(cues, CueKeyClick { frame: 1000, volume: 0.44, pitch: 1.18 });
+  vecPush(cues, CueWhoosh { frame: 1004, durationFrames: 26, volume: 0.26 });
+  vecPush(cues, CueNote { frame: 1038, volume: 0.32, freqHz: 783.99, durationMs: 280 });
+
+  // Act 4: Workers complete -> after_tasks trigger auto-fire -> 5-platform delivery arpeggio
+  vecPush(cues, CueSpringPop { frame: 1168, volume: 0.36, freqHz: 587.33 });
+  vecPush(cues, CueSpringPop { frame: 1204, volume: 0.38, freqHz: 659.25 });
+  vecPush(cues, CueNote { frame: 1244, volume: 0.30, freqHz: 739.99, durationMs: 240 });
+  vecPush(cues, CueSpringPop { frame: 1294, volume: 0.30, freqHz: 523.25 });
+  vecPush(cues, CueSpringPop { frame: 1308, volume: 0.30, freqHz: 587.33 });
+  vecPush(cues, CueSpringPop { frame: 1322, volume: 0.30, freqHz: 659.25 });
+  vecPush(cues, CueSpringPop { frame: 1336, volume: 0.32, freqHz: 783.99 });
+  vecPush(cues, CueSpringPop { frame: 1350, volume: 0.36, freqHz: 880.00 });
+
+  // Act 5: Dissolve whoosh + minimalist brand closing chime
+  vecPush(cues, CueWhoosh { frame: 1460, durationFrames: 20, volume: 0.26 });
+  vecPush(cues, CueChime { frame: 1484, volume: 0.48 });
+
+  vecToList(cues)
 }

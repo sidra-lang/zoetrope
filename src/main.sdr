@@ -322,7 +322,7 @@ pub def main(): Void = {
     if (cmd == "list") {
       printLn("dev-launch          1920x1080  60fps  480f (8.0s)   Obsidian x Glacier Cobalt developer promo");
       printLn("social-card         1080x1080  60fps  360f (6.0s)   Paper White bilingual metric & quote card");
-      printLn("loom-launch         1920x1080  60fps  720f (12.0s)  Single-shot Loom live chat product film");
+      printLn("loom-launch         1920x1080  60fps  1680f (28.0s) 5-act Loom v0.2.2 close-up launch film");
       printLn("loom-shuttle-weave  1920x1080  60fps  1800f (30.0s) 5-act Loom Shuttle product film");
       printLn("tamp-launch         1920x1080  60fps  2370f (39.5s) 6-act Tamp close-up launch film")
     } else if (cmd == "render" && vecLen(argv) >= 3) {
