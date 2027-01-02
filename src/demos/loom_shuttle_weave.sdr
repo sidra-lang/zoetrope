@@ -1338,19 +1338,19 @@ def emitActSuper(pal: StagePalette, frame: Int): Void / Emit SceneNode = {
   } else if (frame < 780) {
     let fi = interpolateEased(frame, 360, 378, 0.0, 1.0, OutCubic);
     let fo = if (frame < 762) 1.0 else interpolateEased(frame, 762, 780, 1.0, 0.0, OutCubic);
-    ("GPT catches a bug. Claude fixes it automatically.", fi * fo)
+    ("GPT flags a bug. Claude fixes it without waking you.", fi * fo)
   } else if (frame < 1140) {
     let fi = interpolateEased(frame, 780, 798, 0.0, 1.0, OutCubic);
     let fo = if (frame < 1122) 1.0 else interpolateEased(frame, 1122, 1140, 1.0, 0.0, OutCubic);
-    ("Quiet while working. Surfaces only real decisions.", fi * fo)
+    ("Stays quiet until a real decision needs you.", fi * fo)
   } else if (frame < 1492) {
     let fi = interpolateEased(frame, 1140, 1158, 0.0, 1.0, OutCubic);
     let fo = if (frame < 1474) 1.0 else interpolateEased(frame, 1474, 1492, 1.0, 0.0, OutCubic);
-    ("Weeks of context. Instant recall, zero \"New Chat\".", fi * fo)
+    ("Mention last week’s idea. Loom picks right back up.", fi * fo)
   } else if (frame < 1682) {
     let fi = interpolateEased(frame, 1502, 1522, 0.0, 1.0, OutCubic);
     let fo = if (frame < 1664) 1.0 else interpolateEased(frame, 1664, 1682, 1.0, 0.0, OutCubic);
-    ("Local Mac. Synced live to phone, E2EE.", fi * fo)
+    ("Runs locally on your Mac. Encrypted live to your phone.", fi * fo)
   } else {
     ("", 0.0)
   };
@@ -1447,21 +1447,21 @@ def renderShuttleStage(pal: StagePalette): Void / { Emit SceneNode, Ask FrameCtx
     if (m1A > 0.02) userChatBubble(pal, "msg.1", chatRight, 82.0, "Fix iOS login after OAuth refresh", pulseBlink(frame, 70, 82)).translate(0.0 - sideSlide, camY + (1.0 - m1S) * 18.0).opacity(m1A).emit();
     let r1S = springDelayed(frame, 108, fpsVal, springBouncy());
     let r1A = clampUnit(r1S) * stagePanelAlpha * camSafeAlpha(162.0 + camY, 216.0 + camY);
-    if (r1A > 0.02) assistantReplyBubble(pal, "msg.rep1", 48.0, 162.0, "I'm fixing it now!", pal.topicIos).translate(0.0 - sideSlide, camY + (1.0 - r1S) * 12.0).opacity(r1A).emit();
+    if (r1A > 0.02) assistantReplyBubble(pal, "msg.rep1", 48.0, 162.0, "Tracing refresh token path", pal.topicIos).translate(0.0 - sideSlide, camY + (1.0 - r1S) * 12.0).opacity(r1A).emit();
 
     let m2S = springDelayed(frame, 132, fpsVal, springBouncy());
     let m2A = clampUnit(m2S) * stagePanelAlpha * camSafeAlpha(236.0 + camY, 306.0 + camY);
     if (m2A > 0.02) userChatBubble(pal, "msg.2", chatRight, 236.0, "Have GPT review the diff first", pulseBlink(frame, 142, 154)).translate(0.0 - sideSlide, camY + (1.0 - m2S) * 18.0).opacity(m2A).emit();
     let r2S = springDelayed(frame, 180, fpsVal, springBouncy());
     let r2A = clampUnit(r2S) * stagePanelAlpha * camSafeAlpha(316.0 + camY, 370.0 + camY);
-    if (r2A > 0.02) assistantReplyBubble(pal, "msg.rep2", 48.0, 316.0, "Sure, GPT is on it!", pal.topicIos).translate(0.0 - sideSlide, camY + (1.0 - r2S) * 12.0).opacity(r2A).emit();
+    if (r2A > 0.02) assistantReplyBubble(pal, "msg.rep2", 48.0, 316.0, "Queued GPT review on branch", pal.topicIos).translate(0.0 - sideSlide, camY + (1.0 - r2S) * 12.0).opacity(r2A).emit();
 
     let m3S = springDelayed(frame, 204, fpsVal, springBouncy());
     let m3A = clampUnit(m3S) * stagePanelAlpha * camSafeAlpha(390.0 + camY, 460.0 + camY);
     if (m3A > 0.02) userChatBubble(pal, "msg.3", chatRight, 390.0, "Survey WebGPU engines in parallel", pulseBlink(frame, 216, 228)).translate(0.0 - sideSlide, camY + (1.0 - m3S) * 18.0).opacity(m3A).emit();
     let r3S = springDelayed(frame, 258, fpsVal, springBouncy());
     let r3A = clampUnit(r3S) * stagePanelAlpha * camSafeAlpha(470.0 + camY, 524.0 + camY);
-    if (r3A > 0.02) assistantReplyBubble(pal, "msg.rep3", 48.0, 470.0, "Swarming it — let's explore!", pal.topicEngine).translate(0.0 - sideSlide, camY + (1.0 - r3S) * 12.0).opacity(r3A).emit();
+    if (r3A > 0.02) assistantReplyBubble(pal, "msg.rep3", 48.0, 470.0, "Running survey in #engine", pal.topicEngine).translate(0.0 - sideSlide, camY + (1.0 - r3S) * 12.0).opacity(r3A).emit();
 
     let apS = springDelayed(frame, 840, fpsVal, springBouncy());
     let apA = clampUnit(apS) * stagePanelAlpha * camSafeAlpha(542.0 + camY, 686.0 + camY);
@@ -1478,10 +1478,10 @@ def renderShuttleStage(pal: StagePalette): Void / { Emit SceneNode, Ask FrameCtx
 
     let m4S = springDelayed(frame, 1142, fpsVal, springBouncy());
     let m4A = clampUnit(m4S) * stagePanelAlpha * camSafeAlpha(704.0 + camY, 774.0 + camY);
-    if (m4A > 0.02) userChatBubble(pal, "msg.4", chatRight, 704.0, "continue the idea from last week", pulseBlink(frame, 1422, 1434)).translate(0.0 - sideSlide, camY + (1.0 - m4S) * 18.0).opacity(m4A).emit();
+    if (m4A > 0.02) userChatBubble(pal, "msg.4", chatRight, 704.0, "Continue the idea from last week", pulseBlink(frame, 1422, 1434)).translate(0.0 - sideSlide, camY + (1.0 - m4S) * 18.0).opacity(m4A).emit();
     let repS = springDelayed(frame, 1424, fpsVal, springBouncy());
     let repA = clampUnit(repS) * stagePanelAlpha * camSafeAlpha(784.0 + camY, 838.0 + camY);
-    if (repA > 0.02) assistantReplyBubble(pal, "msg.reply", 48.0, 784.0, "Got it, keep going!", pal.topicNotes).translate(0.0 - sideSlide, camY + (1.0 - repS) * 12.0).opacity(repA).emit();
+    if (repA > 0.02) assistantReplyBubble(pal, "msg.reply", 48.0, 784.0, "Resumed voice-notes (#184)", pal.topicNotes).translate(0.0 - sideSlide, camY + (1.0 - repS) * 12.0).opacity(repA).emit();
 
     // Right Column: 4 Parallel Task Cards
     let c1S = springDelayed(frame, 106, fpsVal, springBouncy());
@@ -1523,7 +1523,7 @@ def renderShuttleStage(pal: StagePalette): Void / { Emit SceneNode, Ask FrameCtx
     if (c3A > 0.02) {
       let done3 = frame >= 1450;
       parallelTaskCard(pal, "tsk.3", cardLeft, 552.0, cardW, cardH, "game-engine-survey", ModelGemini, "#engine", pal.topicEngine,
-        if (done3) "Engine shortlist ready" else "Survey brand new game engine",
+        if (done3) "Engine shortlist ready" else "Comparing WebGPU renderers",
         if (done3) "✓ done" else "weaving", if (done3) ModeDone else ModeActive,
         interpolateEased(frame, 1450, 1466, 0.0, 1.0, OutCubic), 1.0,
         interpolateEased(frame, 260, 1450, 0.08, 1.0, OutQuad), frame, 2.9)
@@ -1761,21 +1761,23 @@ def renderShuttleStage(pal: StagePalette): Void / { Emit SceneNode, Ask FrameCtx
       .color(pal.inkPrimary).align(Center).translate(0.0, (1.0 - wordS) * 24.0).opacity(wordS).emit()
     };
     if (tagS > 0.02) {
-      text("One stream. Zero \"New Chat\".").id("fin.tag").at(960.0, 586.0).box(1500.0, 68.0)
+      text("One stream. Zero “New Chat”.").id("fin.tag").at(960.0, 586.0).box(1500.0, 68.0)
       .sans().size(46.0).weight(Medium).tracking(-0.6).lineHeight(1.22)
-      .color(pal.inkMuted).align(Center).highlight("Zero \"New Chat\".", pal.inkPrimary)
+      .color(pal.inkMuted).align(Center).highlight("Zero “New Chat”.", pal.inkPrimary)
       .translate(0.0, (1.0 - tagS) * 18.0).opacity(tagS).emit()
     };
     if (pillS > 0.02) {
-      let ctaW = 472.0;
+      let ctaLbl = "loomd.dev · Local-First";
+      let ctaM = measureTextLine(ctaLbl, Mono, 27.0, SemiBold, 0.0);
+      let ctaW = ctaM.width + 104.0;
       let ctaX = (1920.0 - ctaW) * 0.5;
       let wave = 0.5 + 0.5 * sin(intToFloat(frame) * 0.16);
       layer("fin.cta_g", () -> {
         rect(ctaW, 72.0).id("fin.cta_bg").at(ctaX, 688.0).pill()
         .fill(pal.cardBg).hairline(pal.cardBorder).elevation(12.0, 26.0, 20).emit();
-        circle(11.0 + 3.0 * wave).id("fin.cta_halo").at(ctaX + 42.0, 724.0).fill(pal.emerald.alpha(0.22)).emit();
-        circle(6.0).id("fin.cta_dot").at(ctaX + 42.0, 724.0).fill(pal.emerald).emit();
-        text("loomd.dev · Open Source").id("fin.cta_txt").at(978.0, 707.5).mono().size(27.0).weight(SemiBold).color(pal.inkPrimary).align(Center).emit()
+        circle(11.0 + 3.0 * wave).id("fin.cta_halo").at(ctaX + 40.0, 724.0).fill(pal.emerald.alpha(0.22)).emit();
+        circle(6.0).id("fin.cta_dot").at(ctaX + 40.0, 724.0).fill(pal.emerald).emit();
+        text(ctaLbl).id("fin.cta_txt").at(ctaX + 66.0, 707.5).mono().size(27.0).weight(SemiBold).color(pal.inkPrimary).align(Left).emit()
       }).translate(0.0, (1.0 - pillS) * 14.0).opacity(pillS).emit()
     };
     if (platS > 0.02) {
