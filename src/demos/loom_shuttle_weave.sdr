@@ -1,4 +1,4 @@
-// Loom v0.2.2 5-Act Character Product Film (`loom-shuttle-weave`, 1920x1080 @ 60fps, 30.0s = 1800 frames).
+// Loom Evergreen 5-Act Character Product Film (`loom-shuttle-weave`, 1920x1080 @ 60fps, 30.0s = 1800 frames).
 // Pure Sidra Taste: L1 `Emit`/`Ask`, declarative `Camera` keyframes (`camKey`/`evalCamera`),
 // declarative `Cursor` trajectory (`emitCursor`), unified 5-act relative `Story` audio & keyframes,
 // closed `ModelBrand`/`CardVisualMode`/`TriggerPhase` ADTs, UFCS fluent chains, and dual Light/Dark Studio-Paper themes.
@@ -739,7 +739,7 @@ def interactiveApprovalCard(
     .fill(cardBg).hairline(cardBorder).elevation(12.0, 26.0, 20).emit();
     circle(5.5).id(prefix + ".dot").at(x + 26.0, y + 28.0)
     .fill(if (isApproved) pal.emerald else pal.amber).emit();
-    text("after_tasks(2) · ios-oauth").id(prefix + ".meta").at(x + 42.0, y + 18.0)
+    text("Ready for decision · ios-oauth").id(prefix + ".meta").at(x + 42.0, y + 18.0)
     .mono().size(18.0).weight(SemiBold).color(pal.inkMuted).align(Left).emit();
 
     let (pW, pBg, pTxt, pCol, pWt) = if (isApproved) (152.0, pal.donePillBg, "✓ Approved", pal.doneText, Bold)
@@ -748,14 +748,14 @@ def interactiveApprovalCard(
     rect(pW, 30.0).id(prefix + ".st_bg").at(pX, y + 13.0).pill().fill(pBg).emit();
     text(pTxt).id(prefix + ".st_txt").at(pX + pW * 0.5, y + 18.5).mono().size(17.0).weight(pWt).color(pCol).align(Center).emit();
 
-    text("Ship v0.2.2 to TestFlight?").id(prefix + ".title").at(x + 22.0, y + 50.0)
+    text("Ship Build 44 to TestFlight?").id(prefix + ".title").at(x + 22.0, y + 50.0)
     .sans().size(30.0).weight(Bold).color(pal.inkPrimary).align(Left).emit();
 
     let btnY = y + 92.0;
     if (isApproved) {
-      rect(342.0, 38.0).id(prefix + ".ok_bg").at(x + 22.0, btnY).radius(12.0).fill(pal.donePillBg).emit();
-      text("✓ Approved · Shipping v0.2.2").id(prefix + ".ok_txt").at(x + 40.0, btnY + 9.0)
-      .mono().size(18.0).weight(Bold).color(pal.doneText).align(Left).emit()
+      rect(404.0, 38.0).id(prefix + ".ok_bg").at(x + 22.0, btnY).radius(12.0).fill(pal.donePillBg).emit();
+      text("✓ Approved · Uploading to TestFlight").id(prefix + ".ok_txt").at(x + 40.0, btnY + 9.0)
+      .mono().size(17.5).weight(Bold).color(pal.doneText).align(Left).emit()
     } else {
       let shipX = x + 22.0;
       layer(prefix + ".ship_g", () -> {
@@ -916,7 +916,7 @@ def emitModelChip(
   },
 }
 
-/// Crisp pure-SDF lightning bolt vector mark for `after_tasks` auto-relay badge.
+/// Crisp pure-SDF lightning bolt vector mark for auto-gate trigger badge.
 def emitBoltGlyph(prefix: String, cx: Float, cy: Float, h: Float, col: Rgba): Void / Emit SceneNode = {
   let s = h * 0.5;
   polygon([
@@ -929,42 +929,31 @@ def emitBoltGlyph(prefix: String, cx: Float, cy: Float, h: Float, col: Rgba): Vo
   ]).id(prefix).fill(col).emit()
 }
 
-/// 36px ultra-slim hairline `loomd v0.2.2` zero-drop hot-swap status pill in the top header row.
-def emitLoomdHotSwapPill(
+/// 36px ultra-slim hairline local-first status pill in the top header row.
+def emitLocalStatusPill(
   pal: StagePalette, prefix: String, rightX: Float, y: Float, frame: Int, slideX: Float, camY: Float, op: Float
 ): Void / Emit SceneNode = {
   if (op > 0.02) {
-    let swapStart = 650;
-    let swapDone = 704;
-    let (label, dotCol, bgCol, bdCol, txtCol, pulseDot) = if (frame < swapStart) {
-      ("loomd v0.2.1", pal.inkLight, pal.cardBg, lineRgba(pal, 24), pal.inkMuted, false)
-    } else if (frame < swapDone) {
-      ("hot-swap → v0.2.2", pal.amber, pal.warnBg, pal.amber.alpha(0.45), pal.amberDeep, true)
-    } else {
-      ("loomd v0.2.2 · 0 drop", pal.emerald, pal.doneBg, pal.emerald.alpha(0.50), pal.doneText, true)
-    };
-    let wt = if (frame >= swapStart) Bold else SemiBold;
-    let m = measureTextLine(label, Mono, 16.5, wt, 0.0);
+    let label = "Local Mac · 0 telemetry";
+    let m = measureTextLine(label, Mono, 16.5, SemiBold, 0.0);
     let w = m.width + 44.0;
     let x = rightX - w;
     let h = 36.0;
     let dotCx = x + 19.0;
     let dotCy = y + h * 0.5;
-    let wave = 0.5 + 0.5 * sin(intToFloat(frame) * 0.22);
+    let wave = 0.5 + 0.5 * sin(intToFloat(frame) * 0.16);
     layer(prefix, () -> {
-      rect(w, h).id(prefix + ".bg").at(x, y).pill().fill(bgCol).hairline(bdCol).emit();
-      if (pulseDot) {
-        circle(7.5 + 2.8 * wave).id(prefix + ".halo").at(dotCx, dotCy).fill(dotCol.alpha(0.24)).emit()
-      };
-      circle(4.2).id(prefix + ".dot").at(dotCx, dotCy).fill(dotCol).emit();
+      rect(w, h).id(prefix + ".bg").at(x, y).pill().fill(pal.doneBg).hairline(pal.emerald.alpha(0.45)).emit();
+      circle(7.2 + 2.4 * wave).id(prefix + ".halo").at(dotCx, dotCy).fill(pal.emerald.alpha(0.20)).emit();
+      circle(4.2).id(prefix + ".dot").at(dotCx, dotCy).fill(pal.emerald).emit();
       text(label).id(prefix + ".txt").at(x + 31.0, y + 8.5)
-      .mono().size(16.5).weight(wt).color(txtCol).align(Left).emit()
+      .mono().size(16.5).weight(SemiBold).color(pal.doneText).align(Left).emit()
     }).translate(slideX, camY).opacity(op).emit()
   }
 }
 
-/// Compact flat hairline `after_tasks(2)` auto-relay trigger strip below Card 3 (Acts 1-3).
-def afterTasksTriggerStrip(
+/// Compact flat hairline auto-gate trigger strip below Card 3 (Acts 1-3).
+def autoGateTriggerStrip(
   pal: StagePalette, prefix: String, x: Float, y: Float, w: Float, h: Float,
   phase: TriggerPhase, fireBlend: Float, frame: Int
 ): SceneNode = {
@@ -972,19 +961,19 @@ def afterTasksTriggerStrip(
   let (bgCol, bdCol, boltCol, chipBg, chipTxt, subStr, subCol, stStr, stBg, stCol) = match phase {
     TrigArmed -> (
       pal.cardBg, lineRgba(pal, 26), pal.violet, pal.violetSoftBg, pal.violet,
-      "ios-oauth + pr-review → Ship v0.2.2", pal.inkMuted, "armed", pal.trackBg, pal.inkMuted
+      "When both pass → Ship Build 44", pal.inkMuted, "armed", pal.trackBg, pal.inkMuted
     ),
     TrigFired -> (
       pal.cardBg.lerp(pal.violetSoftBg, fb * 0.55), pal.violet.alpha(0.55), pal.violet,
       pal.violetSoftBg, pal.violet,
-      "Both green → auto-queued v0.2.2", pal.inkPrimary, "fired", pal.violetSoftBg, pal.violet
+      "Both green → auto-queued Build 44", pal.inkPrimary, "fired", pal.violetSoftBg, pal.violet
     ),
     TrigDone -> (
       pal.doneBg, pal.emerald.alpha(0.55), pal.emerald, pal.donePillBg, pal.doneText,
-      "v0.2.2 shipped · TestFlight Build 57", pal.doneText, "✓ done", pal.donePillBg, pal.doneText
+      "Build 44 live on TestFlight", pal.doneText, "✓ done", pal.donePillBg, pal.doneText
     ),
   };
-  let chipW = 198.0;
+  let chipW = 152.0;
   let stM = measureTextLine(stStr, Mono, 17.5, Bold, 0.0);
   let stW = clampFloat(stM.width + 28.0, 92.0, 136.0);
   let stX = x + w - 20.0 - stW;
@@ -993,9 +982,9 @@ def afterTasksTriggerStrip(
     rect(w, h).id(prefix + ".bg").at(x, y).radius(18.0).fill(bgCol).hairline(bdCol).emit();
     rect(chipW, 38.0).id(prefix + ".chip").at(x + 18.0, y + 15.0).pill().fill(chipBg).emit();
     emitBoltGlyph(prefix + ".bolt", x + 36.0, cy, 16.0, boltCol);
-    text("after_tasks(2)").id(prefix + ".clbl").at(x + 50.0, y + 23.5)
+    text("Auto-gate").id(prefix + ".clbl").at(x + 50.0, y + 23.5)
     .mono().size(17.5).weight(Bold).color(chipTxt).align(Left).emit();
-    text(subStr).id(prefix + ".sub").at(x + 230.0, y + 21.0)
+    text(subStr).id(prefix + ".sub").at(x + 186.0, y + 21.0)
     .sans().size(21.5).weight(if (phase == TrigArmed) Medium else SemiBold).color(subCol).align(Left).emit();
     rect(stW, 34.0).id(prefix + ".st_bg").at(stX, y + 17.0).pill().fill(stBg).emit();
     text(stStr).id(prefix + ".st_txt").at(stX + stW * 0.5, y + 24.0)
@@ -1253,86 +1242,80 @@ def macDesktopSyncWindow(pal: StagePalette, prefix: String, x: Float, y: Float, 
   layer(prefix, () -> {
     card(w, h).id(prefix + ".win").at(x, y).radius(24.0)
     .fill(pal.cardBg).hairline(lineRgba(pal, 30)).elevation(16.0, 36.0, 22).emit();
-    circle(6.0).id(prefix + ".tr_r").at(x + 28.0, y + 28.0).fill(lineRgba(pal, 34)).emit();
-    circle(6.0).id(prefix + ".tr_y").at(x + 48.0, y + 28.0).fill(lineRgba(pal, 26)).emit();
-    circle(6.0).id(prefix + ".tr_g").at(x + 68.0, y + 28.0).fill(lineRgba(pal, 20)).emit();
-    text("Loom").id(prefix + ".brand").at(x + 98.0, y + 14.0).display().size(24.0).weight(Bold).color(pal.inkPrimary).align(Left).emit();
-    rect(158.0, 30.0).id(prefix + ".loc_bg").at(x + 178.0, y + 13.0).pill().fill(pal.donePillBg).emit();
-    text("loomd v0.2.2").id(prefix + ".loc_t").at(x + 257.0, y + 18.5).mono().size(16.0).weight(Bold).color(pal.doneText).align(Center).emit();
-    circle(5.0).id(prefix + ".ok_d").at(x + w - 182.0, y + 28.0).fill(pal.emerald).emit();
-    text("4 / 4 complete").id(prefix + ".ok_t").at(x + w - 24.0, y + 18.0).mono().size(17.0).weight(Bold).color(pal.doneText).align(Right).emit();
-    line(x + 1.0, y + 56.0, x + w - 1.0, y + 56.0).id(prefix + ".tsep").stroke(lineRgba(pal, 18), 1.0).emit();
+    circle(6.0).id(prefix + ".tr_r").at(x + 28.0, y + 30.0).fill(lineRgba(pal, 34)).emit();
+    circle(6.0).id(prefix + ".tr_y").at(x + 48.0, y + 30.0).fill(lineRgba(pal, 26)).emit();
+    circle(6.0).id(prefix + ".tr_g").at(x + 68.0, y + 30.0).fill(lineRgba(pal, 20)).emit();
+    text("Loom").id(prefix + ".brand").at(x + 98.0, y + 15.5).display().size(25.0).weight(Bold).color(pal.inkPrimary).align(Left).emit();
+    rect(246.0, 32.0).id(prefix + ".loc_bg").at(x + 178.0, y + 14.0).pill().fill(pal.donePillBg).emit();
+    text("Local Mac · 0 telemetry").id(prefix + ".loc_t").at(x + 301.0, y + 20.5).mono().size(16.0).weight(Bold).color(pal.doneText).align(Center).emit();
+    circle(5.0).id(prefix + ".ok_d").at(x + w - 186.0, y + 30.0).fill(pal.emerald).emit();
+    text("4 / 4 complete").id(prefix + ".ok_t").at(x + w - 26.0, y + 20.0).mono().size(17.5).weight(Bold).color(pal.doneText).align(Right).emit();
+    line(x + 1.0, y + 60.0, x + w - 1.0, y + 60.0).id(prefix + ".tsep").stroke(lineRgba(pal, 18), 1.0).emit();
 
-    let lx = x + 26.0;
-    let lRight = x + 572.0;
-    text("CHAT").id(prefix + ".ch_h").at(lx, y + 76.0).mono().size(17.0).weight(Bold).color(pal.inkLight).align(Left).emit();
-    emitMiniChatUser(pal, prefix + ".u1", lRight, y + 110.0, "iOS login is broken!!", 21.0, 48.0);
-    emitMiniChatReply(pal, prefix + ".r1", lx, y + 166.0, "I'm fixing it now!", pal.topicIos, 19.0, 42.0);
-    emitMiniChatUser(pal, prefix + ".u2", lRight, y + 224.0, "this time let GPT review it", 21.0, 48.0);
-    emitMiniChatReply(pal, prefix + ".r2", lx, y + 280.0, "Sure, GPT is on it!", pal.topicIos, 19.0, 42.0);
-    emitMiniChatUser(pal, prefix + ".u3", lRight, y + 338.0, "i wanna build a new game engine", 21.0, 48.0);
-    emitMiniChatReply(pal, prefix + ".r3", lx, y + 394.0, "Swarming it — let's explore!", pal.topicEngine, 19.0, 42.0);
-    rect(468.0, 44.0).id(prefix + ".ap_bg").at(lx, y + 454.0).radius(14.0).fill(pal.doneBg).hairline(pal.emerald.alpha(0.45)).emit();
-    text("✓ Ship v0.2.2 to TestFlight · Approved").id(prefix + ".ap_t").at(lx + 18.0, y + 465.0).mono().size(17.5).weight(Bold).color(pal.doneText).align(Left).emit();
-    emitMiniChatUser(pal, prefix + ".u4", lRight, y + 516.0, "continue the idea from last week", 21.0, 48.0);
-    emitMiniChatReply(pal, prefix + ".r4", lx, y + 572.0, "Got it, keep going!", pal.topicNotes, 19.0, 42.0);
+    let lx = x + 30.0;
+    let lRight = x + 536.0;
+    text("ONE THREAD").id(prefix + ".ch_h").at(lx, y + 88.0).mono().size(17.5).weight(Bold).color(pal.inkLight).align(Left).emit();
+    emitMiniChatUser(pal, prefix + ".u1", lRight, y + 146.0, "Fix iOS login after OAuth refresh", 22.0, 58.0);
+    emitMiniChatReply(pal, prefix + ".r1", lx, y + 224.0, "Patched & verified with GPT.", pal.topicIos, 21.0, 52.0);
+    rect(468.0, 54.0).id(prefix + ".ap_bg").at(lx, y + 312.0).radius(16.0).fill(pal.doneBg).hairline(pal.emerald.alpha(0.45)).emit();
+    text("✓ Build 44 shipped to TestFlight").id(prefix + ".ap_t").at(lx + 22.0, y + 326.0).mono().size(19.0).weight(Bold).color(pal.doneText).align(Left).emit();
+    emitMiniChatUser(pal, prefix + ".u4", lRight, y + 404.0, "Continue idea from last week", 22.0, 58.0);
+    emitMiniChatReply(pal, prefix + ".r4", lx, y + 482.0, "Resumed voice-notes from Dec 19.", pal.topicNotes, 21.0, 52.0);
 
-    let compY = y + h - 76.0;
-    rect(lRight - lx, 52.0).id(prefix + ".comp").at(lx, compY).pill().fill(pal.stageBg).hairline(lineRgba(pal, 24)).emit();
-    text("Message Loom...").id(prefix + ".cph").at(lx + 22.0, compY + 14.5).sans().size(19.0).weight(Regular).color(pal.inkLight).align(Left).emit();
-    line(x + 596.0, y + 72.0, x + 596.0, y + h - 24.0).id(prefix + ".vdiv").stroke(lineRgba(pal, 16), 1.0).emit();
+    let compY = y + h - 82.0;
+    rect(lRight - lx, 56.0).id(prefix + ".comp").at(lx, compY).pill().fill(pal.stageBg).hairline(lineRgba(pal, 24)).emit();
+    text("Message Loom...").id(prefix + ".cph").at(lx + 24.0, compY + 16.0).sans().size(20.0).weight(Regular).color(pal.inkLight).align(Left).emit();
+    line(x + 566.0, y + 76.0, x + 566.0, y + h - 26.0).id(prefix + ".vdiv").stroke(lineRgba(pal, 16), 1.0).emit();
 
-    let rx = x + 618.0;
-    let rw = w - 644.0;
-    text("PARALLEL TASKS").id(prefix + ".tk_h").at(rx, y + 76.0).mono().size(17.0).weight(Bold).color(pal.inkLight).align(Left).emit();
-    emitCompactDoneRow(pal, prefix + ".t1", rx, y + 110.0, rw, 146.0, "ios-oauth", ModelClaude, "#ios", "Build 57 live · v0.2.2", "TestFlight ✓", 24.0, 19.0, 16.0, true);
-    emitCompactDoneRow(pal, prefix + ".t2", rx, y + 276.0, rw, 146.0, "pr-review", ModelGpt, "#ios", "LGTM · zero issues", "Approved ✓", 24.0, 19.0, 16.0, true);
-    emitCompactDoneRow(pal, prefix + ".t3", rx, y + 442.0, rw, 146.0, "game-engine-survey", ModelGemini, "#engine", "Engine shortlist ready", "✓ done", 20.0, 19.0, 16.0, true);
-    emitCompactDoneRow(pal, prefix + ".t4", rx, y + 608.0, rw, 146.0, "voice-notes", ModelClaude, "#notes", "Voice sync shipped", "✓ done", 24.0, 19.0, 16.0, true);
+    let rx = x + 594.0;
+    let rw = w - 624.0;
+    text("PARALLEL TASKS").id(prefix + ".tk_h").at(rx, y + 88.0).mono().size(17.5).weight(Bold).color(pal.inkLight).align(Left).emit();
+    emitCompactDoneRow(pal, prefix + ".t1", rx, y + 132.0, rw, 138.0, "ios-oauth", ModelClaude, "#ios", "Build 44 live on TestFlight", "TestFlight ✓", 24.0, 19.5, 16.0, true);
+    emitCompactDoneRow(pal, prefix + ".t2", rx, y + 290.0, rw, 138.0, "pr-review", ModelGpt, "#ios", "LGTM · zero issues", "Approved ✓", 24.0, 19.5, 16.0, true);
+    emitCompactDoneRow(pal, prefix + ".t3", rx, y + 448.0, rw, 138.0, "game-engine-survey", ModelGemini, "#engine", "Engine shortlist ready", "✓ done", 20.5, 19.5, 16.0, true);
+    emitCompactDoneRow(pal, prefix + ".t4", rx, y + 606.0, rw, 138.0, "voice-notes", ModelClaude, "#notes", "Voice sync shipped", "✓ done", 24.0, 19.5, 16.0, true);
 
-    rect(rw, 52.0).id(prefix + ".foot_bg").at(rx, y + h - 76.0).radius(14.0).fill(pal.stageBg).hairline(lineRgba(pal, 18)).emit();
-    circle(4.5).id(prefix + ".foot_d").at(rx + 22.0, y + h - 50.0).fill(pal.emerald).emit();
-    text("macOS · Linux · Windows · iOS · Android").id(prefix + ".foot_t").at(rx + 36.0, y + h - 60.0).mono().size(17.5).weight(SemiBold).color(pal.inkMuted).align(Left).emit()
+    rect(rw, 56.0).id(prefix + ".foot_bg").at(rx, y + h - 82.0).radius(14.0).fill(pal.stageBg).hairline(lineRgba(pal, 18)).emit();
+    circle(4.5).id(prefix + ".foot_d").at(rx + 22.0, y + h - 54.0).fill(pal.emerald).emit();
+    text("macOS · Windows · Linux · iOS · Android").id(prefix + ".foot_t").at(rx + 36.0, y + h - 65.0).mono().size(18.0).weight(SemiBold).color(pal.inkMuted).align(Left).emit()
   })
 
 def iphoneSyncFrame(pal: StagePalette, prefix: String, x: Float, y: Float, w: Float, h: Float, frame: Int): SceneNode =
   layer(prefix, () -> {
-    card(w, h).id(prefix + ".shell").at(x, y).radius(62.0)
+    card(w, h).id(prefix + ".shell").at(x, y).radius(60.0)
     .fill(pal.iphoneShell).hairlineOpt(if (pal.isDark) Some(rgba(255, 255, 255, 36)) else None)
     .elevation(20.0, 44.0, 32).emit();
     let sx = x + 14.0;
     let sy = y + 14.0;
     let sw = w - 28.0;
     let sh = h - 28.0;
-    rect(sw, sh).id(prefix + ".scr").at(sx, sy).radius(50.0).fill(pal.stageBg).emit();
+    rect(sw, sh).id(prefix + ".scr").at(sx, sy).radius(48.0).fill(pal.stageBg).emit();
     rect(116.0, 26.0).id(prefix + ".di").at(x + (w - 116.0) * 0.5, sy + 16.0).pill().fill(pal.iphoneIsland).emit();
 
     let topY = sy + 60.0;
-    text("Loom").id(prefix + ".brand").at(sx + 24.0, topY).display().size(28.0).weight(Bold).color(pal.inkPrimary).align(Left).emit();
+    text("Loom").id(prefix + ".brand").at(sx + 24.0, topY).display().size(30.0).weight(Bold).color(pal.inkPrimary).align(Left).emit();
     let wave = 0.5 + 0.5 * sin(intToFloat(frame) * 0.18);
     let badgeX = sx + sw - 234.0;
-    rect(212.0, 36.0).id(prefix + ".e2ee_bg").at(badgeX, topY - 1.0).pill().fill(pal.donePillBg).emit();
-    circle(8.0 + 3.0 * wave).id(prefix + ".e2ee_h").at(badgeX + 20.0, topY + 17.0).fill(pal.emerald.alpha(0.24)).emit();
-    circle(4.5).id(prefix + ".e2ee_d").at(badgeX + 20.0, topY + 17.0).fill(pal.emerald).emit();
-    text("Synced · E2EE").id(prefix + ".e2ee_t").at(badgeX + 34.0, topY + 7.5).mono().size(17.0).weight(Bold).color(pal.doneText).align(Left).emit();
+    rect(212.0, 36.0).id(prefix + ".e2ee_bg").at(badgeX, topY + 1.0).pill().fill(pal.donePillBg).emit();
+    circle(8.0 + 3.0 * wave).id(prefix + ".e2ee_h").at(badgeX + 20.0, topY + 19.0).fill(pal.emerald.alpha(0.24)).emit();
+    circle(4.5).id(prefix + ".e2ee_d").at(badgeX + 20.0, topY + 19.0).fill(pal.emerald).emit();
+    text("Synced · E2EE").id(prefix + ".e2ee_t").at(badgeX + 34.0, topY + 9.5).mono().size(17.0).weight(Bold).color(pal.doneText).align(Left).emit();
 
     let ix = sx + 22.0;
     let iRight = sx + sw - 22.0;
     let iw = sw - 44.0;
-    emitMiniChatUser(pal, prefix + ".mu", iRight, topY + 56.0, "continue the idea from last week", 19.0, 46.0);
-    emitMiniChatReply(pal, prefix + ".mr", ix, topY + 112.0, "Got it, keep going!", pal.topicNotes, 18.5, 42.0);
-    rect(iw, 40.0).id(prefix + ".map_bg").at(ix, topY + 166.0).radius(12.0).fill(pal.doneBg).hairline(pal.emerald.alpha(0.42)).emit();
-    text("✓ v0.2.2 shipped · TestFlight #57").id(prefix + ".map_t").at(ix + 16.0, topY + 176.0).mono().size(16.0).weight(Bold).color(pal.doneText).align(Left).emit();
+    rect(iw, 48.0).id(prefix + ".map_bg").at(ix, topY + 58.0).radius(14.0).fill(pal.doneBg).hairline(pal.emerald.alpha(0.42)).emit();
+    text("✓ Build 44 live on TestFlight").id(prefix + ".map_t").at(ix + 18.0, topY + 71.0).mono().size(17.5).weight(Bold).color(pal.doneText).align(Left).emit();
 
-    let divY = topY + 224.0;
+    let divY = topY + 128.0;
     line(ix, divY, iRight, divY).id(prefix + ".sep").stroke(lineRgba(pal, 18), 1.0).emit();
-    text("LIVE TASKS · ALL GREEN").id(prefix + ".th").at(ix, divY + 14.0).mono().size(15.5).weight(Bold).color(pal.doneText).align(Left).emit();
+    text("LIVE TASKS · ALL GREEN").id(prefix + ".th").at(ix, divY + 16.0).mono().size(16.0).weight(Bold).color(pal.doneText).align(Left).emit();
 
-    let tBase = divY + 46.0;
-    emitCompactDoneRow(pal, prefix + ".it1", ix, tBase, iw, 82.0, "ios-oauth", ModelNone, "", "Build 57 live · v0.2.2", "TestFlight ✓", 20.0, 16.5, 14.5, false);
-    emitCompactDoneRow(pal, prefix + ".it2", ix, tBase + 94.0, iw, 82.0, "pr-review", ModelNone, "", "LGTM · zero issues", "Approved ✓", 20.0, 16.5, 14.5, false);
-    emitCompactDoneRow(pal, prefix + ".it3", ix, tBase + 188.0, iw, 82.0, "game-engine-survey", ModelNone, "", "Shortlist ready", "✓ done", 17.5, 16.5, 14.5, false);
-    emitCompactDoneRow(pal, prefix + ".it4", ix, tBase + 282.0, iw, 82.0, "voice-notes", ModelNone, "", "Voice sync shipped", "✓ done", 20.0, 16.5, 14.5, false);
+    let tBase = divY + 50.0;
+    emitCompactDoneRow(pal, prefix + ".it1", ix, tBase, iw, 94.0, "ios-oauth", ModelNone, "", "Build 44 live", "TestFlight ✓", 21.0, 17.5, 15.0, false);
+    emitCompactDoneRow(pal, prefix + ".it2", ix, tBase + 108.0, iw, 94.0, "pr-review", ModelNone, "", "LGTM · zero issues", "Approved ✓", 21.0, 17.5, 15.0, false);
+    emitCompactDoneRow(pal, prefix + ".it3", ix, tBase + 216.0, iw, 94.0, "game-engine-survey", ModelNone, "", "Shortlist ready", "✓ done", 18.5, 17.5, 15.0, false);
+    emitCompactDoneRow(pal, prefix + ".it4", ix, tBase + 324.0, iw, 94.0, "voice-notes", ModelNone, "", "Voice sync shipped", "✓ done", 21.0, 17.5, 15.0, false);
 
     let mCompY = sy + sh - 92.0;
     let msCx = iRight - 24.0;
@@ -1345,6 +1328,47 @@ def iphoneSyncFrame(pal: StagePalette, prefix: String, x: Float, y: Float, w: Fl
     line(msCx + 4.5, msCy - 1.0, msCx, msCy - 5.5).id(prefix + ".marr_r").stroke(pal.composerActiveArrow, 2.2).emit();
     rect(140.0, 5.0).id(prefix + ".home").at(x + (w - 140.0) * 0.5, sy + sh - 18.0).pill().fill(lineRgba(pal, 46)).emit()
   })
+
+/// Minimalist muted-autoplay Super title strip pinned cleanly in the bottom safe band.
+def emitActSuper(pal: StagePalette, frame: Int): Void / Emit SceneNode = {
+  let (msg, op) = if (frame < 360) {
+    let fi = interpolateEased(frame, 0, 18, 0.0, 1.0, OutCubic);
+    let fo = if (frame < 342) 1.0 else interpolateEased(frame, 342, 360, 1.0, 0.0, OutCubic);
+    ("One thread. Three coding agents in parallel.", fi * fo)
+  } else if (frame < 780) {
+    let fi = interpolateEased(frame, 360, 378, 0.0, 1.0, OutCubic);
+    let fo = if (frame < 762) 1.0 else interpolateEased(frame, 762, 780, 1.0, 0.0, OutCubic);
+    ("GPT catches a bug. Claude fixes it automatically.", fi * fo)
+  } else if (frame < 1140) {
+    let fi = interpolateEased(frame, 780, 798, 0.0, 1.0, OutCubic);
+    let fo = if (frame < 1122) 1.0 else interpolateEased(frame, 1122, 1140, 1.0, 0.0, OutCubic);
+    ("Quiet while working. Surfaces only real decisions.", fi * fo)
+  } else if (frame < 1492) {
+    let fi = interpolateEased(frame, 1140, 1158, 0.0, 1.0, OutCubic);
+    let fo = if (frame < 1474) 1.0 else interpolateEased(frame, 1474, 1492, 1.0, 0.0, OutCubic);
+    ("Weeks of context. Instant recall, zero \"New Chat\".", fi * fo)
+  } else if (frame < 1682) {
+    let fi = interpolateEased(frame, 1502, 1522, 0.0, 1.0, OutCubic);
+    let fo = if (frame < 1664) 1.0 else interpolateEased(frame, 1664, 1682, 1.0, 0.0, OutCubic);
+    ("Local Mac. Synced live to phone, E2EE.", fi * fo)
+  } else {
+    ("", 0.0)
+  };
+  if (op > 0.02 && strLen(msg) > 0) {
+    let fontSize = 30.0;
+    let m = measureTextLine(msg, Sans, fontSize, Bold, -0.5);
+    let w = m.width + 64.0;
+    let h = 56.0;
+    let x = (1920.0 - w) * 0.5;
+    let y = 1008.0;
+    layer("act.super", () -> {
+      rect(w, h).id("act.super_bg").at(x, y).pill()
+      .fill(pal.cardBg.alpha(if (pal.isDark) 0.94 else 0.96)).hairline(lineRgba(pal, 28)).elevation(10.0, 22.0, 18).emit();
+      text(msg).id("act.super_t").at(960.0, y + 10.5)
+      .sans().size(fontSize).weight(Bold).tracking(-0.5).color(pal.inkPrimary).align(Center).emit()
+    }).opacity(op).emit()
+  }
+}
 
 // ============================================================================
 // Root Frame Evaluator: `(frame, fps[, dark]) -> Scene`
@@ -1392,7 +1416,7 @@ def renderShuttleStage(pal: StagePalette): Void / { Emit SceneNode, Ask FrameCtx
     if (msgHdrA > 0.01) {
       text("CHAT").id("hdr.msg_t").at(48.0, 34.0).mono().size(24.0).weight(Bold).color(pal.inkLight).align(Left)
       .translate(0.0 - sideSlide, camY).opacity(msgHdrA).emit();
-      let scaleLbl = "48,000+ turns · 194 handovers · 0 New Chat";
+      let scaleLbl = "48,000+ turns · 195 handovers · 0 New Chat";
       let scaleM = measureTextLine(scaleLbl, Mono, 17.5, SemiBold, 0.0);
       let scaleW = scaleM.width + 28.0;
       let scaleX = chatRight - scaleW;
@@ -1407,7 +1431,7 @@ def renderShuttleStage(pal: StagePalette): Void / { Emit SceneNode, Ask FrameCtx
     if (tskHdrA > 0.01) {
       text("PARALLEL TASKS").id("hdr.tsk_t").at(cardLeft + 4.0, 34.0).mono().size(24.0).weight(Bold).color(pal.inkLight).align(Left)
       .translate(sideSlide, camY).opacity(tskHdrA).emit();
-      emitLoomdHotSwapPill(pal, "hdr.loomd", cardLeft + cardW, 26.0, frame, sideSlide, camY, tskHdrA)
+      emitLocalStatusPill(pal, "hdr.loomd", cardLeft + cardW, 26.0, frame, sideSlide, camY, tskHdrA)
     };
 
     let compA = interpolateEased(frame, 8, 22, 0.0, 1.0, OutCubic) * stagePanelAlpha * camSafeAlpha(918.0 + camY, 986.0 + camY);
@@ -1420,21 +1444,21 @@ def renderShuttleStage(pal: StagePalette): Void / { Emit SceneNode, Ask FrameCtx
     // Chat Turns 1..4 + Replies
     let m1S = springDelayed(frame, 22, fpsVal, springBouncy());
     let m1A = clampUnit(m1S) * stagePanelAlpha * camSafeAlpha(82.0 + camY, 152.0 + camY);
-    if (m1A > 0.02) userChatBubble(pal, "msg.1", chatRight, 82.0, "iOS login is broken!!", pulseBlink(frame, 70, 82)).translate(0.0 - sideSlide, camY + (1.0 - m1S) * 18.0).opacity(m1A).emit();
+    if (m1A > 0.02) userChatBubble(pal, "msg.1", chatRight, 82.0, "Fix iOS login after OAuth refresh", pulseBlink(frame, 70, 82)).translate(0.0 - sideSlide, camY + (1.0 - m1S) * 18.0).opacity(m1A).emit();
     let r1S = springDelayed(frame, 108, fpsVal, springBouncy());
     let r1A = clampUnit(r1S) * stagePanelAlpha * camSafeAlpha(162.0 + camY, 216.0 + camY);
     if (r1A > 0.02) assistantReplyBubble(pal, "msg.rep1", 48.0, 162.0, "I'm fixing it now!", pal.topicIos).translate(0.0 - sideSlide, camY + (1.0 - r1S) * 12.0).opacity(r1A).emit();
 
     let m2S = springDelayed(frame, 132, fpsVal, springBouncy());
     let m2A = clampUnit(m2S) * stagePanelAlpha * camSafeAlpha(236.0 + camY, 306.0 + camY);
-    if (m2A > 0.02) userChatBubble(pal, "msg.2", chatRight, 236.0, "this time let GPT review it", pulseBlink(frame, 142, 154)).translate(0.0 - sideSlide, camY + (1.0 - m2S) * 18.0).opacity(m2A).emit();
+    if (m2A > 0.02) userChatBubble(pal, "msg.2", chatRight, 236.0, "Have GPT review the diff first", pulseBlink(frame, 142, 154)).translate(0.0 - sideSlide, camY + (1.0 - m2S) * 18.0).opacity(m2A).emit();
     let r2S = springDelayed(frame, 180, fpsVal, springBouncy());
     let r2A = clampUnit(r2S) * stagePanelAlpha * camSafeAlpha(316.0 + camY, 370.0 + camY);
     if (r2A > 0.02) assistantReplyBubble(pal, "msg.rep2", 48.0, 316.0, "Sure, GPT is on it!", pal.topicIos).translate(0.0 - sideSlide, camY + (1.0 - r2S) * 12.0).opacity(r2A).emit();
 
     let m3S = springDelayed(frame, 204, fpsVal, springBouncy());
     let m3A = clampUnit(m3S) * stagePanelAlpha * camSafeAlpha(390.0 + camY, 460.0 + camY);
-    if (m3A > 0.02) userChatBubble(pal, "msg.3", chatRight, 390.0, "i wanna build a new game engine", pulseBlink(frame, 216, 228)).translate(0.0 - sideSlide, camY + (1.0 - m3S) * 18.0).opacity(m3A).emit();
+    if (m3A > 0.02) userChatBubble(pal, "msg.3", chatRight, 390.0, "Survey WebGPU engines in parallel", pulseBlink(frame, 216, 228)).translate(0.0 - sideSlide, camY + (1.0 - m3S) * 18.0).opacity(m3A).emit();
     let r3S = springDelayed(frame, 258, fpsVal, springBouncy());
     let r3A = clampUnit(r3S) * stagePanelAlpha * camSafeAlpha(470.0 + camY, 524.0 + camY);
     if (r3A > 0.02) assistantReplyBubble(pal, "msg.rep3", 48.0, 470.0, "Swarming it — let's explore!", pal.topicEngine).translate(0.0 - sideSlide, camY + (1.0 - r3S) * 12.0).opacity(r3A).emit();
@@ -1467,8 +1491,8 @@ def renderShuttleStage(pal: StagePalette): Void / { Emit SceneNode, Ask FrameCtx
         else if (frame < 576) ("Fixing token refresh check", "Fixing...", ModeActive, 0.0, interpolateEased(frame, 510, 576, 0.62, 0.90, OutQuad))
         else if (frame < 698) ("Fix pushed to PR #42", "Pushed ✓", ModeActive, 0.0, 0.94)
         else if (frame < 786) ("PR approved · ready", "Approved ✓", ModeDone, interpolateEased(frame, 698, 714, 0.0, 1.0, OutCubic), 1.0)
-        else if (frame < 1034) ("v0.2.2 ready for TestFlight", "Needs you", ModeWarn, interpolateEased(frame, 786, 804, 0.0, 1.0, OutCubic), 0.96)
-        else ("Build 57 live · Loom v0.2.2", "TestFlight ✓", ModeDone, interpolateEased(frame, 1034, 1050, 0.0, 1.0, OutCubic), 1.0);
+        else if (frame < 1034) ("Build 44 ready for TestFlight", "Needs you", ModeWarn, interpolateEased(frame, 786, 804, 0.0, 1.0, OutCubic), 0.96)
+        else ("Build 44 live on TestFlight", "TestFlight ✓", ModeDone, interpolateEased(frame, 1034, 1050, 0.0, 1.0, OutCubic), 1.0);
       parallelTaskCard(pal, "tsk.1", cardLeft, 92.0, cardW, cardH, "ios-oauth", ModelClaude, "#ios", pal.topicIos,
         c1Sub, c1Badge, c1Mode, c1Blend, 1.0, c1Prog, frame, 0.0)
       .translate((1.0 - c1S) * 40.0 + sideSlide, camY).opacity(c1A).emit();
@@ -1506,7 +1530,7 @@ def renderShuttleStage(pal: StagePalette): Void / { Emit SceneNode, Ask FrameCtx
       .translate((1.0 - c3S) * 40.0 + sideSlide, camY).opacity(c3A).emit()
     };
 
-    // Compact `after_tasks(2)` Auto-Relay Trigger Rail (armed in Act 1-2, ignites on double-green, fades before Act 4 tow)
+    // Compact auto-gate trigger rail (armed in Act 1-2, ignites on double-green, fades before Act 4 tow)
     if (frame >= 286 && frame < 1138) {
       let trIn = springDelayed(frame, 286, fpsVal, springSmooth());
       let trOut = if (frame < 1108) 1.0 else interpolateEased(frame, 1108, 1138, 1.0, 0.0, InOutCubic);
@@ -1514,7 +1538,7 @@ def renderShuttleStage(pal: StagePalette): Void / { Emit SceneNode, Ask FrameCtx
       if (trA > 0.02) {
         let trPhase = if (frame < 698) TrigArmed else if (frame < 1034) TrigFired else TrigDone;
         let fireBlend = interpolateEased(frame, 698, 718, 0.0, 1.0, OutCubic);
-        afterTasksTriggerStrip(pal, "tsk.trig", cardLeft, 786.0, cardW, 68.0, trPhase, fireBlend, frame)
+        autoGateTriggerStrip(pal, "tsk.trig", cardLeft, 786.0, cardW, 68.0, trPhase, fireBlend, frame)
         .translate((1.0 - trIn) * 28.0 + sideSlide, camY).opacity(trA).emit();
         if (frame >= 702 && frame < 794 && camY < 20.0) {
           let arcP = interpolateEased(frame, 702, 742, 0.0, 1.0, OutCubic);
@@ -1624,32 +1648,32 @@ def renderShuttleStage(pal: StagePalette): Void / { Emit SceneNode, Ask FrameCtx
     }
   };
 
-  // Act 5A: Cross-Device Seamless Sync (Mac + iPhone)
-  if (frame >= 1516 && frame < 1656) {
-    let enterP = interpolateEased(frame, 1516, 1546, 0.0, 1.0, OutCubic);
-    let exitP = if (frame < 1636) 1.0 else interpolateEased(frame, 1636, 1656, 1.0, 0.0, InOutCubic);
+  // Act 5A: Cross-Device Seamless Sync (Mac + iPhone, decluttered & widened to ~3.0s)
+  if (frame >= 1502 && frame < 1680) {
+    let enterP = interpolateEased(frame, 1502, 1528, 0.0, 1.0, OutCubic);
+    let exitP = if (frame < 1660) 1.0 else interpolateEased(frame, 1660, 1680, 1.0, 0.0, InOutCubic);
     let syncAlpha = enterP * exitP;
     if (syncAlpha > 0.02) {
       let macSlideX = (1.0 - enterP) * -28.0 - (1.0 - exitP) * 32.0;
-      let phoneSlide = interpolateEased(frame, 1520, 1558, 60.0, 0.0, OutCubic)
-        + (if (frame < 1636) 0.0 else interpolateEased(frame, 1636, 1656, 0.0, 44.0, InOutCubic));
-      let phoneAlpha = interpolateEased(frame, 1520, 1546, 0.0, 1.0, OutCubic) * exitP;
+      let phoneSlide = interpolateEased(frame, 1506, 1542, 60.0, 0.0, OutCubic)
+        + (if (frame < 1660) 0.0 else interpolateEased(frame, 1660, 1680, 0.0, 44.0, InOutCubic));
+      let phoneAlpha = interpolateEased(frame, 1506, 1530, 0.0, 1.0, OutCubic) * exitP;
 
-      macDesktopSyncWindow(pal, "act5.mac", 44.0, 78.0, 1184.0, 924.0)
+      macDesktopSyncWindow(pal, "act5.mac", 44.0, 84.0, 1184.0, 892.0)
       .translate(macSlideX, 0.0).opacity(syncAlpha).emit();
 
-      if (frame >= 1536) {
-        let rawPulse = intToFloat(frame - 1536) * 0.028;
+      if (frame >= 1522) {
+        let rawPulse = intToFloat(frame - 1522) * 0.028;
         let pFwd = rawPulse - floor(rawPulse);
         weaveThreadComponent(WeaveThreadSpec {
-          id: "act5.sync_silk", x0: 1228.0 + macSlideX, y0: 540.0, x1: 1372.0 + phoneSlide, y1: 540.0,
-          progress: interpolateEased(frame, 1536, 1562, 0.0, 1.0, OutCubic),
+          id: "act5.sync_silk", x0: 1228.0 + macSlideX, y0: 530.0, x1: 1372.0 + phoneSlide, y1: 530.0,
+          progress: interpolateEased(frame, 1522, 1548, 0.0, 1.0, OutCubic),
           sagY: sin(intToFloat(frame) * 0.10) * 6.0, pulse1: Some(pFwd), pulse2: Some(1.0 - pFwd),
           color: pal.emerald, lineWidth: 5.4, glowAlpha: 0.24, showStartDot: true, showEndDot: true,
         }).opacity(syncAlpha).emit()
       };
       if (phoneAlpha > 0.02) {
-        iphoneSyncFrame(pal, "act5.iphone", 1372.0, 78.0, 480.0, 924.0, frame)
+        iphoneSyncFrame(pal, "act5.iphone", 1372.0, 84.0, 480.0, 892.0, frame)
         .translate(phoneSlide, 0.0).opacity(phoneAlpha).emit()
       }
     }
@@ -1720,14 +1744,16 @@ def renderShuttleStage(pal: StagePalette): Void / { Emit SceneNode, Ask FrameCtx
   };
   if (frame >= 1224 && frame < 1254) emitEurekaSparkBadge(pal, "hero.bang", shScreenX, shScreenY, 1224, 30, frame);
 
-  // Act 5B Minimalist Brand Lockup (Loom v0.2.2 + scale proof + 5-platform strip)
+  // Muted-autoplay Super title banner pinned cleanly in the bottom safe band
+  emitActSuper(pal, frame);
+
+  // Act 5B Minimalist 4-Layer Brand Lockup (evergreen, no version lock-in)
   if (frame >= 1696) {
     let lf = frame - 1696;
     let wordS = springDelayed(lf, 0, fpsVal, springSmooth());
     let tagS = springDelayed(lf, 8, fpsVal, springSmooth());
-    let scaleS = springDelayed(lf, 15, fpsVal, springSmooth());
-    let pillS = springDelayed(lf, 22, fpsVal, springSnappy());
-    let platS = springDelayed(lf, 28, fpsVal, springSmooth());
+    let pillS = springDelayed(lf, 18, fpsVal, springSnappy());
+    let platS = springDelayed(lf, 26, fpsVal, springSmooth());
 
     if (wordS > 0.02) {
       text("Loom").id("fin.word").at(960.0, 418.0).box(1100.0, 164.0)
@@ -1735,32 +1761,26 @@ def renderShuttleStage(pal: StagePalette): Void / { Emit SceneNode, Ask FrameCtx
       .color(pal.inkPrimary).align(Center).translate(0.0, (1.0 - wordS) * 24.0).opacity(wordS).emit()
     };
     if (tagS > 0.02) {
-      text("One stream. Zero \"New Chat\".").id("fin.tag").at(960.0, 582.0).box(1500.0, 68.0)
+      text("One stream. Zero \"New Chat\".").id("fin.tag").at(960.0, 586.0).box(1500.0, 68.0)
       .sans().size(46.0).weight(Medium).tracking(-0.6).lineHeight(1.22)
       .color(pal.inkMuted).align(Center).highlight("Zero \"New Chat\".", pal.inkPrimary)
       .translate(0.0, (1.0 - tagS) * 18.0).opacity(tagS).emit()
     };
-    if (scaleS > 0.02) {
-      text("48,000+ turns · 194 handovers · 0 New Chat").id("fin.scale").at(960.0, 660.0).box(1500.0, 44.0)
-      .mono().size(27.0).weight(SemiBold).tracking(-0.2).lineHeight(1.2)
-      .color(pal.inkMuted).align(Center).highlight("0 New Chat", pal.doneText)
-      .translate(0.0, (1.0 - scaleS) * 14.0).opacity(scaleS).emit()
-    };
     if (pillS > 0.02) {
-      let ctaW = 412.0;
+      let ctaW = 472.0;
       let ctaX = (1920.0 - ctaW) * 0.5;
       let wave = 0.5 + 0.5 * sin(intToFloat(frame) * 0.16);
       layer("fin.cta_g", () -> {
-        rect(ctaW, 70.0).id("fin.cta_bg").at(ctaX, 724.0).pill()
+        rect(ctaW, 72.0).id("fin.cta_bg").at(ctaX, 688.0).pill()
         .fill(pal.cardBg).hairline(pal.cardBorder).elevation(12.0, 26.0, 20).emit();
-        circle(11.0 + 3.0 * wave).id("fin.cta_halo").at(ctaX + 42.0, 759.0).fill(pal.emerald.alpha(0.22)).emit();
-        circle(6.0).id("fin.cta_dot").at(ctaX + 42.0, 759.0).fill(pal.emerald).emit();
-        text("loomd.dev · v0.2.2").id("fin.cta_txt").at(978.0, 742.5).mono().size(27.0).weight(SemiBold).color(pal.inkPrimary).align(Center).emit()
+        circle(11.0 + 3.0 * wave).id("fin.cta_halo").at(ctaX + 42.0, 724.0).fill(pal.emerald.alpha(0.22)).emit();
+        circle(6.0).id("fin.cta_dot").at(ctaX + 42.0, 724.0).fill(pal.emerald).emit();
+        text("loomd.dev · Open Source").id("fin.cta_txt").at(978.0, 707.5).mono().size(27.0).weight(SemiBold).color(pal.inkPrimary).align(Center).emit()
       }).translate(0.0, (1.0 - pillS) * 14.0).opacity(pillS).emit()
     };
     if (platS > 0.02) {
-      text("macOS · Linux · Windows · iOS · Android").id("fin.plats").at(960.0, 834.0).box(1500.0, 40.0)
-      .mono().size(24.0).weight(Medium).tracking(0.2).lineHeight(1.2)
+      text("macOS · Windows · Linux · iOS · Android · Web").id("fin.plats").at(960.0, 804.0).box(1500.0, 42.0)
+      .mono().size(25.0).weight(Medium).tracking(0.2).lineHeight(1.2)
       .color(pal.inkMuted).align(Center)
       .translate(0.0, (1.0 - platS) * 10.0).opacity(platS).emit()
     }

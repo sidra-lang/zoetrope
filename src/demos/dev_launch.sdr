@@ -107,7 +107,7 @@ def renderAct2(): Void / { Emit SceneNode, Ask FrameCtx } = {
       .display().size(58.0).weight(Bold).tracking(-1.4).lineHeight(1.18)
       .color(p.text).align(Left).emit();
       line(110.0, 502.0, 178.0, 502.0).id("act2.rule").stroke(p.accent, 2.5).emit();
-      text("Pure-Sidra SDF rasterizer streams RGBA directly to ffmpeg with built-in visual self-inspection.")
+      text("Streams verified RGBA frames straight to ffmpeg — with built-in layout inspection.")
       .id("act2.body").at(110.0, 530.0).box(450.0, 160.0)
       .sans().size(22.0).weight(Regular).lineHeight(1.5).color(p.muted).align(Left).emit()
     }).translate((1.0 - copyS) * -28.0, 0.0).opacity(copyS).emit();
@@ -122,7 +122,7 @@ def renderAct2(): Void / { Emit SceneNode, Ask FrameCtx } = {
       TerminalRichOutput {
         spans: [
           span("✓ verify   ", p.emerald, SemiBold),
-          span("39 SMT obligations proved (0 orphan)", p.muted, Regular),
+          span("66 SMT obligations proved (0 orphan)", p.muted, Regular),
         ],
         appearFrame: 78,
       },
@@ -183,7 +183,7 @@ def renderAct3(): Void / { Emit SceneNode, Ask FrameCtx } = {
     layer("act3.header", () -> {
       text("02 / PERFORMANCE & GUARANTEES").id("act3.eyebrow").at(960.0, 138.0)
       .mono().size(15.0).weight(SemiBold).color(p.accent).align(Center).emit();
-      text("Engineered for speed and precision.").id("act3.title").at(960.0, 174.0).box(1400.0, 90.0)
+      text("7.6× faster than Headless Chrome.").id("act3.title").at(960.0, 174.0).box(1400.0, 90.0)
       .display().size(56.0).weight(Bold).tracking(-1.4).lineHeight(1.15)
       .color(p.text).align(Center).emit()
     }).translate(0.0, (1.0 - headS) * 20.0).opacity(headS).emit();
@@ -206,7 +206,7 @@ def renderAct3(): Void / { Emit SceneNode, Ask FrameCtx } = {
 
     metricCardComponent(MetricCardSpec {
       id: "act3.m2", x: 1254.0, y: 296.0, w: 516.0, h: 196.0,
-      label: "Static Math Proofs", prefix: "", startValue: 0.0, endValue: 60.0, suffix: " QED", decimals: 0,
+      label: "Static Math Proofs", prefix: "", startValue: 0.0, endValue: 66.0, suffix: " QED", decimals: 0,
       deltaText: "0 ORPHAN", sublabel: "Z3 verified timeline & layout kernels", progress: countP,
       bg: p.surface, border: p.hairline, labelColor: p.muted, valueColor: p.text,
       accentColor: p.accentLight, deltaBg: p.accentSoft, shadow: Some(softShadow(18.0, 32.0, 92)),
